@@ -62,6 +62,18 @@ async function api(request, env, url) {
     ]);
     return json({ applications: applications?.count || 0, cases: cases?.count || 0, suggestions: suggestions?.count || 0, articles: articles?.count || 0 });
   }
+  if (request.method === "GET" && url.pathname === "/api/admin/audit") {
+    const rows = await env.DB.prepare("SELECT actor_id, action, target_type, target_id, details_json, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 100").all();
+    return json({ items: rows.results || [] });
+  }
+  if (request.method === "GET" && url.pathname === "/api/admin/cases/messages") {
+    const id = safeText(url.searchParams.get("case_id"), 64).trim();
+    if (!id) return json({ error: "invalid_input" }, 400);
+    const exists = await env.DB.prepare("SELECT id FROM service_cases WHERE id=?").bind(id).first();
+    if (!exists) return json({ error: "not_found" }, 404);
+    const rows = await env.DB.prepare("SELECT author_id, body, internal, created_at FROM service_case_messages WHERE case_id=? ORDER BY created_at ASC LIMIT 200").bind(id).all();
+    return json({ items: rows.results || [] });
+  }
   if (request.method === "GET" && url.pathname === "/api/admin/applications") {
     const rows = await env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at FROM applications ORDER BY created_at DESC LIMIT 50").all();
     return json({ items: rows.results || [] });
@@ -83,7 +95,7 @@ async function api(request, env, url) {
     return json({ ok: true });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/cases") {
-    const rows = await env.DB.prepare("SELECT id, member_id, category, subject, description, status, assigned_to, created_at FROM service_cases ORDER BY updated_at ASC LIMIT 50").all();
+    const rows = await env.DB.prepare("SELECT id, member_id, category, subject, description, status, assigned_to, created_at FROM service_cases ORDER BY updated_at DESC LIMIT 50").all();
     return json({ items: rows.results || [] });
   }
   if (request.method === "POST" && url.pathname === "/api/admin/cases/update") {
