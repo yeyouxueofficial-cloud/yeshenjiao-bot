@@ -14,6 +14,11 @@ const commands = [
     str("category", "文章分類", true, 40), str("title", "文章標題", true, 100), str("body", "文章內容", true, 1700),
     str("role_ids", "可查看的身分組 ID（逗號分隔；留空代表所有成員）", false, 400)
   ] },
+  { name: "kb-edit", description: "管理員編輯知識庫文章", options: [
+    str("article_id", "文章編號", true, 64), str("category", "文章分類", true, 40),
+    str("title", "文章標題", true, 100), str("body", "文章內容", true, 1700),
+    str("role_ids", "可查看的身分組 ID；輸入 all 代表所有成員", false, 400)
+  ] },
   { name: "kb-archive", description: "管理員封存知識庫文章", options: [str("article_id", "文章編號", true, 64)] },
   { name: "apply", description: "開啟申請表並提交一份申請", options: [str("form_key", "表單代號（由管理方設定）", true, 40)] },
   { name: "form-create", description: "管理員建立申請表", options: [
@@ -26,6 +31,7 @@ const commands = [
     { name: "enabled", description: "表單狀態", type: 3, required: true, choices: [{ name: "開放", value: "on" }, { name: "暫停", value: "off" }] }
   ] },
   { name: "my-applications", description: "查看自己的申請紀錄" },
+  { name: "application-queue", description: "工作人員查看待處理申請" },
   { name: "application-review", description: "工作人員審核申請", options: [
     str("application_id", "申請編號", true, 64),
     { name: "action", description: "審核動作", type: 3, required: true, choices: [
