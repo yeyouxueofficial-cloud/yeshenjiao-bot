@@ -3,6 +3,14 @@ import assert from "node:assert/strict";
 import { handleAdminRequest } from "../src/admin.js";
 import { dashboardHtml } from "../src/dashboard.js";
 
+test("closed applications do not show review actions and API errors are localized", async () => {
+  const html = dashboardHtml();
+  assert.match(html, /const terminal=\["approved","rejected","withdrawn"\]\.includes\(x\.status\)/);
+  assert.match(html, /此申請已結案，不能再次審核/);
+  assert.match(html, /not_found_or_closed:"此申請已結案或不存在/);
+  assert.match(html, /buttons\.forEach\(x=>\{x\.disabled=true/);
+});
+
 test("admin dashboard is served with restrictive security headers", async () => {
   const response = await handleAdminRequest(new Request("https://worker.example/admin"), {});
   assert.equal(response.status, 200);
