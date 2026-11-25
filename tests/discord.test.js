@@ -140,3 +140,60 @@ test("staff suggestion queue does not query the encrypted identity table", async
   assert.match(content, /改善流程/);
   assert.doesNotMatch(content, /staff-1/);
 });
+
+test("apply command opens a modal using the configured form schema", async () => {
+  const DB = { prepare() { return { bind() { return this; }, async first() {
+    return { form_key: "staff", title: "工作人員申請", description: "填寫資料", schema_json: JSON.stringify([
+      { id: "field_1", label: "姓名", style: "short", required: true },
+      { id: "field_2", label: "申請原因", style: "paragraph", required: true }
+    ]) };
+  } }; } };
+  const response = await handleInteraction({ ...base, data: { name: "apply", options: [{ name: "form_key", value: "staff" }] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", DB
+  });
+  const result = await response.json();
+  assert.equal(result.type, 9);
+  assert.equal(result.data.custom_id, "apply:staff");
+  assert.equal(result.data.components.length, 2);
+  assert.equal(result.data.components[1].components[0].style, 2);
+});
+
+test("application modal submit stores answers and event history", async () => {
+  const statements = [];
+  const DB = { prepare(sql) { return {
+    bind(...args) { this.args = args; return this; },
+    async first() { return { form_key: "staff", schema_json: JSON.stringify([
+      { id: "field_1", label: "姓名", style: "short", required: true },
+      { id: "field_2", label: "原因", style: "paragraph", required: true }
+    ]) }; },
+    async run() { statements.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  const response = await handleInteraction({
+    type: 5, guild_id: "guild-allowed", member: { user: { id: "member-1" } },
+    data: { custom_id: "apply:staff", components: [
+      { type: 1, components: [{ type: 4, custom_id: "field_1", value: "月" }] },
+      { type: 1, components: [{ type: 4, custom_id: "field_2", value: "希望加入" }] }
+    ] }
+  }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  assert.match(await read(response), /申請已提交/);
+  assert.ok(statements.some(x => x.sql.includes("INSERT INTO applications") && x.args[3].includes("希望加入")));
+  assert.ok(statements.some(x => x.sql.includes("INSERT INTO application_events")));
+  assert.ok(statements.some(x => x.sql.includes("INSERT INTO audit_logs")));
+});
+
+test("application modal submit rejects missing required fields", async () => {
+  let inserts = 0;
+  const DB = { prepare(sql) { return {
+    bind() { return this; },
+    async first() { return { form_key: "staff", schema_json: JSON.stringify([
+      { id: "field_1", label: "姓名", style: "short", required: true }
+    ]) }; },
+    async run() { inserts++; return { meta: { changes: 1 } }; }
+  }; } };
+  const response = await handleInteraction({
+    type: 5, guild_id: "guild-allowed", member: { user: { id: "member-1" } },
+    data: { custom_id: "apply:staff", components: [] }
+  }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  assert.match(await read(response), /請填寫/);
+  assert.equal(inserts, 0);
+});
