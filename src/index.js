@@ -12,14 +12,20 @@ export default {
       })();
       const adminRoles = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
       const disclosureRoles = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+      let databaseReady = false;
+      try { databaseReady = Boolean((await env.DB?.prepare("SELECT 1 AS ok").first())?.ok === 1); } catch {}
+      let redirectReady = false;
+      try { const redirect = new URL(env.DASHBOARD_REDIRECT_URI || ""); redirectReady = redirect.protocol === "https:" && redirect.pathname === "/auth/callback"; } catch {}
       const checks = {
-        database: Boolean(env.DB),
+        database: databaseReady,
         discordPublicKey: /^[0-9a-f]{64}$/i.test(env.DISCORD_APPLICATION_PUBLIC_KEY || ""),
         guildId: /^\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
         adminRoles: adminRoles.length > 0,
         identityDisclosureRoles: disclosureRoles.length > 0,
         suggestionIdentityKey: keyBytes.byteLength === 32,
-        dashboardOAuth: Boolean(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET && env.DASHBOARD_REDIRECT_URI && env.DASHBOARD_REDIRECT_URI.startsWith("https://"))
+        discordClientId: /^\\d{17,20}$/.test(env.DISCORD_CLIENT_ID || ""),
+        dashboardOAuthSecret: Boolean(env.DISCORD_CLIENT_SECRET),
+        dashboardRedirectUri: redirectReady
       };
       const missing = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
       const configured = missing.length === 0;
