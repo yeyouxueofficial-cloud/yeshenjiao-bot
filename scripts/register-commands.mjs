@@ -38,7 +38,7 @@ const commands = [
       { name: "開始審核", value: "reviewing" }, { name: "要求補充資料", value: "needs_info" },
       { name: "批准", value: "approve" }, { name: "拒絕", value: "reject" }
     ] },
-    str("note", "審核備註", false, 500)
+    str("note", "給申請人的審核說明（會顯示於申請人紀錄）", false, 500)
   ] },
   { name: "case-create", description: "建立成員服務案件", options: [
     str("category", "案件類別", true, 40), str("subject", "案件主旨", true, 100),
