@@ -72,7 +72,7 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
     });
     assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), "/admin");
-    assert.ok(response.headers.get("set-cookie").includes("ys_admin_session="));
+    assert.match(response.headers.get("set-cookie"), /ys_admin_session=.*Max-Age=900/);
     const insert = writes.find(x => x.sql.includes("INSERT INTO admin_sessions"));
     assert.ok(insert);
     assert.equal(insert.args[1], "12345678901234567");
