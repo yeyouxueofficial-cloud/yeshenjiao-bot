@@ -11,6 +11,14 @@ const commands = [
   { name: "help", description: "查看夜神小助手的服務指令" },
   { name: "kb-search", description: "搜尋伺服器知識庫", options: [str("keyword", "搜尋關鍵字", true, 80)] },
   { name: "apply", description: "提交一份申請", options: [str("form_key", "表單代號（由管理方設定）", true, 40), str("answers", "申請內容", true, 1500)] },
+  { name: "form-create", description: "管理員建立申請表", default_member_permissions: "32", options: [
+    str("form_key", "表單代號，只可使用小寫英數字、底線及連字號", true, 40),
+    str("title", "表單標題", true, 100), str("description", "表單簡介", false, 300)
+  ] },
+  { name: "form-toggle", description: "管理員開啟或暫停申請表", default_member_permissions: "32", options: [
+    str("form_key", "表單代號", true, 40),
+    { name: "enabled", description: "表單狀態", type: 3, required: true, choices: [{ name: "開放", value: "on" }, { name: "暫停", value: "off" }] }
+  ] },
   { name: "my-applications", description: "查看自己的申請紀錄" },
   { name: "application-review", description: "工作人員審核申請", default_member_permissions: "32", options: [
     str("application_id", "申請編號", true, 64),
