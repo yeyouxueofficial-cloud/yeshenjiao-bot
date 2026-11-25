@@ -170,6 +170,21 @@ export async function handleInteraction(interaction, env) {
     return reply(`服務案件已建立。\n編號：${id}\n可使用 `/my-cases` 查看進度。`);
   }
 
+  if (name === "case-reply") {
+    const id = safeText(o.case_id, 64).trim();
+    const body = safeText(o.message, 1000).trim();
+    if (!id || !body) return reply("請提供案件編號及回覆內容。");
+    const owned = await env.DB.prepare("SELECT id, status FROM service_cases WHERE id=? AND member_id=?").bind(id, userId).first();
+    if (!owned) return reply("找不到屬於你的服務案件。");
+    if (["resolved", "closed"].includes(owned.status)) return reply("此案件已結案，暫時不能追加訊息。");
+    await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
+      .bind(makeId("cmsg"), id, userId, body).run();
+    await env.DB.prepare("UPDATE service_cases SET status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+      .bind(id).run();
+    await audit(env, userId, "case.member_replied", "service_case", id);
+    return reply("已將補充訊息加入案件，工作人員會跟進。");
+  }
+
   if (name === "case-queue") {
     if (!isStaff(interaction, env)) return reply("你沒有權限查看工作人員案件列表。");
     const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE status NOT IN ('resolved','closed') ORDER BY updated_at ASC LIMIT 10").all();
