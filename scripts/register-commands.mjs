@@ -17,7 +17,7 @@ const commands = [
   { name: "help", description: "查看夜神小助手的服務指令" },
   { name: "message-send", description: "工作人員向指定頻道發送一般訊息或 Embed", options: [
     { name: "channel", description: "發送目標文字頻道", type: 7, required: true, channel_types: [0, 5] },
-    str("content", "要發送的訊息內容（Embed 最多 4,000 字）", true, 4000),
+    str("content", "長內容會自動分段發送（最多 6,000 字）", true, 6000),
     { name: "embed", description: "是否使用 Embed 卡片格式", type: 5, required: true }
   ] },
   { name: "kb-search", description: "搜尋伺服器知識庫", options: [str("keyword", "搜尋關鍵字", true, 80)] },
