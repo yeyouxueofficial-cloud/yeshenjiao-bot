@@ -32,6 +32,7 @@ async function encryptIdentity(userId, env) {
 export async function handleInteraction(interaction, env) {
   if (interaction.type === 1) return json({ type: 1 });
   if (interaction.type !== 2) return reply("暫時未支援這種互動。");
+  if (!env.DISCORD_GUILD_ID || interaction.guild_id !== env.DISCORD_GUILD_ID) return reply("此指令只可在指定伺服器內使用。");
 
   const name = interaction.data?.name;
   const userId = getUserId(interaction);
