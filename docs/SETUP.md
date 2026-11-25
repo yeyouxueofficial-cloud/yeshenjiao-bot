@@ -28,7 +28,7 @@
 3. 使用環境變數 `DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID` 執行 `npm run commands:register`。
 
 ## 已加入的指令流程
-- `/suggest`：匿名提交意見；提交者 Discord ID 以 AES-256-GCM 加密後存放於獨立身份表，普通意見內容及一般稽核紀錄不包含提交者 ID。
+- `/suggest`：匿名提交意見；提交者 Discord ID 以 AES-256-GCM 加密後存放於獨立身份表，普通意見內容及一般稽核紀錄不包含提交者 ID。\n- `/suggest-queue`、`/suggest-update`：指定工作人員查看意見內容、更新狀態及公開回覆；不提供身份解密功能。
 - `/case-create`、`/my-cases`：建立及查看自己的服務案件。
 - `/case-queue`、`/case-update`：工作人員查看待處理案件、更新狀態及向成員公開回覆。
 - `/form-create`、`/form-toggle`：由指定工作人員建立及開關申請表。
