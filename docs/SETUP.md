@@ -14,20 +14,25 @@
 
 ## Cloudflare
 1. 建立全新的 D1 database，名稱 `yeshenjiao_bot`。
-2. 將新資料庫 ID 填入 `wrangler.toml`。
-3. 產生身份加密金鑰：`openssl rand -base64 32`，稍後用作 Worker secret `SUGGESTION_IDENTITY_KEY`。
+2. 將新資料庫 ID 填入 `wrangler.toml` 的 `database_id`；不可填入 Staff Hub 的資料庫 ID。
+3. 產生身份加密金鑰：`openssl rand -base64 32`。
 4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
-5. 設定 Worker secret：`DISCORD_APPLICATION_PUBLIC_KEY`。
-6. 設定 Worker variables：`DISCORD_GUILD_ID`（指定伺服器 ID）、`ADMIN_ROLE_IDS`（一般管理角色 ID）、`IDENTITY_DISCLOSURE_ROLE_IDS`（最高權限身份披露角色 ID，逗號分隔）、`DISCORD_CLIENT_ID` 及 `DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。
-7. 設定 Worker secrets：`DISCORD_CLIENT_SECRET`、`DISCORD_APPLICATION_PUBLIC_KEY` 及 `SUGGESTION_IDENTITY_KEY`。
-7. 執行 `npx wrangler secret put SUGGESTION_IDENTITY_KEY`，貼上剛才產生的金鑰。
-8. 執行 `npx wrangler deploy`。
+5. 設定 Worker variables：`DISCORD_GUILD_ID`、`ADMIN_ROLE_IDS`、`IDENTITY_DISCLOSURE_ROLE_IDS`、`DISCORD_CLIENT_ID`、`DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。
+6. 設定 Worker secrets：`DISCORD_APPLICATION_PUBLIC_KEY`、`DISCORD_CLIENT_SECRET`、`SUGGESTION_IDENTITY_KEY`。可使用 `npx wrangler secret put <SECRET_NAME>` 逐一設定。
+7. 執行 `npx wrangler deploy`。
 
 ## Discord Developer Portal
 1. 將 Interactions Endpoint URL 設為 Worker 的 `/interactions`。
-2. 複製 Application Public Key 到 Worker secret `DISCORD_APPLICATION_PUBLIC_KEY`。
-3. 使用環境變數 `DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID` 執行 `npm run commands:register`。
+2. 在 OAuth2 Redirects 加入 `DASHBOARD_REDIRECT_URI`，並啟用 `identify` 及 `guilds.members.read` scopes。
+3. 使用本機環境變數 `DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID` 執行 `npm run commands:register`。
 
+## 網頁管理中心
+- 網址：`https://<worker-domain>/admin`。
+- 使用 Discord OAuth2 登入；只有具備 `ADMIN_ROLE_IDS` 中至少一個身分組的伺服器成員可以登入。
+- OAuth access token 不會儲存；管理 session 僅保存雜湊 token、使用者 ID 及角色快照，4 小時後失效。
+- 管理中心提供申請審核、案件處理、匿名意見更新及知識庫文章管理。
+- 管理 API 只接受同源請求，session cookie 設為 HttpOnly、Secure 及 SameSite=Lax。
+ 
 ## 已加入的指令流程
 - `/suggest`、`/suggest-status`：匿名提交及查閱自己的意見狀態；提交者 Discord ID 以 AES-256-GCM 加密後存放於獨立身份表，只有提交者本人可核對自己的紀錄，普通意見內容及一般稽核紀錄不包含提交者 ID。
 - `/suggest-queue`、`/suggest-update`：指定工作人員查看意見內容、更新狀態及公開回覆；一般工作人員無法解密身份。`/suggest-disclose` 僅開放給獨立設定的最高權限角色，必須填寫至少 20 字理由，成功披露會寫入獨立稽核表。
