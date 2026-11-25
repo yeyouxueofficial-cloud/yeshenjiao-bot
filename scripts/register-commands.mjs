@@ -49,6 +49,7 @@ const commands = [
     str("reply", "給成員的公開回覆（可留空）", false, 1000)
   ] },
   { name: "my-cases", description: "查看自己的服務案件" },
+  { name: "suggest-status", description: "查閱自己提交的匿名意見狀態", options: [str("suggestion_id", "提交時收到的意見編號", true, 64)] },
   { name: "suggest", description: "匿名提交意見", options: [
     str("category", "意見類別", true, 40), str("content", "意見內容", true, 1500)
   ] },
