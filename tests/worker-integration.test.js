@@ -21,7 +21,30 @@ async function signedRequest(pair, body, timestamp = String(Math.floor(Date.now(
 async function fixture() {
   const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const publicKey = toHex(await crypto.subtle.exportKey("raw", pair.publicKey));
-  return { pair, env: { DISCORD_APPLICATION_PUBLIC_KEY: publicKey, DISCORD_GUILD_ID: "12345678901234567" } };
+  const seen = new Set();
+  const env = {
+    DISCORD_APPLICATION_PUBLIC_KEY: publicKey,
+    DISCORD_GUILD_ID: "12345678901234567",
+    DB: {
+      prepare(sql) {
+        return {
+          bind(id) {
+            return {
+              async run() {
+                if (sql.startsWith("INSERT OR IGNORE")) {
+                  const before = seen.size;
+                  seen.add(id);
+                  return { meta: { changes: seen.size > before ? 1 : 0 } };
+                }
+                return { meta: { changes: 0 } };
+              }
+            };
+          }
+        };
+      }
+    }
+  };
+  return { pair, env };
 }
 
 test("Worker accepts a valid Discord-signed PING and returns PONG", async () => {
@@ -73,4 +96,35 @@ test("Worker rejects a valid signed interaction from another guild", async () =>
   const result = await response.json();
   assert.equal(response.status, 200);
   assert.match(result.data.content, /指定伺服器/);
+});
+
+test("Worker rejects a repeated signed interaction ID without executing it twice", async () => {
+  const { pair, env } = await fixture();
+  const body = JSON.stringify({
+    id: "3234567890123456789",
+    type: 2,
+    guild_id: env.DISCORD_GUILD_ID,
+    member: { user: { id: "22345678901234567" }, roles: [] },
+    data: { name: "ping", options: [] }
+  });
+  const first = await worker.fetch(await signedRequest(pair, body), env);
+  const second = await worker.fetch(await signedRequest(pair, body), env);
+  assert.equal(first.status, 200);
+  assert.equal((await first.json()).type, 4);
+  assert.equal(second.status, 200);
+  assert.match((await second.json()).data.content, /勿重複提交/);
+});
+
+test("Worker fails closed when durable interaction deduplication storage is unavailable", async () => {
+  const { pair, env } = await fixture();
+  env.DB = undefined;
+  const body = JSON.stringify({
+    id: "4234567890123456789",
+    type: 2,
+    guild_id: env.DISCORD_GUILD_ID,
+    member: { user: { id: "22345678901234567" }, roles: [] },
+    data: { name: "ping", options: [] }
+  });
+  const response = await worker.fetch(await signedRequest(pair, body), env);
+  assert.equal(response.status, 503);
 });
