@@ -16,7 +16,7 @@ test("all slash commands and options have Traditional Chinese localizations", ()
     "application-queue", "application-review", "case-create", "case-view", "case-reply",
     "case-staff-view", "case-queue", "case-update", "my-cases", "suggest-status",
     "suggest", "suggest-disclose", "suggest-queue", "suggest-update"
-  ]) assert.match(commands, new RegExp('"' + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + '"\\s*:'));
+  ]) { const key = name.includes("-") ? '"' + name + '":' : name + ":"; assert.ok(commands.includes(key), "Missing command localization: " + name); }
 });
 
 test("help response shows the localized command names", () => {
