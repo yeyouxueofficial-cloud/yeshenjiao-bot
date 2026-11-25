@@ -1,5 +1,7 @@
 # 部署及測試準備
 
+正式部署步驟、Discord 安裝方式及 Alpha 驗收項目請參閱 [Alpha 部署操作清單](./ALPHA-DEPLOYMENT-CHECKLIST.md)。
+
 ## 架構
 - 獨立 Cloudflare Worker：`yeshenjiao-bot`
 - 獨立 Cloudflare D1：`yeshenjiao_bot`（不可使用 Staff Hub 的資料庫）
