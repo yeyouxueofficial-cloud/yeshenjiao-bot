@@ -87,7 +87,7 @@ export async function handleInteraction(interaction, env) {
     "`/help` — 查看指令",
     "`/kb-search keyword` — 搜尋伺服器知識庫",
     "`/kb-create`、`/kb-edit`、`/kb-archive` — 管理知識庫（工作人員）",
-    "`/form-create`、`/form-toggle` — 管理自訂欄位申請表（工作人員）",
+    "`/form-create`、`/form-edit`、`/form-toggle` — 管理自訂欄位申請表（工作人員）",
     "`/apply form_key` — 開啟申請表並提交",
     "`/my-applications` — 查看自己的申請",
     "`/application-queue`、`/application-review` — 工作人員查看及審核申請",
@@ -184,6 +184,27 @@ export async function handleInteraction(interaction, env) {
     }
     await audit(env, userId, "application_form.created", "application_form", formKey);
     return reply(`申請表「${title}」已建立。成員可使用 /apply，表單代號：${formKey}。`);
+  }
+
+  if (name === "form-edit") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限編輯申請表。");
+    const formKey = safeText(o.form_key, 40).trim().toLowerCase();
+    const title = safeText(o.title, 100).trim();
+    const description = safeText(o.description || "", 300).trim();
+    const fieldText = safeText(o.fields || "", 1000);
+    const fields = fieldText.split(";").map((entry, index) => {
+      const parts = entry.split(":");
+      return { id: `field_${index + 1}`, label: safeText(parts[0], 45).trim(), style: (parts[1] || "paragraph").trim().toLowerCase(), required: true };
+    });
+    if (!/^[a-z0-9_-]{2,40}$/.test(formKey) || !title || !fieldText) return reply("請填寫有效表單代號、標題及欄位設定。");
+    if (fields.length < 1 || fields.length > 5 || fields.some(field => !field.label || !["short", "paragraph"].includes(field.style))) {
+      return reply("欄位格式無效。請用「欄位名稱:short」或「欄位名稱:paragraph」設定 1 至 5 個欄位，以分號分隔。");
+    }
+    const result = await env.DB.prepare("UPDATE application_forms SET title=?, description=?, schema_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
+      .bind(title, description, JSON.stringify(fields), userId, formKey).run();
+    if (!result.meta?.changes) return reply("找不到該申請表。");
+    await audit(env, userId, "application_form.updated", "application_form", formKey);
+    return reply(`申請表「${title}」已更新。`);
   }
 
   if (name === "form-toggle") {
