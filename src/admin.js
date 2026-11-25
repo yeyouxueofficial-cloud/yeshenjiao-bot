@@ -25,6 +25,7 @@ const cookies = request => Object.fromEntries((request.headers.get("Cookie") || 
   return index < 0 ? ["", ""] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
 }).filter(([key]) => key));
 const allowedRoles = env => (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+const pageArgs = (url, size = 50) => { const parsed = Number.parseInt(url.searchParams.get("page") || "1", 10); const page = Number.isFinite(parsed) ? Math.min(10000, Math.max(1, parsed)) : 1; return { page, size, offset: (page - 1) * size }; };
 
 async function sessionFor(request, env) {
   const token = cookies(request).ys_admin_session;
@@ -63,8 +64,12 @@ async function api(request, env, url) {
     return json({ applications: applications?.count || 0, cases: cases?.count || 0, suggestions: suggestions?.count || 0, articles: articles?.count || 0 });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/audit") {
-    const rows = await env.DB.prepare("SELECT actor_id, action, target_type, target_id, details_json, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 100").all();
-    return json({ items: rows.results || [] });
+    const { page, size, offset } = pageArgs(url);
+    const [rows, total] = await Promise.all([
+      env.DB.prepare("SELECT actor_id, action, target_type, target_id, details_json, created_at FROM audit_logs ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM audit_logs").first()
+    ]);
+    return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/cases/messages") {
     const id = safeText(url.searchParams.get("case_id"), 64).trim();
@@ -75,8 +80,12 @@ async function api(request, env, url) {
     return json({ items: rows.results || [] });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/applications") {
-    const rows = await env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at FROM applications ORDER BY created_at DESC LIMIT 50").all();
-    return json({ items: rows.results || [] });
+    const { page, size, offset } = pageArgs(url);
+    const [rows, total] = await Promise.all([
+      env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at FROM applications ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM applications").first()
+    ]);
+    return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
   }
   if (request.method === "POST" && url.pathname === "/api/admin/applications/review") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
@@ -95,8 +104,12 @@ async function api(request, env, url) {
     return json({ ok: true });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/cases") {
-    const rows = await env.DB.prepare("SELECT id, member_id, category, subject, description, status, assigned_to, created_at FROM service_cases ORDER BY updated_at DESC LIMIT 50").all();
-    return json({ items: rows.results || [] });
+    const { page, size, offset } = pageArgs(url);
+    const [rows, total] = await Promise.all([
+      env.DB.prepare("SELECT id, member_id, category, subject, description, status, assigned_to, created_at FROM service_cases ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM service_cases").first()
+    ]);
+    return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
   }
   if (request.method === "POST" && url.pathname === "/api/admin/cases/update") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
@@ -118,8 +131,12 @@ async function api(request, env, url) {
     return json({ ok: true });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/suggestions") {
-    const rows = await env.DB.prepare("SELECT id, category, body, status, public_reply, created_at FROM suggestions ORDER BY created_at DESC LIMIT 50").all();
-    return json({ items: rows.results || [] });
+    const { page, size, offset } = pageArgs(url);
+    const [rows, total] = await Promise.all([
+      env.DB.prepare("SELECT id, category, body, status, public_reply, created_at FROM suggestions ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM suggestions").first()
+    ]);
+    return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
   }
   if (request.method === "POST" && url.pathname === "/api/admin/suggestions/update") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
@@ -151,8 +168,12 @@ async function api(request, env, url) {
     return json({ ok: true });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/knowledge") {
-    const rows = await env.DB.prepare("SELECT id, category, title, body, status, visibility_role_ids_json, updated_at FROM knowledge_articles WHERE status!='archived' ORDER BY updated_at DESC LIMIT 100").all();
-    return json({ items: rows.results || [] });
+    const { page, size, offset } = pageArgs(url);
+    const [rows, total] = await Promise.all([
+      env.DB.prepare("SELECT id, category, title, body, status, visibility_role_ids_json, updated_at FROM knowledge_articles WHERE status!='archived' ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM knowledge_articles WHERE status!='archived'").first()
+    ]);
+    return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
   }
   if (request.method === "POST" && url.pathname === "/api/admin/knowledge/save") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
