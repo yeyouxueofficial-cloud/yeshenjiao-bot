@@ -62,6 +62,33 @@ export async function handleInteraction(interaction, env) {
     return reply(rows.results.map((r, i) => `**${i + 1}. [${safeText(r.category,40)}] ${safeText(r.title,100)}**\n${safeText(r.body,650)}`).join("\n\n"));
   }
 
+  if (name === "form-create") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限建立申請表。");
+    const formKey = safeText(o.form_key, 40).trim().toLowerCase();
+    const title = safeText(o.title, 100).trim();
+    const description = safeText(o.description || "", 300).trim();
+    if (!/^[a-z0-9_-]{2,40}$/.test(formKey) || !title) return reply("表單代號只可使用小寫英文字母、數字、底線及連字號，並須填寫標題。");
+    try {
+      await env.DB.prepare("INSERT INTO application_forms (form_key, title, description, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
+        .bind(formKey, title, description, userId, userId).run();
+    } catch {
+      return reply("建立失敗：表單代號可能已存在。");
+    }
+    await audit(env, userId, "application_form.created", "application_form", formKey);
+    return reply(`申請表「${title}」已建立。成員可使用 `/apply form_key:${formKey}` 提交。`);
+  }
+
+  if (name === "form-toggle") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限管理申請表。");
+    const formKey = safeText(o.form_key, 40).trim().toLowerCase();
+    const enabled = o.enabled === "on" ? 1 : 0;
+    const result = await env.DB.prepare("UPDATE application_forms SET enabled=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
+      .bind(enabled, userId, formKey).run();
+    if (!result.meta?.changes) return reply("找不到該申請表。");
+    await audit(env, userId, "application_form.toggled", "application_form", formKey, { enabled: Boolean(enabled) });
+    return reply(`申請表 ${formKey} 已${enabled ? "開放" : "暫停"}。`);
+  }
+
   if (name === "apply") {
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
     const answers = safeText(o.answers, 1500).trim();
