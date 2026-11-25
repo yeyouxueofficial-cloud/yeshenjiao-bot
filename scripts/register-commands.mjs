@@ -5,6 +5,10 @@ if (!token || !appId || !guildId) {
   console.error("Required: DISCORD_BOT_TOKEN, DISCORD_APPLICATION_ID, DISCORD_GUILD_ID");
   process.exit(1);
 }
+if (!/^\\d{17,20}$/.test(appId) || !/^\\d{17,20}$/.test(guildId)) {
+  console.error("DISCORD_APPLICATION_ID and DISCORD_GUILD_ID must be valid Discord snowflake IDs.");
+  process.exit(1);
+}
 const str = (name, description, required = true, max_length = 1500) => ({ name, description, type: 3, required, max_length });
 const commands = [
   { name: "ping", description: "檢查夜神小助手是否正常運作" },
@@ -80,6 +84,16 @@ const commands = [
     str("public_reply", "公開回覆（可留空）", false, 500)
   ] }
 ];
+if (commands.length > 100 || new Set(commands.map(command => command.name)).size !== commands.length) {
+  console.error("Invalid command registry: command count or duplicate names.");
+  process.exit(1);
+}
+for (const command of commands) {
+  if ((command.options || []).length > 25) {
+    console.error("Too many options for command:", command.name);
+    process.exit(1);
+  }
+}
 const response = await fetch(`https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`, {
   method: "PUT",
   headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
