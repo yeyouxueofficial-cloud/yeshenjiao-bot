@@ -50,7 +50,7 @@ export default {
     // any command so concurrent/retried deliveries cannot repeat side effects.
     // PINGs are protocol probes and do not carry an interaction ID.
     if (interaction.type !== 1) {
-      if (!/^\\d{17,20}$/.test(interaction.id || "")) {
+      if (!/^\d{17,20}$/.test(interaction.id || "")) {
         return json({ error: "Invalid interaction ID" }, 400);
       }
       if (!env.DB) return json({ error: "Interaction storage is unavailable" }, 503);
