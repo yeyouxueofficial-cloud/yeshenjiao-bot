@@ -31,7 +31,10 @@ export default {
       return json({ error: "Not found" }, 404);
     }
     if (!env.DISCORD_APPLICATION_PUBLIC_KEY) return json({ error: "Bot is not configured" }, 503);
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 65536) return json({ error: "Payload too large" }, 413);
     const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 65536) return json({ error: "Payload too large" }, 413);
     const valid = await verifyDiscordRequest(request, rawBody, env.DISCORD_APPLICATION_PUBLIC_KEY);
     if (!valid) return json({ error: "Invalid request signature" }, 401);
     let interaction;
