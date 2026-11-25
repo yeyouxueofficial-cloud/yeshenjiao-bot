@@ -1,0 +1,17 @@
+name = "yeshenjiao-bot"
+main = "src/index.js"
+compatibility_date = "2026-11-25"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "yeshenjiao_bot"
+database_id = "REPLACE_WITH_NEW_BOT_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+BOT_NAME = "夜神小助手"
+BOT_VERSION = "v0.1.0"
