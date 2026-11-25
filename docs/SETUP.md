@@ -35,7 +35,7 @@
 - `/form-create`、`/form-toggle`：由指定工作人員建立及開關申請表；可自訂 1 至 5 個文字／段落欄位，例如 `姓名:short;申請原因:paragraph`。
 - `/apply`、`/my-applications`：成員透過 Discord Modal 填寫 1 至 5 個自訂欄位並查看自己的申請。
 - `/application-review`：由指定角色審核申請並留下事件紀錄。
-- `/kb-search`：搜尋已發布知識庫文章並按可見身分組過濾；`/kb-create` 可設定可見身分組 ID，`/kb-archive` 可封存文章。
+- `/kb-search`：搜尋已發布知識庫文章並按可見身分組過濾；`/kb-create` 可設定可見身分組 ID，`/kb-edit` 可修改文章及可見身分組，`/kb-archive` 可封存文章。
 
 ## 安全界線
 - 不使用 Message Content Intent。
