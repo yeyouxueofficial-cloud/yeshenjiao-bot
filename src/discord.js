@@ -41,14 +41,43 @@ async function encryptIdentity(userId, env) {
   return JSON.stringify({ v: 1, iv: b64(iv), data: b64(new Uint8Array(cipher)) });
 }
 
+async function handleApplicationModalSubmit(interaction, env, userId) {
+  const customId = safeText(interaction.data?.custom_id, 100);
+  if (!customId.startsWith("apply:")) return reply("無法識別這份表單，請重新使用 /apply。");
+  const formKey = customId.slice(6);
+  if (!/^[a-z0-9_-]{2,40}$/.test(formKey)) return reply("表單代號無效。");
+  const form = await env.DB.prepare("SELECT form_key, schema_json FROM application_forms WHERE form_key=? AND enabled=1").bind(formKey).first();
+  if (!form) return reply("這份申請表已關閉或不存在。");
+  let schema;
+  try { schema = JSON.parse(form.schema_json || "[]"); } catch { return reply("表單設定有誤，請聯絡管理員。"); }
+  if (!Array.isArray(schema) || schema.length < 1 || schema.length > 5) return reply("表單設定有誤，請聯絡管理員。");
+  const submitted = {};
+  for (const row of interaction.data?.components || []) {
+    for (const component of row.components || []) submitted[component.custom_id] = component.value;
+  }
+  const answers = {};
+  for (const field of schema) {
+    const value = safeText(submitted[field.id], field.style === "paragraph" ? 1000 : 100).trim();
+    if (field.required !== false && !value) return reply(`請填寫「${safeText(field.label, 45)}」。`);
+    if (value) answers[field.id] = { label: safeText(field.label, 45), value };
+  }
+  const id = makeId("app");
+  await env.DB.prepare("INSERT INTO applications (id, applicant_id, form_key, answers_json) VALUES (?, ?, ?, ?)")
+    .bind(id, userId, formKey, JSON.stringify(answers)).run();
+  await env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type) VALUES (?, ?, ?, 'submitted')")
+    .bind(makeId("ape"), id, userId).run();
+  await audit(env, userId, "application.submitted", "application", id, { formKey });
+  return reply(`申請已提交。\\n編號：${id}\\n可使用 /my-applications 查看進度。`);
+}
+
 export async function handleInteraction(interaction, env) {
   if (interaction.type === 1) return json({ type: 1 });
-  if (interaction.type !== 2) return reply("暫時未支援這種互動。");
+  if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   if (!env.DISCORD_GUILD_ID || interaction.guild_id !== env.DISCORD_GUILD_ID) return reply("此指令只可在指定伺服器內使用。");
-
-  const name = interaction.data?.name;
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
+  if (interaction.type === 5) return handleApplicationModalSubmit(interaction, env, userId);
+  const name = interaction.data?.name;
   const o = getOptions(interaction);
 
   if (name === "ping") return reply("🏓 夜神小助手運作正常。");
@@ -117,10 +146,18 @@ export async function handleInteraction(interaction, env) {
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
     const title = safeText(o.title, 100).trim();
     const description = safeText(o.description || "", 300).trim();
+    const fieldText = safeText(o.fields || "申請內容:paragraph", 1000);
+    const fields = fieldText.split(";").map((entry, index) => {
+      const parts = entry.split(":");
+      return { id: `field_${index + 1}`, label: safeText(parts[0], 45).trim(), style: (parts[1] || "paragraph").trim().toLowerCase(), required: true };
+    });
     if (!/^[a-z0-9_-]{2,40}$/.test(formKey) || !title) return reply("表單代號只可使用小寫英文字母、數字、底線及連字號，並須填寫標題。");
+    if (fields.length < 1 || fields.length > 5 || fields.some(field => !field.label || !["short", "paragraph"].includes(field.style))) {
+      return reply("欄位格式無效。請用「欄位名稱:short」或「欄位名稱:paragraph」設定 1 至 5 個欄位，以分號分隔。");
+    }
     try {
-      await env.DB.prepare("INSERT INTO application_forms (form_key, title, description, created_by, updated_by) VALUES (?, ?, ?, ?, ?)")
-        .bind(formKey, title, description, userId, userId).run();
+      await env.DB.prepare("INSERT INTO application_forms (form_key, title, description, schema_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(formKey, title, description, JSON.stringify(fields), userId, userId).run();
     } catch {
       return reply("建立失敗：表單代號可能已存在。");
     }
@@ -141,17 +178,21 @@ export async function handleInteraction(interaction, env) {
 
   if (name === "apply") {
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
-    const answers = safeText(o.answers, 1500).trim();
-    if (!/^[a-z0-9_-]{2,40}$/.test(formKey) || !answers) return reply("請提供有效的表單代號及申請內容。");
-    const form = await env.DB.prepare("SELECT form_key FROM application_forms WHERE form_key=? AND enabled=1").bind(formKey).first();
+    if (!/^[a-z0-9_-]{2,40}$/.test(formKey)) return reply("請提供有效的表單代號。");
+    const form = await env.DB.prepare("SELECT form_key, title, description, schema_json FROM application_forms WHERE form_key=? AND enabled=1").bind(formKey).first();
     if (!form) return reply("找不到這份申請表，或該表單目前未開放。");
-    const id = makeId("app");
-    await env.DB.prepare("INSERT INTO applications (id, applicant_id, form_key, answers_json) VALUES (?, ?, ?, ?)")
-      .bind(id, userId, formKey, JSON.stringify({ text: answers })).run();
-    await env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type) VALUES (?, ?, ?, 'submitted')")
-      .bind(makeId("ape"), id, userId).run();
-    await audit(env, userId, "application.submitted", "application", id, { formKey });
-    return reply(`申請已提交。\n編號：${id}\n可使用 `/my-applications` 查看進度。`);
+    let schema;
+    try { schema = JSON.parse(form.schema_json || "[]"); } catch { return reply("表單設定有誤，請聯絡管理員。"); }
+    if (!Array.isArray(schema) || schema.length < 1 || schema.length > 5) return reply("表單設定有誤，請聯絡管理員。");
+    return json({ type: 9, data: {
+      custom_id: `apply:${formKey}`,
+      title: safeText(form.title, 45) || "提交申請",
+      components: schema.map(field => ({ type: 1, components: [{
+        type: 4, custom_id: field.id, label: safeText(field.label, 45),
+        style: field.style === "paragraph" ? 2 : 1, required: field.required !== false,
+        max_length: field.style === "paragraph" ? 1000 : 100
+      }] }))
+    } });
   }
 
   if (name === "my-applications") {
