@@ -16,6 +16,20 @@ function isStaff(interaction, env) {
 }
 
 
+function splitMessage(text, limit) {
+  const chunks = [];
+  let remaining = text;
+  while (remaining.length > limit) {
+    let cut = remaining.lastIndexOf("\n", limit);
+    if (cut < Math.floor(limit * 0.6)) cut = remaining.lastIndexOf(" ", limit);
+    if (cut < Math.floor(limit * 0.6)) cut = limit;
+    chunks.push(remaining.slice(0, cut).trim());
+    remaining = remaining.slice(cut).trim();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
 async function decryptIdentity(encrypted, env) {
   if (!env.SUGGESTION_IDENTITY_KEY) throw new Error("identity_encryption_not_configured");
   const raw = Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY), c => c.charCodeAt(0));
@@ -87,10 +101,9 @@ export async function handleInteraction(interaction, env) {
   if (name === "message-send") {
     if (!isStaff(interaction, env)) return reply("你沒有權限使用發送訊息功能。");
     const channelId = safeText(o.channel, 20).trim();
-    const content = safeText(o.content, 4000).trim();
+    const content = safeText(o.content, 6000).trim();
     const useEmbed = o.embed === true;
     if (!/^\d{17,20}$/.test(channelId) || !content) return reply("請選擇有效的文字頻道並填寫訊息內容。");
-    if (!useEmbed && content.length > 2000) return reply("一般訊息最多 2,000 字；如需較長內容，請選擇使用 Embed。");
     if (!env.DISCORD_BOT_TOKEN) return reply("機器人訊息發送功能尚未完成設定，請聯絡管理員。");
     let channelResponse;
     try {
@@ -104,22 +117,27 @@ export async function handleInteraction(interaction, env) {
     const channel = await channelResponse.json();
     if (channel.guild_id !== interaction.guild_id) return reply("安全檢查未通過：只能向本伺服器的頻道發送訊息。");
     if (![0, 5].includes(channel.type)) return reply("目前只支援伺服器文字頻道及公告頻道。");
-    const payload = useEmbed
-      ? { embeds: [{ description: content, color: 0x5865F2, footer: { text: "夜神小助手" } }], allowed_mentions: { parse: [] } }
-      : { content, allowed_mentions: { parse: [] } };
-    let sendResponse;
-    try {
-      sendResponse = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
-        method: "POST",
-        headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-    } catch {
-      return reply("暫時無法連接 Discord，訊息未能確認發送，請先檢查頻道再重試。");
+    const chunks = splitMessage(content, useEmbed ? 4000 : 1900);
+    const sentMessages = [];
+    for (let index = 0; index < chunks.length; index++) {
+      const payload = useEmbed
+        ? { embeds: [{ description: chunks[index], color: 0x5865F2, footer: { text: `夜神小助手｜第 ${index + 1}/${chunks.length} 部分` } }], allowed_mentions: { parse: [] } }
+        : { content: chunks[index], allowed_mentions: { parse: [] } };
+      let sendResponse;
+      try {
+        sendResponse = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+          method: "POST",
+          headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+      } catch {
+        return reply(`發送中斷：已成功發送 ${sentMessages.length}/${chunks.length} 則，請檢查頻道後再處理剩餘內容。`);
+      }
+      if (!sendResponse.ok) return reply(`發送失敗：已成功發送 ${sentMessages.length}/${chunks.length} 則。請確認機器人權限，或稍後重試。`);
+      sentMessages.push(await sendResponse.json());
     }
-    if (!sendResponse.ok) return reply("訊息發送失敗。請確認機器人具有「查看頻道」及「發送訊息」權限。");
-    const sent = await sendResponse.json();
-    return embedReply("訊息已發送", `已成功發送至 <#${channelId}>。\n[查看訊息](https://discord.com/channels/${interaction.guild_id}/${channelId}/${sent.id})`, 0x57F287);
+    const first = sentMessages[0];
+    return embedReply("訊息已發送", `已成功發送至 <#${channelId}>，共 ${sentMessages.length} 則${useEmbed ? " Embed 卡片" : "訊息"}。\n[查看第一則訊息](https://discord.com/channels/${interaction.guild_id}/${channelId}/${first.id})`, 0x57F287);
   }
 
   if (name === "help") return embedReply("夜神小助手｜指令使用指南", [
