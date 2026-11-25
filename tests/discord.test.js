@@ -204,10 +204,17 @@ test("application modal submit rejects missing required fields", async () => {
 
 test("staff can create a custom form with multiple validated fields", async () => {
   const writes = [];
-  const DB = { prepare(sql) { return {
-    bind(...args) { this.args = args; return this; },
-    async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
-  }; } };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [],
+      bind(...args) { this.args = args; return this; },
+      async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+    }; },
+    async batch(items) {
+      for (const item of items) writes.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "form-create", options: [
     { name: "form_key", value: "volunteer" }, { name: "title", value: "志願者申請" },
     { name: "fields", value: "姓名:short;申請原因:paragraph" }
@@ -219,6 +226,8 @@ test("staff can create a custom form with multiple validated fields", async () =
   assert.equal(fields.length, 2);
   assert.equal(fields[0].label, "姓名");
   assert.equal(fields[1].style, "paragraph");
+  assert.ok(writes.some(x => x.sql.includes("INSERT INTO audit_logs") && x.sql.includes("application_form.created")));
+  assert.equal(writes.filter(x => x.sql.includes("application_forms") || x.sql.includes("audit_logs")).length, 2);
 });
 
 test("application queue is restricted to staff", async () => {
@@ -336,4 +345,46 @@ test("application view only exposes application answers to its owner or staff", 
     DISCORD_GUILD_ID: "guild-allowed", DB
   });
   assert.match(await read(other), /找不到你有權查看/);
+});
+
+
+test("Discord knowledge and form management writes are atomic with their audit records", async () => {
+  const cases = [
+    { name: "kb-edit", options: [
+      { name: "article_id", value: "kb_1" }, { name: "category", value: "公告" },
+      { name: "title", value: "更新標題" }, { name: "body", value: "更新內容" }
+    ], action: "knowledge_article.updated", table: "knowledge_articles" },
+    { name: "kb-archive", options: [
+      { name: "article_id", value: "kb_1" }
+    ], action: "knowledge_article.archived", table: "knowledge_articles" },
+    { name: "form-edit", options: [
+      { name: "form_key", value: "staff" }, { name: "title", value: "更新表單" },
+      { name: "description", value: "簡介" }, { name: "fields", value: "姓名:short" }
+    ], action: "application_form.updated", table: "application_forms" },
+    { name: "form-toggle", options: [
+      { name: "form_key", value: "staff" }, { name: "enabled", value: "on" }
+    ], action: "application_form.toggled", table: "application_forms" }
+  ];
+  for (const item of cases) {
+    const writes = [];
+    const DB = {
+      prepare(sql) {
+        return { sql, args: [], bind(...args) { this.args = args; return this; } };
+      },
+      async batch(statements) {
+        for (const statement of statements) writes.push({ sql: statement.sql, args: statement.args });
+        return statements.map(() => ({ meta: { changes: 1 } }));
+      }
+    };
+    const response = await handleInteraction({
+      ...base,
+      member: { user: { id: "staff-1" }, roles: ["staff-role"] },
+      data: { name: item.name, options: item.options }
+    }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
+    assert.match(await read(response), /已|更新|封存|開放/);
+    assert.equal(writes.length, 2, item.name + " should execute one two-statement batch");
+    assert.ok(writes[0].sql.includes(item.table), item.name + " should update its target row");
+    assert.ok(writes[1].sql.includes("INSERT INTO audit_logs"), item.name + " should write an audit row");
+    assert.ok(writes[1].sql.includes(item.action), item.name + " should record the matching audit action");
+  }
 });
