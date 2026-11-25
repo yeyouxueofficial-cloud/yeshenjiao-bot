@@ -13,16 +13,17 @@
 
 ## 1. 確定 Worker 網域並建立獨立 D1
 
-先在 Cloudflare Dashboard → Workers & Pages 確認帳戶已啟用 `workers.dev` 子網域，或決定使用的自訂網域。預先記下 Worker 完整網址（例如 `https://yeshenjiao-bot.<你的 workers.dev 子網域>`），之後 `DASHBOARD_REDIRECT_URI` 必須使用該網域加上 `/auth/callback`。不要照抄示例網域。
+Cloudflare 帳戶目前已啟用的 workers.dev 子網域為 `yeshenjiao.workers.dev`（由現有 Staff Hub Worker 網址確認）。夜神小助手 Worker 名稱固定為 `yeshenjiao-bot`，因此預定網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev`，OAuth 回調網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`。
+
+**不要建立或修改 Staff Hub Worker。** 不需要在 Dashboard 手動建立空白應用程式；執行 Wrangler 部署時，Cloudflare 會依 `wrangler.toml` 的 `name = "yeshenjiao-bot"` 建立獨立 Worker。
 
 在專案目錄登入 Cloudflare：
 
 ```bash
 npx wrangler login
-npx wrangler d1 create yeshenjiao_bot
 ```
 
-將建立結果中的 database ID 填入 `wrangler.toml` 的 `database_id`。再次確認資料庫名稱為 `yeshenjiao_bot`，且不是 Staff Hub 使用的資料庫。
+D1 `yeshenjiao_bot` 已由管理員在 Dashboard 建立，Database ID 已寫入 `wrangler.toml`。**不要再次建立資料庫，也不要使用 Staff Hub 的 D1。**
 
 套用遷移：
 
@@ -38,7 +39,7 @@ Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables
 - `ADMIN_ROLE_IDS`（多個身分組以逗號分隔）
 - `IDENTITY_DISCLOSURE_ROLE_IDS`（多個最高權限身分組以逗號分隔）
 - `DISCORD_CLIENT_ID`（必須與 `DISCORD_APPLICATION_ID` 相同）
-- `DASHBOARD_REDIRECT_URI`（部署後填入 `https://<worker-domain>/auth/callback`）
+- `DASHBOARD_REDIRECT_URI`（`https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`）
 
 Worker secrets（逐一執行並按提示輸入，不要把值貼進 GitHub）：
 
@@ -65,13 +66,13 @@ npm run preflight
 npx wrangler deploy
 ```
 
-部署後先開啟 `https://<worker-domain>/health`。只有回傳 `ok: true` 才可繼續。健康檢查不代表已完成 Discord 端到端測試。
+部署後先開啟 `https://yeshenjiao-bot.yeshenjiao.workers.dev/health`。只有回傳 `ok: true` 才可繼續。健康檢查不代表已完成 Discord 端到端測試。
 
 ## 4. 設定 Discord Developer Portal
 
 1. 在 General Information 複製 Application Public Key，設定為 Worker secret。
-2. 將 Interactions Endpoint URL 設為 `https://<worker-domain>/interactions`。
-3. 在 OAuth2 → Redirects 加入與 Worker variable 完全一致的 `DASHBOARD_REDIRECT_URI`。
+2. 將 Interactions Endpoint URL 設為 `https://yeshenjiao-bot.yeshenjiao.workers.dev/interactions`。
+3. 在 OAuth2 → Redirects 加入`https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`。
 4. 管理中心 OAuth2 scopes 使用 `identify` 及 `guilds.members.read`。
 5. 在目標伺服器安裝應用程式。OAuth2 授權網址格式：
 
