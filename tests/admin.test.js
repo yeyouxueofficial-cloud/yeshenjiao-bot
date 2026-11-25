@@ -104,3 +104,22 @@ test("dashboard page includes the management sections and same-origin API client
   assert.match(html, /知識庫/);
   assert.ok(html.includes('api("/api/admin/overview")'));
 });
+
+test("dashboard logout deletes the session and records an audit event", async () => {
+  const statements = [];
+  const DB = { prepare(sql) { return {
+    bind(...args) { this.args = args; return this; },
+    async first() { return { user_id: "12345678901234567" }; },
+    async run() { statements.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/auth/logout", {
+    method: "POST", headers: {
+      Cookie: "ys_admin_session=logout-token",
+      Origin: "https://worker.example"
+    }
+  }), { DB });
+  assert.equal(response.status, 302);
+  assert.ok(statements.some(x => x.sql.includes("DELETE FROM admin_sessions")));
+  assert.ok(statements.some(x => x.sql.includes("dashboard.logout")));
+  assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
+});
