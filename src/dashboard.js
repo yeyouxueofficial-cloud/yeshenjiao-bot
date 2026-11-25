@@ -16,6 +16,7 @@ export function dashboardHtml() {
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:2px}
 .filter-empty{padding:14px 0;opacity:.7}
 @media(max-width:640px){header{padding:12px 14px;gap:10px}header h1{font-size:18px}main{margin:14px auto;padding:0 12px}.panel{padding:12px;border-radius:11px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{font-size:23px}.tabs{top:58px;margin:10px 0}.tabs button{padding:8px 10px;font-size:13px}.section-head{align-items:stretch}.section-head input{max-width:none;width:100%}.item .row{grid-template-columns:1fr}.actions button{flex:1 1 auto}}
+:root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
 </style>
 </head>
 <body>
@@ -55,6 +56,8 @@ function wireDashboardFilters(){
       if(!empty){empty=document.createElement("p");empty.className="filter-empty";empty.textContent="沒有符合搜尋條件的紀錄。";list.append(empty);}
       empty.hidden=count!==0;
     });
+    const observer=new MutationObserver(()=>input.dispatchEvent(new Event("input")));
+    observer.observe(list,{childList:true,subtree:true});
   }
 }
 function initTheme(){
