@@ -9,12 +9,12 @@ export default {
         try { return Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY || ""), c => c.charCodeAt(0)); }
         catch { return new Uint8Array(); }
       })();
-      const adminRoles = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\\d{17,20}$/.test(x));
-      const disclosureRoles = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\\d{17,20}$/.test(x));
+      const adminRoles = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+      const disclosureRoles = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
       const checks = {
         database: Boolean(env.DB),
         discordPublicKey: /^[0-9a-f]{64}$/i.test(env.DISCORD_APPLICATION_PUBLIC_KEY || ""),
-        guildId: /^\\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
+        guildId: /^\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
         adminRoles: adminRoles.length > 0,
         identityDisclosureRoles: disclosureRoles.length > 0,
         suggestionIdentityKey: keyBytes.byteLength === 32
