@@ -197,6 +197,28 @@ export async function handleInteraction(interaction, env) {
     return reply(rows.results.map(r => `• ${r.id}｜${safeText(r.category,30)}｜${safeText(r.subject,70)}｜${r.status}`).join("\n"));
   }
 
+  if (name === "suggest-queue") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限查看意見箱。");
+    const rows = await env.DB.prepare("SELECT id, category, body, status, created_at FROM suggestions ORDER BY created_at DESC LIMIT 8").all();
+    if (!rows.results?.length) return reply("目前沒有意見紀錄。");
+    return reply(rows.results.map(r => `**${r.id}｜${safeText(r.category,30)}｜${r.status}**\n${safeText(r.body,180)}\n<${String(r.created_at).slice(0,10)}>`).join("\\n\\n"));
+  }
+
+  if (name === "suggest-update") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限處理意見。");
+    const id = safeText(o.suggestion_id, 64).trim();
+    const status = safeText(o.status, 24).trim();
+    const publicReply = safeText(o.public_reply || "", 500).trim();
+    if (!["received","reviewing","planned","declined","completed"].includes(status)) return reply("意見狀態無效。");
+    const result = await env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+      .bind(status, publicReply || null, id).run();
+    if (!result.meta?.changes) return reply("找不到該意見。");
+    await env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)")
+      .bind(makeId("sge"), id, userId, status, publicReply).run();
+    await audit(env, userId, "suggestion.updated", "suggestion", id, { status });
+    return reply("意見狀態已更新；提交者身分不會顯示於一般管理流程。");
+  }
+
   if (name === "suggest") {
     const category = safeText(o.category, 40).trim();
     const body = safeText(o.content, 1500).trim();
