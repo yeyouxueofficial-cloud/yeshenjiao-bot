@@ -29,8 +29,9 @@ const commands = [
   { name: "apply", description: "開啟申請表並提交一份申請", options: [str("form_key", "表單代號（由管理方設定）", true, 40)] },
   { name: "form-create", description: "管理員建立申請表", options: [
     str("form_key", "表單代號，只可使用小寫英數字、底線及連字號", true, 40),
-    str("title", "表單標題", true, 100), str("description", "表單簡介", false, 300),
-    str("fields", "欄位格式：姓名:short;申請原因:paragraph（1 至 5 欄）", false, 1000)
+    str("title", "表單標題", true, 100),
+    str("fields", "欄位格式：姓名:short;申請原因:paragraph（1 至 5 欄）", true, 1000),
+    str("description", "表單簡介", false, 300)
   ] },
   { name: "form-edit", description: "管理員修改申請表標題及欄位", options: [
     str("form_key", "表單代號", true, 40), str("title", "表單標題", true, 100),
