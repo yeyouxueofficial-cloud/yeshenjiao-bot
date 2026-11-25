@@ -92,7 +92,7 @@ export async function handleInteraction(interaction, env) {
     "`/my-applications` — 查看自己的申請",
     "`/application-queue`、`/application-review` — 工作人員查看及審核申請",
     "`/case-create category subject description` — 建立服務案件",
-    "`/case-queue`、`/case-update` — 管理服務案件（工作人員）",
+    "`/case-queue`、`/case-update`、`/case-staff-view` — 管理及查看完整案件紀錄（工作人員）",
     "`/my-cases`、`/case-view`、`/case-reply` — 查看及追加自己的服務案件",
     "`/suggest category content` — 匿名提交意見",
     "`/suggest-status` — 私下查閱自己的匿名意見狀態",
@@ -308,6 +308,17 @@ export async function handleInteraction(interaction, env) {
       .bind(id).run();
     await audit(env, userId, "case.member_replied", "service_case", id);
     return reply("已將補充訊息加入案件，工作人員會跟進。");
+  }
+
+  if (name === "case-staff-view") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限查看工作人員案件紀錄。");
+    const id = safeText(o.case_id, 64).trim();
+    const item = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE id=?").bind(id).first();
+    if (!item) return reply("找不到該服務案件。");
+    const messages = await env.DB.prepare("SELECT author_id, body, internal, created_at FROM service_case_messages WHERE case_id=? ORDER BY created_at ASC LIMIT 20")
+      .bind(id).all();
+    const history = (messages.results || []).map(m => `• ${m.internal ? "[內部備註]" : "[公開]"} ${m.author_id}：${safeText(m.body, 350)}`).join("\n");
+    return reply(`**工作人員案件檢視：${id}**\\n${safeText(item.category, 40)}｜${safeText(item.subject, 100)}｜${item.status}\\n\\n${history || "暫時沒有訊息"}`);
   }
 
   if (name === "case-queue") {
