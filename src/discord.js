@@ -64,8 +64,9 @@ export async function handleInteraction(interaction, env) {
     "`/application-review application_id action note` — 工作人員審核",
     "`/case-create category subject description` — 建立服務案件",
     "`/case-queue`、`/case-update` — 管理服務案件（工作人員）",
-    "`/my-cases` — 查看自己的服務案件",
+    "`/my-cases`、`/case-view`、`/case-reply` — 查看及追加自己的服務案件",
     "`/suggest category content` — 匿名提交意見",
+    "`/suggest-status` — 私下查閱自己的匿名意見狀態",
     "`/suggest-queue`、`/suggest-update` — 管理意見箱（工作人員）"
   ].join("\n"));
 
