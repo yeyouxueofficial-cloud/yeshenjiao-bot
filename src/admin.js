@@ -1,7 +1,8 @@
 import { json, safeText, makeId } from "./security.js";
 import { dashboardHtml } from "./dashboard.js";
 
-const SESSION_SECONDS = 15 * 60;
+// Short sessions limit the window in which a removed Discord role can remain cached.
+const SESSION_SECONDS = 5 * 60;
 const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 const redirect = (url, extra = {}) => {
   const headers = new Headers({ Location: url, "Cache-Control": "no-store" });
