@@ -217,9 +217,9 @@ export async function handleInteraction(interaction, env) {
   }
 
   if (name === "my-applications") {
-    const rows = await env.DB.prepare("SELECT id, form_key, status, created_at FROM applications WHERE applicant_id=? ORDER BY created_at DESC LIMIT 10").bind(userId).all();
+    const rows = await env.DB.prepare("SELECT id, form_key, status, review_note, created_at FROM applications WHERE applicant_id=? ORDER BY created_at DESC LIMIT 5").bind(userId).all();
     if (!rows.results?.length) return reply("你目前沒有申請紀錄。");
-    return reply(rows.results.map(r => `• ${r.id}｜${r.form_key}｜${r.status}｜${String(r.created_at).slice(0,10)}`).join("\n"));
+    return reply(rows.results.map(r => `• ${r.id}｜${r.form_key}｜${r.status}｜${String(r.created_at).slice(0,10)}${r.review_note ? `\\n說明：${safeText(r.review_note, 350)}` : ""}`).join("\n\n"));
   }
 
   if (name === "application-queue") {
