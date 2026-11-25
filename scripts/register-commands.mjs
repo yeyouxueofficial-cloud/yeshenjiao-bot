@@ -35,6 +35,7 @@ const commands = [
     { name: "enabled", description: "表單狀態", type: 3, required: true, choices: [{ name: "開放", value: "on" }, { name: "暫停", value: "off" }] }
   ] },
   { name: "my-applications", description: "查看自己的申請紀錄" },
+  { name: "application-view", description: "申請人或工作人員查看申請內容及處理紀錄", options: [str("application_id", "申請編號", true, 64)] },
   { name: "application-queue", description: "工作人員查看待處理申請" },
   { name: "application-review", description: "工作人員審核申請", options: [
     str("application_id", "申請編號", true, 64),
