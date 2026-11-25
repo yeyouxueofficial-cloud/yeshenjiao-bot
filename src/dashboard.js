@@ -9,10 +9,17 @@ export function dashboardHtml() {
 <style>
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light dark;--line:color-mix(in srgb,CanvasText 18%,transparent);--panel:color-mix(in srgb,Canvas 94%,CanvasText 6%);--accent:#6477e8}
 *{box-sizing:border-box}body{margin:0;background:Canvas;color:CanvasText}header{position:sticky;top:0;background:Canvas;border-bottom:1px solid var(--line);padding:14px max(18px,calc((100vw - 1100px)/2));display:flex;align-items:center;justify-content:space-between;z-index:2}main{max-width:1100px;margin:24px auto;padding:0 18px}h1{font-size:22px;margin:0}h2{font-size:18px;margin:24px 0 12px}.muted{opacity:.7;font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.stat{font-size:28px;font-weight:700}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button,button{border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:transparent;color:inherit;cursor:pointer}.tabs button.active,button.primary{background:var(--accent);color:white;border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}input,textarea,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:Canvas;color:CanvasText;margin:4px 0 10px}textarea{min-height:90px;resize:vertical}label{font-size:13px;display:block}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.item{border-top:1px solid var(--line);padding:14px 0}.item:first-child{border-top:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.danger{color:#d66}.hidden{display:none!important}.error{color:#d66}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 8px;font-size:12px}.login{max-width:440px;margin:12vh auto;text-align:center}.login p{line-height:1.6}.section{display:none}.section.active{display:block}.item pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+
+.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.section-head h2{margin:12px 0}.section-head input{max-width:320px;margin:0}
+.tabs{position:sticky;top:65px;background:Canvas;padding:10px 0;z-index:1;overflow-x:auto;flex-wrap:nowrap}.tabs button{white-space:nowrap}
+.item{min-width:0}.item pre{overflow-wrap:anywhere}.panel{min-width:0}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:2px}
+.filter-empty{padding:14px 0;opacity:.7}
+@media(max-width:640px){header{padding:12px 14px;gap:10px}header h1{font-size:18px}main{margin:14px auto;padding:0 12px}.panel{padding:12px;border-radius:11px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{font-size:23px}.tabs{top:58px;margin:10px 0}.tabs button{padding:8px 10px;font-size:13px}.section-head{align-items:stretch}.section-head input{max-width:none;width:100%}.item .row{grid-template-columns:1fr}.actions button{flex:1 1 auto}}
 </style>
 </head>
 <body>
-<header><div><h1>夜神小助手</h1><div class="muted">夜神教・管理中心</div></div><div class="actions"><span id="who" class="muted"></span><button id="logout" class="hidden">登出</button></div></header>
+<header><div><h1>夜神小助手</h1><div class="muted">夜神教・管理中心</div></div><div class="actions"><span id="who" class="muted"></span><button id="themeToggle" type="button" aria-label="切換主題">切換主題</button><button id="logout" class="hidden">登出</button></div></header>
 <main>
 <section id="login" class="panel login"><h2>工作人員登入</h2><p>使用 Discord 帳戶登入。只有已設定管理身分組的伺服器成員可以進入管理中心。</p><a href="/auth/login"><button class="primary">使用 Discord 登入</button></a><p id="loginError" class="error"></p></section>
 <section id="app" class="hidden">
@@ -21,21 +28,42 @@ export function dashboardHtml() {
 <nav class="tabs">
 <button data-tab="applications" class="active">申請審核</button><button data-tab="cases">成員服務</button><button data-tab="suggestions">匿名意見</button><button data-tab="knowledge">知識庫</button>
 </nav>
-<section id="applications" class="section active"><h2>申請紀錄</h2><div id="applicationList" class="panel">載入中…</div></section>
-<section id="cases" class="section"><h2>服務案件</h2><div id="caseList" class="panel">載入中…</div></section>
-<section id="suggestions" class="section"><h2>匿名意見</h2><div id="suggestionList" class="panel">載入中…</div></section>
+<section id="applications" class="section active"><div class="section-head"><h2>申請紀錄</h2><input id="applicationSearch" type="search" placeholder="搜尋申請編號、申請人或內容" aria-label="搜尋申請紀錄"></div><div class="muted">顯示最近 50 筆紀錄；搜尋範圍為目前載入的資料。</div><div id="applicationList" class="panel">載入中…</div></section>
+<section id="cases" class="section"><div class="section-head"><h2>服務案件</h2><input id="caseSearch" type="search" placeholder="搜尋案件編號、主旨、會員或內容" aria-label="搜尋服務案件"></div><div class="muted">顯示最近更新的 50 筆案件；搜尋範圍為目前載入的資料。</div><div id="caseList" class="panel">載入中…</div></section>
+<section id="suggestions" class="section"><div class="section-head"><h2>匿名意見</h2><input id="suggestionSearch" type="search" placeholder="搜尋意見編號、分類或內容" aria-label="搜尋匿名意見"></div><div class="muted">顯示最近 50 筆意見；不會顯示提交者身份。</div><div id="suggestionList" class="panel">載入中…</div></section>
 <section id="knowledge" class="section">
 <h2>建立／編輯知識庫文章</h2><form id="knowledgeForm" class="panel">
 <input type="hidden" id="articleId"><div class="row"><label>分類<input id="kbCategory" maxlength="40" required></label><label>標題<input id="kbTitle" maxlength="100" required></label></div>
 <label>內容<textarea id="kbBody" maxlength="5000" required></textarea></label><label>可見身分組 ID（逗號分隔；留空代表所有成員）<input id="kbRoles" placeholder="例如 12345678901234567, 22345678901234567"></label>
 <div class="actions"><button class="primary" type="submit">儲存文章</button><button type="button" id="kbClear">清空</button></div><p id="kbMessage" class="muted"></p>
-</form><h2>文章列表</h2><div id="knowledgeList" class="panel">載入中…</div></section>
+</form><div class="section-head"><h2>文章列表</h2><input id="knowledgeSearch" type="search" placeholder="搜尋文章標題、分類或內容" aria-label="搜尋知識庫文章"></div><div class="muted">最多顯示最近更新的 100 篇文章。</div><div id="knowledgeList" class="panel">載入中…</div></section>
 <p id="globalError" class="error"></p>
 </section>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function wireDashboardFilters(){
+  const pairs=[["applicationSearch","applicationList"],["caseSearch","caseList"],["suggestionSearch","suggestionList"],["knowledgeSearch","knowledgeList"]];
+  for(const [inputId,listId] of pairs){
+    const input=$(inputId),list=$(listId);
+    input.addEventListener("input",()=>{
+      const term=input.value.trim().toLocaleLowerCase();let count=0;
+      list.querySelectorAll(":scope > .item").forEach(item=>{const match=!term||item.textContent.toLocaleLowerCase().includes(term);item.hidden=!match;if(match)count++;});
+      let empty=list.querySelector(".filter-empty");
+      if(!empty){empty=document.createElement("p");empty.className="filter-empty";empty.textContent="沒有符合搜尋條件的紀錄。";list.append(empty);}
+      empty.hidden=count!==0;
+    });
+  }
+}
+function initTheme(){
+  const button=$("themeToggle");
+  try{const saved=localStorage.getItem("ys-admin-theme");if(saved==="light"||saved==="dark")document.documentElement.dataset.theme=saved;}catch{}
+  const sync=()=>{const dark=document.documentElement.dataset.theme==="dark";button.textContent=dark?"切換淺色":"切換深色";button.setAttribute("aria-pressed",String(dark));};
+  button.onclick=()=>{const next=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=next;try{localStorage.setItem("ys-admin-theme",next)}catch{}sync();};
+  sync();
+}
 async function api(path,options={}){const response=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});if(response.status===401){showLogin("登入已失效，請重新登入。");throw new Error("登入已失效");}const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.error||"操作失敗");return data;}
 function showLogin(error=""){ $("login").classList.remove("hidden");$("app").classList.add("hidden");$("logout").classList.add("hidden");$("loginError").textContent=error;}
 function showApp(user){$("login").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("who").textContent="Discord："+user.user_id;}
@@ -51,6 +79,7 @@ $("refresh").onclick=()=>refresh().catch(e=>$("globalError").textContent=e.messa
 $("logout").onclick=async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.href="/admin";};
 $("kbClear").onclick=()=>{$("knowledgeForm").reset();$("articleId").value="";$("kbMessage").textContent="";};
 $("knowledgeForm").onsubmit=async e=>{e.preventDefault();try{const roles=$("kbRoles").value.split(",").map(x=>x.trim()).filter(Boolean);await api("/api/admin/knowledge/save",{method:"POST",body:JSON.stringify({article_id:$("articleId").value,category:$("kbCategory").value,title:$("kbTitle").value,body:$("kbBody").value,role_ids:roles})});$("kbMessage").textContent="已儲存。";$("knowledgeForm").reset();$("articleId").value="";await loadKnowledge();await loadOverview();}catch(err){$("kbMessage").textContent=err.message;}};
+initTheme();wireDashboardFilters();
 (async()=>{try{const me=await api("/api/admin/me");showApp(me);await refresh();}catch(e){showLogin(new URLSearchParams(location.search).get("error")||"");}})();
 </script>
 </body></html>`;
