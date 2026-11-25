@@ -1,49 +1,139 @@
-import { json, safeText } from "./security.js";
+import { json, safeText, makeId } from "./security.js";
 
-export const EPHEMERAL = 1 << 6;
-export function interactionMessage(content, ephemeral = true) {
-  return json({ type: 4, data: { content: safeText(content, 1900), ...(ephemeral ? { flags: EPHEMERAL } : {}) } });
+const EPHEMERAL = 64;
+const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL } });
+const getOptions = (i) => Object.fromEntries((i.data?.options || []).map(x => [x.name, x.value]));
+const getUserId = (i) => i.member?.user?.id || i.user?.id || null;
+
+function isStaff(interaction, env) {
+  const allowed = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
+  const roles = interaction.member?.roles || [];
+  return allowed.length > 0 && roles.some(role => allowed.includes(role));
+}
+
+async function audit(env, actorId, action, targetType, targetId, details = {}) {
+  await env.DB.prepare(
+    "INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(makeId("aud"), actorId, action, targetType, targetId, JSON.stringify(details)).run();
+}
+
+async function encryptIdentity(userId, env) {
+  if (!env.SUGGESTION_IDENTITY_KEY) throw new Error("identity_encryption_not_configured");
+  const raw = Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY), c => c.charCodeAt(0));
+  if (raw.byteLength !== 32) throw new Error("identity_key_must_be_32_bytes");
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const plain = new TextEncoder().encode(JSON.stringify({ userId }));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain);
+  const b64 = bytes => btoa(String.fromCharCode(...bytes));
+  return JSON.stringify({ v: 1, iv: b64(iv), data: b64(new Uint8Array(cipher)) });
 }
 
 export async function handleInteraction(interaction, env) {
   if (interaction.type === 1) return json({ type: 1 });
-  if (interaction.type !== 2) return interactionMessage("暫時未支援這種互動。");
+  if (interaction.type !== 2) return reply("暫時未支援這種互動。");
 
   const name = interaction.data?.name;
-  const userId = interaction.member?.user?.id || interaction.user?.id;
-  if (name === "ping") return interactionMessage("🏓 夜神小助手運作正常。");
-  if (name === "help") {
-    return interactionMessage([
-      "**夜神小助手｜服務指令**",
-      "`/ping` — 檢查機器人狀態",
-      "`/help` — 查看指令",
-      "`/kb-search` — 搜尋伺服器知識庫",
-      "`/my-applications` — 查看自己的申請",
-      "`/my-cases` — 查看自己的服務案件"
-    ].join("\n"));
-  }
+  const userId = getUserId(interaction);
+  if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
+  const o = getOptions(interaction);
+
+  if (name === "ping") return reply("🏓 夜神小助手運作正常。");
+  if (name === "help") return reply([
+    "**夜神小助手｜服務指令**",
+    "`/ping` — 檢查機器人狀態",
+    "`/help` — 查看指令",
+    "`/kb-search keyword` — 搜尋伺服器知識庫",
+    "`/apply form_key answers` — 提交申請",
+    "`/my-applications` — 查看自己的申請",
+    "`/application-review application_id action note` — 工作人員審核",
+    "`/case-create category subject description` — 建立服務案件",
+    "`/my-cases` — 查看自己的服務案件",
+    "`/suggest category content` — 匿名提交意見"
+  ].join("\n"));
+
   if (name === "kb-search") {
-    const keyword = safeText(interaction.data?.options?.find(x => x.name === "keyword")?.value, 80).trim();
-    if (!keyword) return interactionMessage("請輸入搜尋關鍵字。");
+    const keyword = safeText(o.keyword, 80).trim();
+    if (!keyword) return reply("請輸入搜尋關鍵字。");
     const rows = await env.DB.prepare(
       "SELECT id, category, title, body FROM knowledge_articles WHERE status='published' AND (title LIKE ? OR body LIKE ? OR category LIKE ?) ORDER BY updated_at DESC LIMIT 5"
     ).bind("%" + keyword + "%", "%" + keyword + "%", "%" + keyword + "%").all();
-    if (!rows.results?.length) return interactionMessage("知識庫暫時找不到相關資料。");
-    return interactionMessage(rows.results.map((r, i) => `**${i + 1}. [${safeText(r.category,40)}] ${safeText(r.title,100)}**\n${safeText(r.body,700)}`).join("\n\n"));
+    if (!rows.results?.length) return reply("知識庫暫時找不到相關資料。");
+    return reply(rows.results.map((r, i) => `**${i + 1}. [${safeText(r.category,40)}] ${safeText(r.title,100)}**\n${safeText(r.body,650)}`).join("\n\n"));
   }
+
+  if (name === "apply") {
+    const formKey = safeText(o.form_key, 40).trim().toLowerCase();
+    const answers = safeText(o.answers, 1500).trim();
+    if (!/^[a-z0-9_-]{2,40}$/.test(formKey) || !answers) return reply("請提供有效的表單代號及申請內容。");
+    const form = await env.DB.prepare("SELECT form_key FROM application_forms WHERE form_key=? AND enabled=1").bind(formKey).first();
+    if (!form) return reply("找不到這份申請表，或該表單目前未開放。");
+    const id = makeId("app");
+    await env.DB.prepare("INSERT INTO applications (id, applicant_id, form_key, answers_json) VALUES (?, ?, ?, ?)")
+      .bind(id, userId, formKey, JSON.stringify({ text: answers })).run();
+    await env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type) VALUES (?, ?, ?, 'submitted')")
+      .bind(makeId("ape"), id, userId).run();
+    await audit(env, userId, "application.submitted", "application", id, { formKey });
+    return reply(`申請已提交。\n編號：${id}\n可使用 `/my-applications` 查看進度。`);
+  }
+
   if (name === "my-applications") {
-    const rows = await env.DB.prepare(
-      "SELECT id, form_key, status, created_at FROM applications WHERE applicant_id=? ORDER BY created_at DESC LIMIT 10"
-    ).bind(userId).all();
-    if (!rows.results?.length) return interactionMessage("你目前沒有申請紀錄。");
-    return interactionMessage(rows.results.map(r => `• ${r.id}｜${r.form_key}｜${r.status}｜${r.created_at.slice(0,10)}`).join("\n"));
+    const rows = await env.DB.prepare("SELECT id, form_key, status, created_at FROM applications WHERE applicant_id=? ORDER BY created_at DESC LIMIT 10").bind(userId).all();
+    if (!rows.results?.length) return reply("你目前沒有申請紀錄。");
+    return reply(rows.results.map(r => `• ${r.id}｜${r.form_key}｜${r.status}｜${String(r.created_at).slice(0,10)}`).join("\n"));
   }
+
+  if (name === "application-review") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限執行申請審核。");
+    const id = safeText(o.application_id, 64).trim();
+    const action = safeText(o.action, 20).trim();
+    const note = safeText(o.note || "", 500).trim();
+    const states = { reviewing: "reviewing", needs_info: "needs_info", approve: "approved", reject: "rejected" };
+    const status = states[action];
+    if (!status) return reply("審核動作無效。");
+    const current = await env.DB.prepare("SELECT id, status FROM applications WHERE id=?").bind(id).first();
+    if (!current) return reply("找不到該申請。");
+    if (["approved","rejected","withdrawn"].includes(current.status)) return reply("此申請已結案，不能再更改狀態。");
+    await env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+      .bind(status, userId, note, id).run();
+    await env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)")
+      .bind(makeId("ape"), id, userId, status, note).run();
+    await audit(env, userId, "application.reviewed", "application", id, { status });
+    return reply(`申請 ${id} 已更新為：${status}`);
+  }
+
+  if (name === "case-create") {
+    const category = safeText(o.category, 40).trim();
+    const subject = safeText(o.subject, 100).trim();
+    const description = safeText(o.description, 1200).trim();
+    if (!category || !subject || !description) return reply("請完整填寫案件類別、主旨及描述。");
+    const id = makeId("case");
+    await env.DB.prepare("INSERT INTO service_cases (id, member_id, category, subject, description) VALUES (?, ?, ?, ?, ?)")
+      .bind(id, userId, category, subject, description).run();
+    await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
+      .bind(makeId("cmsg"), id, userId, description).run();
+    await audit(env, userId, "case.created", "service_case", id, { category });
+    return reply(`服務案件已建立。\n編號：${id}\n可使用 `/my-cases` 查看進度。`);
+  }
+
   if (name === "my-cases") {
-    const rows = await env.DB.prepare(
-      "SELECT id, category, subject, status, updated_at FROM service_cases WHERE member_id=? ORDER BY updated_at DESC LIMIT 10"
-    ).bind(userId).all();
-    if (!rows.results?.length) return interactionMessage("你目前沒有服務案件。");
-    return interactionMessage(rows.results.map(r => `• ${r.id}｜${r.category}｜${safeText(r.subject,80)}｜${r.status}`).join("\n"));
+    const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE member_id=? ORDER BY updated_at DESC LIMIT 10").bind(userId).all();
+    if (!rows.results?.length) return reply("你目前沒有服務案件。");
+    return reply(rows.results.map(r => `• ${r.id}｜${safeText(r.category,30)}｜${safeText(r.subject,70)}｜${r.status}`).join("\n"));
   }
-  return interactionMessage("這項功能仍在開發中，請稍後再試。");
+
+  if (name === "suggest") {
+    const category = safeText(o.category, 40).trim();
+    const body = safeText(o.content, 1500).trim();
+    if (!category || !body) return reply("請填寫意見類別及內容。");
+    const encrypted = await encryptIdentity(userId, env);
+    const id = makeId("sug");
+    await env.DB.prepare("INSERT INTO suggestions (id, category, body) VALUES (?, ?, ?)").bind(id, category, body).run();
+    await env.DB.prepare("INSERT INTO suggestion_identity (suggestion_id, encrypted_identity) VALUES (?, ?)").bind(id, encrypted).run();
+    await env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type) VALUES (?, ?, NULL, 'received')").bind(makeId("sge"), id).run();
+    // Do not put submitter identity in general audit logs or staff-facing content.
+    return reply("匿名意見已收到，感謝你的回饋。一般管理員的意見紀錄不會顯示你的 Discord 身分。");
+  }
+
+  return reply("這項功能仍在開發中，請稍後再試。");
 }
