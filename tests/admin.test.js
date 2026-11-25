@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleAdminRequest } from "../src/admin.js";
+import { dashboardHtml } from "../src/dashboard.js";
+import { Script } from "node:vm";
 
 test("admin dashboard is served with restrictive security headers", async () => {
   const response = await handleAdminRequest(new Request("https://worker.example/admin"), {});
@@ -93,4 +95,11 @@ test("dashboard knowledge archive rejects cross-origin requests", async () => {
     }, body: JSON.stringify({ article_id: "kb_1" })
   }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
   assert.equal(response.status, 403);
+});
+
+test("dashboard inline browser script parses successfully", () => {
+  const html = dashboardHtml();
+  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
+  assert.ok(script);
+  assert.doesNotThrow(() => new Script(script));
 });
