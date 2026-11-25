@@ -1,5 +1,6 @@
 import { verifyDiscordRequest, json } from "./security.js";
 import { handleInteraction } from "./discord.js";
+import { handleAdminRequest } from "./admin.js";
 
 export default {
   async fetch(request, env) {
@@ -23,6 +24,8 @@ export default {
       const configured = missing.length === 0;
       return json({ ok: configured, status: configured ? "ready" : "not_configured", missing, name: env.BOT_NAME || "夜神小助手", version: env.BOT_VERSION || "v0.1.0" }, configured ? 200 : 503);
     }
+    const adminResponse = await handleAdminRequest(request, env);
+    if (adminResponse) return adminResponse;
     if (request.method !== "POST" || url.pathname !== "/interactions") {
       return json({ error: "Not found" }, 404);
     }
