@@ -11,11 +11,6 @@ function isStaff(interaction, env) {
   return allowed.length > 0 && roles.some(role => allowed.includes(role));
 }
 
-async function audit(env, actorId, action, targetType, targetId, details = {}) {
-  await env.DB.prepare(
-    "INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(makeId("aud"), actorId, action, targetType, targetId, JSON.stringify(details)).run();
-}
 
 async function decryptIdentity(encrypted, env) {
   if (!env.SUGGESTION_IDENTITY_KEY) throw new Error("identity_encryption_not_configured");
@@ -139,7 +134,7 @@ export async function handleInteraction(interaction, env) {
     const results = await env.DB.batch([
       env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=COALESCE(?, visibility_role_ids_json), updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
         .bind(category, title, body, roleJson, userId, id),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.updated', 'knowledge_article', ?, '{}' WHERE EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status!='archived' AND updated_by=?)")
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.updated', 'knowledge_article', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status!='archived' AND updated_by=?)")
         .bind(makeId("aud"), userId, id, id, userId)
     ]);
     if (!results[0]?.meta?.changes) return reply("找不到文章，或文章已封存。");
@@ -152,7 +147,7 @@ export async function handleInteraction(interaction, env) {
     const results = await env.DB.batch([
       env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
         .bind(userId, id),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, '{}' WHERE EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status='archived' AND updated_by=?)")
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status='archived' AND updated_by=?)")
         .bind(makeId("aud"), userId, id, id, userId)
     ]);
     if (!results[0]?.meta?.changes) return reply("找不到文章，或文章已封存。");
@@ -219,7 +214,7 @@ export async function handleInteraction(interaction, env) {
     const results = await env.DB.batch([
       env.DB.prepare("UPDATE application_forms SET title=?, description=?, schema_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
         .bind(title, description, JSON.stringify(fields), userId, formKey),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'application_form.updated', 'application_form', ?, '{}' WHERE EXISTS (SELECT 1 FROM application_forms WHERE form_key=? AND updated_by=?)")
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'application_form.updated', 'application_form', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM application_forms WHERE form_key=? AND updated_by=?)")
         .bind(makeId("aud"), userId, formKey, formKey, userId)
     ]);
     if (!results[0]?.meta?.changes) return reply("找不到該申請表。");
