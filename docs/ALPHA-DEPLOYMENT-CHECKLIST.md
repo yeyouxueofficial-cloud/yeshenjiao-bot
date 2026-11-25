@@ -11,7 +11,9 @@
 - [ ] 已確認最高權限身份披露身分組 ID（`IDENTITY_DISCLOSURE_ROLE_IDS`）
 - [ ] 已確認 Cloudflare 帳戶可建立 Worker 與 D1
 
-## 1. 建立獨立 Cloudflare D1
+## 1. 確定 Worker 網域並建立獨立 D1
+
+先在 Cloudflare Dashboard → Workers & Pages 確認帳戶已啟用 `workers.dev` 子網域，或決定使用的自訂網域。預先記下 Worker 完整網址（例如 `https://yeshenjiao-bot.<你的 workers.dev 子網域>`），之後 `DASHBOARD_REDIRECT_URI` 必須使用該網域加上 `/auth/callback`。不要照抄示例網域。
 
 在專案目錄登入 Cloudflare：
 
