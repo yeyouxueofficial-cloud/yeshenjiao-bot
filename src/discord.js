@@ -255,7 +255,7 @@ export async function handleInteraction(interaction, env) {
     const events = await env.DB.prepare("SELECT event_type, note, created_at FROM application_events WHERE application_id=? ORDER BY created_at DESC LIMIT 8")
       .bind(id).all();
     const eventText = (events.results || []).map(event => `• ${event.event_type}｜${String(event.created_at).slice(0, 10)}${event.note ? "｜" + safeText(event.note, 180) : ""}`).join("\n");
-    return reply(`**申請：${item.id}**\\n表單：${safeText(item.form_key, 40)}\\n狀態：${item.status}\\n提交日期：${String(item.created_at).slice(0, 10)}\\n\\n**申請內容**\\n${answerText || "沒有可顯示的回答"}\\n\\n**處理紀錄**\\n${eventText || "暫無紀錄"}${item.review_note ? "\\n\\n審核說明：" + safeText(item.review_note, 350) : ""}`);
+    return reply(`**申請：${item.id}**\n表單：${safeText(item.form_key, 40)}\n狀態：${item.status}\n提交日期：${String(item.created_at).slice(0, 10)}\n\n**申請內容**\n${answerText || "沒有可顯示的回答"}\n\n**處理紀錄**\n${eventText || "暫無紀錄"}${item.review_note ? "\n\n審核說明：" + safeText(item.review_note, 350) : ""}`);
   }
 
   if (name === "application-queue") {
