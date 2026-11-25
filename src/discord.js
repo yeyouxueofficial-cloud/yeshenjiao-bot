@@ -86,11 +86,11 @@ export async function handleInteraction(interaction, env) {
     "`/ping` — 檢查機器人狀態",
     "`/help` — 查看指令",
     "`/kb-search keyword` — 搜尋伺服器知識庫",
-    "`/kb-create`、`/kb-archive` — 管理知識庫（工作人員）",
+    "`/kb-create`、`/kb-edit`、`/kb-archive` — 管理知識庫（工作人員）",
     "`/form-create`、`/form-toggle` — 管理自訂欄位申請表（工作人員）",
     "`/apply form_key` — 開啟申請表並提交",
     "`/my-applications` — 查看自己的申請",
-    "`/application-review application_id action note` — 工作人員審核",
+    "`/application-queue`、`/application-review` — 工作人員查看及審核申請",
     "`/case-create category subject description` — 建立服務案件",
     "`/case-queue`、`/case-update` — 管理服務案件（工作人員）",
     "`/my-cases`、`/case-view`、`/case-reply` — 查看及追加自己的服務案件",
@@ -113,6 +113,27 @@ export async function handleInteraction(interaction, env) {
       .bind(id, category, title, body, JSON.stringify(roleIds), userId, userId).run();
     await audit(env, userId, "knowledge_article.created", "knowledge_article", id);
     return reply(`知識庫文章已建立並發布。編號：${id}`);
+  }
+
+  if (name === "kb-edit") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限編輯知識庫。");
+    const id = safeText(o.article_id, 64).trim();
+    const category = safeText(o.category, 40).trim();
+    const title = safeText(o.title, 100).trim();
+    const body = safeText(o.body, 1700).trim();
+    const roleText = safeText(o.role_ids || "", 400).trim();
+    let roleJson = null;
+    if (roleText) {
+      const roleIds = roleText.toLowerCase() === "all" ? [] : [...new Set(roleText.split(",").map(x => x.trim()).filter(Boolean))];
+      if (roleIds.some(roleId => !/^\d{17,20}$/.test(roleId))) return reply("可見身分組 ID 格式不正確，請使用逗號分隔的 Discord 身分組 ID，或輸入 all 開放給所有成員。");
+      roleJson = JSON.stringify(roleIds);
+    }
+    if (!id || !category || !title || !body) return reply("請完整填寫文章編號、分類、標題及內容。");
+    const result = await env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=COALESCE(?, visibility_role_ids_json), updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
+      .bind(category, title, body, roleJson, userId, id).run();
+    if (!result.meta?.changes) return reply("找不到文章，或文章已封存。");
+    await audit(env, userId, "knowledge_article.updated", "knowledge_article", id);
+    return reply("知識庫文章已更新。");
   }
 
   if (name === "kb-archive") {
@@ -199,6 +220,13 @@ export async function handleInteraction(interaction, env) {
     const rows = await env.DB.prepare("SELECT id, form_key, status, created_at FROM applications WHERE applicant_id=? ORDER BY created_at DESC LIMIT 10").bind(userId).all();
     if (!rows.results?.length) return reply("你目前沒有申請紀錄。");
     return reply(rows.results.map(r => `• ${r.id}｜${r.form_key}｜${r.status}｜${String(r.created_at).slice(0,10)}`).join("\n"));
+  }
+
+  if (name === "application-queue") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限查看申請列表。");
+    const rows = await env.DB.prepare("SELECT id, applicant_id, form_key, status, created_at FROM applications WHERE status IN ('pending','reviewing','needs_info') ORDER BY created_at ASC LIMIT 15").all();
+    if (!rows.results?.length) return reply("目前沒有待處理申請。");
+    return reply(rows.results.map(row => `• ${row.id}｜${row.form_key}｜<@${row.applicant_id}>｜${row.status}｜${String(row.created_at).slice(0, 10)}`).join("\n"));
   }
 
   if (name === "application-review") {
