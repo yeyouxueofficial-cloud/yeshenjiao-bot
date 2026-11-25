@@ -78,6 +78,7 @@ export async function handleModerationCommand(interaction, env, name, options, a
 
   const targetId = safeText(options.user, 20).trim();
   const reason = safeText(options.reason || "", 450).trim();
+  if (name === "mod-timeout" && (!Number.isInteger(Number(options.minutes)) || Number(options.minutes) < 1 || Number(options.minutes) > 40320)) return reply("禁言時間必須為 1 至 40,320 分鐘（最多 28 日）。");
   const reasonHeader = auditReason(actorId, reason);
   const needsTarget = !["mod-unban", "mod-warnings", "mod-purge"].includes(name);
   if (needsTarget) {
