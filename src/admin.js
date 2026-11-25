@@ -39,8 +39,10 @@ async function sessionFor(request, env) {
 
 async function parseBody(request) {
   if (!request.headers.get("content-type")?.includes("application/json")) return null;
+  const declaredLength = Number(request.headers.get("Content-Length") || 0);
+  if (declaredLength > 12000) return null;
   const raw = await request.text();
-  if (raw.length > 12000) return null;
+  if (new TextEncoder().encode(raw).byteLength > 12000) return null;
   try { return JSON.parse(raw); } catch { return null; }
 }
 
