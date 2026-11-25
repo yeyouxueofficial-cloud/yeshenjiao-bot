@@ -17,10 +17,14 @@
 - Discord API：Guild slash commands 及 Modal。
 - Web Crypto：Discord Ed25519 簽章驗證及 AES-256-GCM 身份加密。
 
-## 開發狀態
+## 開發及發布狀態
 
-目前仍是開發分支，尚未部署或完成 Discord 伺服器端到端測試。CI 會執行依賴安全審核、語法檢查、資料庫遷移檢查及自動化測試。不得把目前程式碼視為已發布 Alpha。
+目前已部署至獨立 Cloudflare Worker，並已套用專用 D1 migrations；Discord 已註冊 26 個伺服器指令。最近一次部署工作流程成功完成，健康檢查回報 `ready`。
+
+自動化測試及部分 Discord 端到端流程已通過：`/ping`、`/help`、知識庫建立／搜尋／權限限制／封存，以及申請表建立、提交、查詢、工作人員檢視、批准及申請人查看審核結果。服務案件、匿名意見箱及網頁管理中心仍待實際伺服器驗收。
+
+**目前尚未建立正式 GitHub Release，亦未向伺服器成員公告 Alpha 正式開放。** 在完成剩餘必要驗收前，不應將未實測功能描述為已通過。
 
 ## 開始前
 
-請先閱讀 [部署及測試準備](docs/SETUP.md) 及 [Alpha 部署操作清單](docs/ALPHA-DEPLOYMENT-CHECKLIST.md)。切勿把 Discord Bot Token、Application Public Key 或身份加密金鑰提交到 Git。
+請先閱讀 [部署及測試準備](docs/SETUP.md) 及 [Alpha 部署操作清單](docs/ALPHA-DEPLOYMENT-CHECKLIST.md)。切勿把 Discord Bot Token、OAuth Client Secret 或身份加密金鑰提交到 Git。
