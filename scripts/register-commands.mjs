@@ -11,7 +11,8 @@ const commands = [
   { name: "help", description: "查看夜神小助手的服務指令" },
   { name: "kb-search", description: "搜尋伺服器知識庫", options: [str("keyword", "搜尋關鍵字", true, 80)] },
   { name: "kb-create", description: "管理員新增知識庫文章", options: [
-    str("category", "文章分類", true, 40), str("title", "文章標題", true, 100), str("body", "文章內容", true, 1700)
+    str("category", "文章分類", true, 40), str("title", "文章標題", true, 100), str("body", "文章內容", true, 1700),
+    str("role_ids", "可查看的身分組 ID（逗號分隔；留空代表所有成員）", false, 400)
   ] },
   { name: "kb-archive", description: "管理員封存知識庫文章", options: [str("article_id", "文章編號", true, 64)] },
   { name: "apply", description: "提交一份申請", options: [str("form_key", "表單代號（由管理方設定）", true, 40), str("answers", "申請內容", true, 1500)] },
