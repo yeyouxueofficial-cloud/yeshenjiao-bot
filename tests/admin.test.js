@@ -99,7 +99,9 @@ test("dashboard knowledge archive rejects cross-origin requests", async () => {
 
 test("dashboard inline browser script parses successfully", () => {
   const html = dashboardHtml();
-  const script = html.match(/<script>([\\s\\S]*?)<\\/script>/)?.[1];
-  assert.ok(script);
+  const start = html.indexOf("<script>") + "<script>".length;
+  const end = html.indexOf("</script>", start);
+  const script = html.slice(start, end);
+  assert.ok(start > 0 && end > start);
   assert.doesNotThrow(() => new Script(script));
 });
