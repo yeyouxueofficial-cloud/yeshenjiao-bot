@@ -62,11 +62,14 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
     if (value) answers[field.id] = { label: safeText(field.label, 45), value };
   }
   const id = makeId("app");
-  await env.DB.prepare("INSERT INTO applications (id, applicant_id, form_key, answers_json) VALUES (?, ?, ?, ?)")
-    .bind(id, userId, formKey, JSON.stringify(answers)).run();
-  await env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type) VALUES (?, ?, ?, 'submitted')")
-    .bind(makeId("ape"), id, userId).run();
-  await audit(env, userId, "application.submitted", "application", id, { formKey });
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO applications (id, applicant_id, form_key, answers_json) VALUES (?, ?, ?, ?)")
+      .bind(id, userId, formKey, JSON.stringify(answers)),
+    env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type) VALUES (?, ?, ?, 'submitted')")
+      .bind(makeId("ape"), id, userId),
+    env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'application.submitted', 'application', ?, ?)")
+      .bind(makeId("aud"), userId, id, JSON.stringify({ formKey }))
+  ]);
   return reply(`申請已提交。\n編號：${id}\n可使用 /my-applications 查看進度。`);
 }
 
@@ -279,11 +282,14 @@ export async function handleInteraction(interaction, env) {
     const current = await env.DB.prepare("SELECT id, status FROM applications WHERE id=?").bind(id).first();
     if (!current) return reply("找不到該申請。");
     if (["approved","rejected","withdrawn"].includes(current.status)) return reply("此申請已結案，不能再更改狀態。");
-    await env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
-      .bind(status, userId, note, id).run();
-    await env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)")
-      .bind(makeId("ape"), id, userId, status, note).run();
-    await audit(env, userId, "application.reviewed", "application", id, { status });
+    await env.DB.batch([
+      env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+        .bind(status, userId, note, id),
+      env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)")
+        .bind(makeId("ape"), id, userId, status, note),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'application.reviewed', 'application', ?, ?)")
+        .bind(makeId("aud"), userId, id, JSON.stringify({ status }))
+    ]);
     return reply(`申請 ${id} 已更新為：${status}`);
   }
 
@@ -293,11 +299,14 @@ export async function handleInteraction(interaction, env) {
     const description = safeText(o.description, 1200).trim();
     if (!category || !subject || !description) return reply("請完整填寫案件類別、主旨及描述。");
     const id = makeId("case");
-    await env.DB.prepare("INSERT INTO service_cases (id, member_id, category, subject, description) VALUES (?, ?, ?, ?, ?)")
-      .bind(id, userId, category, subject, description).run();
-    await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
-      .bind(makeId("cmsg"), id, userId, description).run();
-    await audit(env, userId, "case.created", "service_case", id, { category });
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO service_cases (id, member_id, category, subject, description) VALUES (?, ?, ?, ?, ?)")
+        .bind(id, userId, category, subject, description),
+      env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
+        .bind(makeId("cmsg"), id, userId, description),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'case.created', 'service_case', ?, ?)")
+        .bind(makeId("aud"), userId, id, JSON.stringify({ category }))
+    ]);
     return reply(`服務案件已建立。\n編號：${id}\n可使用 `/my-cases` 查看進度。`);
   }
 
@@ -319,11 +328,14 @@ export async function handleInteraction(interaction, env) {
     const owned = await env.DB.prepare("SELECT id, status FROM service_cases WHERE id=? AND member_id=?").bind(id, userId).first();
     if (!owned) return reply("找不到屬於你的服務案件。");
     if (["resolved", "closed"].includes(owned.status)) return reply("此案件已結案，暫時不能追加訊息。");
-    await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
-      .bind(makeId("cmsg"), id, userId, body).run();
-    await env.DB.prepare("UPDATE service_cases SET status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
-      .bind(id).run();
-    await audit(env, userId, "case.member_replied", "service_case", id);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
+        .bind(makeId("cmsg"), id, userId, body),
+      env.DB.prepare("UPDATE service_cases SET status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+        .bind(id),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'case.member_replied', 'service_case', ?, '{}')")
+        .bind(makeId("aud"), userId, id)
+    ]);
     return reply("已將補充訊息加入案件，工作人員會跟進。");
   }
 
