@@ -52,6 +52,29 @@ export async function handleInteraction(interaction, env) {
     "`/suggest category content` — 匿名提交意見"
   ].join("\n"));
 
+  if (name === "kb-create") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限編輯知識庫。");
+    const category = safeText(o.category, 40).trim();
+    const title = safeText(o.title, 100).trim();
+    const body = safeText(o.body, 1700).trim();
+    if (!category || !title || !body) return reply("請完整填寫分類、標題及內容。");
+    const id = makeId("kb");
+    await env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(id, category, title, body, userId, userId).run();
+    await audit(env, userId, "knowledge_article.created", "knowledge_article", id);
+    return reply(`知識庫文章已建立並發布。編號：${id}`);
+  }
+
+  if (name === "kb-archive") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限管理知識庫。");
+    const id = safeText(o.article_id, 64).trim();
+    const result = await env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
+      .bind(userId, id).run();
+    if (!result.meta?.changes) return reply("找不到文章，或文章已封存。");
+    await audit(env, userId, "knowledge_article.archived", "knowledge_article", id);
+    return reply("文章已封存。");
+  }
+
   if (name === "kb-search") {
     const keyword = safeText(o.keyword, 80).trim();
     if (!keyword) return reply("請輸入搜尋關鍵字。");
@@ -141,6 +164,28 @@ export async function handleInteraction(interaction, env) {
       .bind(makeId("cmsg"), id, userId, description).run();
     await audit(env, userId, "case.created", "service_case", id, { category });
     return reply(`服務案件已建立。\n編號：${id}\n可使用 `/my-cases` 查看進度。`);
+  }
+
+  if (name === "case-queue") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限查看工作人員案件列表。");
+    const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE status NOT IN ('resolved','closed') ORDER BY updated_at ASC LIMIT 10").all();
+    if (!rows.results?.length) return reply("目前沒有待處理案件。");
+    return reply(rows.results.map(r => `• ${r.id}｜${safeText(r.category,25)}｜${safeText(r.subject,55)}｜${r.status}`).join("\\n"));
+  }
+
+  if (name === "case-update") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限更新服務案件。");
+    const id = safeText(o.case_id, 64).trim();
+    const status = safeText(o.status, 24).trim();
+    const note = safeText(o.reply || "", 1000).trim();
+    if (!["open","in_progress","waiting_member","resolved","closed"].includes(status)) return reply("案件狀態無效。");
+    const result = await env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+      .bind(status, userId, id).run();
+    if (!result.meta?.changes) return reply("找不到該服務案件。");
+    if (note) await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
+      .bind(makeId("cmsg"), id, userId, note).run();
+    await audit(env, userId, "case.updated", "service_case", id, { status, hasPublicReply: Boolean(note) });
+    return reply(`案件 ${id} 已更新為：${status}${note ? "，並已向成員留下公開回覆。" : "。"}`);
   }
 
   if (name === "my-cases") {
