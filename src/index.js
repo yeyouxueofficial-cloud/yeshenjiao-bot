@@ -23,7 +23,7 @@ export default {
         adminRoles: adminRoles.length > 0,
         identityDisclosureRoles: disclosureRoles.length > 0,
         suggestionIdentityKey: keyBytes.byteLength === 32,
-        discordClientId: /^\\d{17,20}$/.test(env.DISCORD_CLIENT_ID || ""),
+        discordClientId: /^\d{17,20}$/.test(env.DISCORD_CLIENT_ID || ""),
         dashboardOAuthSecret: Boolean(env.DISCORD_CLIENT_SECRET),
         dashboardRedirectUri: redirectReady
       };
