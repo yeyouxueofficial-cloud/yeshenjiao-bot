@@ -10,7 +10,7 @@
 1. 安裝 Node.js 22.12+。
 2. `npm install`
 3. `npm test`
-4. 複製 `.env.example` 為本機環境設定；不要把真實憑證提交 Git。
+4. 複製 `.env.example` 為 `.env`，填妥 Discord／OAuth 設定；不要把真實憑證提交 Git。\n5. 執行 `npm run preflight`，檢查 D1 ID、Discord IDs、角色、OAuth URL 及加密金鑰；指令只列出錯誤欄位，不會輸出秘密值。
 
 ## Cloudflare
 1. 建立全新的 D1 database，名稱 `yeshenjiao_bot`。
@@ -19,7 +19,7 @@
 4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
 5. 設定 Worker variables：`DISCORD_GUILD_ID`、`ADMIN_ROLE_IDS`、`IDENTITY_DISCLOSURE_ROLE_IDS`、`DISCORD_CLIENT_ID`、`DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。
 6. 設定 Worker secrets：`DISCORD_APPLICATION_PUBLIC_KEY`、`DISCORD_CLIENT_SECRET`、`SUGGESTION_IDENTITY_KEY`。可使用 `npx wrangler secret put <SECRET_NAME>` 逐一設定。
-7. 執行 `npx wrangler deploy`。
+7. 執行 `npx wrangler login` 登入 Cloudflare。\n8. 執行 `npm run preflight` 確認所有本機部署設定完整。\n9. 執行 `npx wrangler deploy`。
 
 ## Discord Developer Portal
 1. 將 Interactions Endpoint URL 設為 Worker 的 `/interactions`。
