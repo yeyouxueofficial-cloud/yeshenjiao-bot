@@ -1,7 +1,7 @@
 import { json, safeText, makeId } from "./security.js";
 import { dashboardHtml } from "./dashboard.js";
 
-const SESSION_SECONDS = 4 * 60 * 60;
+const SESSION_SECONDS = 60 * 60;
 const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 const redirect = (url, extra = {}) => {
   const headers = new Headers({ Location: url, "Cache-Control": "no-store" });
@@ -133,16 +133,18 @@ async function api(request, env, url) {
     const text = safeText(body?.body, 5000).trim();
     const roles = Array.isArray(body?.role_ids) ? [...new Set(body.role_ids.map(x => safeText(x, 24).trim()).filter(Boolean))] : [];
     if (!category || !title || !text || roles.some(role => !/^\d{17,20}$/.test(role))) return json({ error: "invalid_input" }, 400);
+    let articleId = id;
     if (id) {
       const result = await env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
         .bind(category, title, text, JSON.stringify(roles), session.userId, id).run();
       if (!result.meta?.changes) return json({ error: "not_found" }, 404);
     } else {
+      articleId = makeId("kb");
       await env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(makeId("kb"), category, title, text, JSON.stringify(roles), session.userId, session.userId).run();
+        .bind(articleId, category, title, text, JSON.stringify(roles), session.userId, session.userId).run();
     }
     await env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'knowledge_article', ?, ?)")
-      .bind(makeId("aud"), session.userId, id ? "knowledge_article.updated" : "knowledge_article.created", id || null, JSON.stringify({ source: "dashboard" })).run();
+      .bind(makeId("aud"), session.userId, id ? "knowledge_article.updated" : "knowledge_article.created", articleId, JSON.stringify({ source: "dashboard" })).run();
     return json({ ok: true });
   }
   return json({ error: "not_found" }, 404);
@@ -202,6 +204,7 @@ export async function handleAdminRequest(request, env) {
     const member = await memberResponse.json();
     const allowed = allowedRoles(env);
     if (!allowed.length || !(member.roles || []).some(role => allowed.includes(role))) return redirect("/admin?error=forbidden", { "Set-Cookie": clearState });
+    await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')").run();
     const sessionToken = randomToken(32);
     const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
     await env.DB.prepare("INSERT INTO admin_sessions (session_hash, user_id, roles_json, expires_at) VALUES (?, ?, ?, ?)")
