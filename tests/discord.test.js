@@ -232,8 +232,9 @@ test("application queue lists pending application identifiers for staff", async 
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "application-queue", options: [] } }, {
     DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
   });
-  assert.match(await read(response), /app_123/);
-  assert.match(await read(response), /volunteer/);
+  const content = await read(response);
+  assert.match(content, /app_123/);
+  assert.match(content, /volunteer/);
 });
 
 test("applicant can see public review explanations in their own application list", async () => {
