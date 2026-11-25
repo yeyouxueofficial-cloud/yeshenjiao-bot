@@ -115,6 +115,10 @@ test("dashboard page includes the management sections and same-origin API client
   assert.match(html, /themeToggle/);
   assert.match(html, /MutationObserver/);
   assert.match(html, /color-scheme:dark/);
+  assert.match(html, /data-tab="audit"/);
+  assert.match(html, /查看完整對話／內部備註/);
+  assert.ok(html.includes('api("/api/admin/audit")'));
+  assert.ok(html.includes('/api/admin/cases/messages?case_id='));
 });
 
 test("admin audit endpoint returns recent audit events without suggestion identity data", async () => {
