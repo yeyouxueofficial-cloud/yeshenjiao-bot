@@ -37,8 +37,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 <input type="hidden" id="articleId"><div class="row"><label>分類<input id="kbCategory" maxlength="40" required></label><label>標題<input id="kbTitle" maxlength="100" required></label></div>
 <label>內容<textarea id="kbBody" maxlength="5000" required></textarea></label><label>可見身分組 ID（逗號分隔；留空代表所有成員）<input id="kbRoles" placeholder="例如 12345678901234567, 22345678901234567"></label>
 <div class="actions"><button class="primary" type="submit">儲存文章</button><button type="button" id="kbClear">清空</button></div><p id="kbMessage" class="muted"></p>
-</form><div class="section-head"><h2>文章列表</h2><input id="knowledgeSearch" type="search" placeholder="搜尋文章標題、分類或內容" aria-label="搜尋知識庫文章"></div><div class="muted">最多顯示最近更新的 100 篇文章。</div><div id="knowledgeList" class="panel">載入中…</div><div id="knowledgePager" class="actions"></div></section>
-<section id="audit" class="section"><div class="section-head"><h2>操作紀錄</h2><input id="auditSearch" type="search" placeholder="搜尋操作者、動作或紀錄編號" aria-label="搜尋操作紀錄"></div><div class="muted">最近 100 筆管理操作；不包含匿名提交者身份資料。</div><div id="auditList" class="panel">載入中…</div><div id="auditPager" class="actions"></div></section>
+</form><div class="section-head"><h2>文章列表</h2><input id="knowledgeSearch" type="search" placeholder="搜尋文章標題、分類或內容" aria-label="搜尋知識庫文章"></div><div class="muted">每頁顯示 50 篇，支援分頁；搜尋範圍為目前頁面。</div><div id="knowledgeList" class="panel">載入中…</div><div id="knowledgePager" class="actions"></div></section>
+<section id="audit" class="section"><div class="section-head"><h2>操作紀錄</h2><input id="auditSearch" type="search" placeholder="搜尋操作者、動作或紀錄編號" aria-label="搜尋操作紀錄"></div><div class="muted">按時間倒序顯示管理操作，可分頁查看；不包含匿名提交者身份資料。</div><div id="auditList" class="panel">載入中…</div><div id="auditPager" class="actions"></div></section>
 <p id="globalError" class="error"></p>
 </section>
 </main>
