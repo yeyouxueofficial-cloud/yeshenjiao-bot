@@ -25,6 +25,10 @@
 
 **目前尚未建立正式 GitHub Release，亦未向伺服器成員公告 Alpha 正式開放。** 在完成剩餘必要驗收前，不應將未實測功能描述為已通過。
 
+## 使用指南
+
+一般成員及工作人員的 Discord 指令、申請流程、服務案件、匿名意見、知識庫及管理中心操作，請參閱[夜神小助手使用指南](docs/USER-GUIDE.md)。
+
 ## 開始前
 
 請先閱讀 [部署及測試準備](docs/SETUP.md) 及 [Alpha 部署操作清單](docs/ALPHA-DEPLOYMENT-CHECKLIST.md)。切勿把 Discord Bot Token、OAuth Client Secret 或身份加密金鑰提交到 Git。
