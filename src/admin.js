@@ -2,7 +2,14 @@ import { json, safeText, makeId } from "./security.js";
 
 const SESSION_SECONDS = 4 * 60 * 60;
 const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
-const redirect = (url, headers = {}) => new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store", ...headers } });
+const redirect = (url, extra = {}) => {
+  const headers = new Headers({ Location: url, "Cache-Control": "no-store" });
+  for (const [name, value] of Object.entries(extra)) {
+    if (name.toLowerCase() === "set-cookie" && Array.isArray(value)) value.forEach(item => headers.append("Set-Cookie", item));
+    else headers.set(name, value);
+  }
+  return new Response(null, { status: 302, headers });
+};
 const randomToken = (size = 32) => {
   const bytes = crypto.getRandomValues(new Uint8Array(size));
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
