@@ -28,7 +28,7 @@
 ## Discord Developer Portal
 1. 將 Interactions Endpoint URL 設為 Worker 的 `/interactions`。
 2. 在 OAuth2 Redirects 加入 `DASHBOARD_REDIRECT_URI`，並啟用 `identify` 及 `guilds.members.read` scopes。
-3. 使用本機環境變數 `DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID` 執行 `npm run commands:register`。
+3. Bot Token 只供本機註冊指令使用，不需要存入 Worker。使用本機 `.env` 的 `DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID` 執行 `npm run commands:register`。
 
 ## 網頁管理中心
 - 網址：`https://<worker-domain>/admin`。
@@ -49,7 +49,7 @@
 
 ## 安全界線
 - 不使用 Message Content Intent。
-- 不將 Token、Public Key 或身份加密金鑰提交 Git。
+- 不將 Bot Token、OAuth Client Secret 或身份加密金鑰提交 Git；Public Key 是公開驗簽資料，已配置於 Worker variables。
 - 匿名身份披露只供獨立設定的最高權限角色使用，必須填寫理由並寫入獨立稽核表；不得宣稱絕對匿名。
 - 所有互動均限制於 `DISCORD_GUILD_ID` 指定伺服器；工作人員管理指令由後端檢查 `ADMIN_ROLE_IDS`，未設定名單時一律拒絕。
 - 本分支尚未部署、未套用遷移、未完成端到端測試；不可視為正式上線。
