@@ -23,7 +23,27 @@ missing = required - actual
 if missing:
     raise SystemExit(f"Missing migration tables: {', '.join(sorted(missing))}")
 
-print(f"Validated {len(list((root / 'migrations').glob('*.sql')))} migrations and {len(required)} required tables.")
+required_columns = {
+    "applications": {"id", "applicant_id", "form_key", "answers_json", "status", "reviewer_id", "review_note"},
+    "application_forms": {"form_key", "title", "enabled", "schema_json", "created_by", "updated_by"},
+    "application_events": {"id", "application_id", "actor_id", "event_type", "note"},
+    "service_cases": {"id", "member_id", "category", "subject", "description", "status", "assigned_to"},
+    "service_case_messages": {"id", "case_id", "author_id", "body", "internal"},
+    "suggestions": {"id", "category", "body", "status", "public_reply"},
+    "suggestion_identity": {"suggestion_id", "encrypted_identity"},
+    "identity_disclosure_audit": {"id", "suggestion_id", "requester_id", "reason", "decision"},
+    "suggestion_events": {"id", "suggestion_id", "actor_id", "event_type", "note"},
+    "admin_sessions": {"session_hash", "user_id", "roles_json", "expires_at"},
+    "audit_logs": {"id", "actor_id", "action", "target_type", "target_id", "details_json"},
+    "knowledge_articles": {"id", "category", "title", "body", "visibility_role_ids_json", "status"},
+}
+for table, expected in required_columns.items():
+    actual_columns = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
+    absent = expected - actual_columns
+    if absent:
+        raise SystemExit(f"Missing columns in {table}: {', '.join(sorted(absent))}")
+
+print(f"Validated {len(list((root / 'migrations').glob('*.sql')))} migrations, {len(required)} tables, and {sum(map(len, required_columns.values()))} required columns.")
 
 # Exercise key foreign-key relationships and cascading deletion.
 db.execute(
