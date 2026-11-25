@@ -23,12 +23,13 @@ function auditReason(actorId, reason) {
   return safeText(`由 ${actorId} 執行：${reason || "未提供理由"}`, 450);
 }
 async function discordRequest(env, path, options = {}) {
+  const { reason, ...fetchOptions } = options;
   return fetch(API + path, {
-    ...options,
+    ...fetchOptions,
     headers: {
       Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
       ...(options.body ? { "Content-Type": "application/json" } : {}),
-      ...(options.reason ? { "X-Audit-Log-Reason": encodeURIComponent(options.reason) } : {}),
+      ...(reason ? { "X-Audit-Log-Reason": encodeURIComponent(reason) } : {}),
       ...(options.headers || {})
     }
   });
