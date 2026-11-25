@@ -277,7 +277,7 @@ export async function handleInteraction(interaction, env) {
     try { identity = await decryptIdentity(row.encrypted_identity, env); }
     catch { return reply("目前無法核對匿名意見紀錄，請稍後再試。"); }
     if (identity.userId !== userId) return reply("找不到屬於你的匿名意見紀錄。");
-    return reply(`**匿名意見狀態**\\n編號：${id}\\n狀態：${row.status}\\n提交日期：${String(row.created_at).slice(0, 10)}\\n公開回覆：${safeText(row.public_reply || "暫無回覆", 500)}`);
+    return reply(`**匿名意見狀態**\n編號：${id}\n狀態：${row.status}\n提交日期：${String(row.created_at).slice(0, 10)}\n公開回覆：${safeText(row.public_reply || "暫無回覆", 500)}`);
   }
 
   if (name === "suggest") {
@@ -292,7 +292,7 @@ export async function handleInteraction(interaction, env) {
       env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type) VALUES (?, ?, NULL, 'received')").bind(makeId("sge"), id)
     ]);
     // Do not put submitter identity in general audit logs or staff-facing content.
-    return reply(`匿名意見已收到，感謝你的回饋。\\n紀錄編號：${id}\\n可使用 /suggest-status 查閱狀態；一般管理員不會看到你的 Discord 身分。`);
+    return reply(`匿名意見已收到，感謝你的回饋。\n紀錄編號：${id}\n可使用 /suggest-status 查閱狀態；一般管理員不會看到你的 Discord 身分。`);
   }
 
   return reply("這項功能仍在開發中，請稍後再試。");
