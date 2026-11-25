@@ -18,7 +18,7 @@
 3. 產生身份加密金鑰：`openssl rand -base64 32`，稍後用作 Worker secret `SUGGESTION_IDENTITY_KEY`。
 4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
 5. 設定 Worker secret：`DISCORD_APPLICATION_PUBLIC_KEY`。
-6. 設定 Worker variable：`ADMIN_ROLE_IDS`（逗號分隔的審核角色 ID）。
+6. 設定 Worker variables：`DISCORD_GUILD_ID`（指定伺服器 ID）、`ADMIN_ROLE_IDS`（逗號分隔的管理角色 ID）。
 7. 執行 `npx wrangler secret put SUGGESTION_IDENTITY_KEY`，貼上剛才產生的金鑰。
 8. 執行 `npx wrangler deploy`。
 
@@ -30,7 +30,7 @@
 ## 已加入的指令流程
 - `/suggest`：匿名提交意見；提交者 Discord ID 以 AES-256-GCM 加密後存放於獨立身份表，普通意見內容及一般稽核紀錄不包含提交者 ID。
 - `/suggest-queue`、`/suggest-update`：指定工作人員查看意見內容、更新狀態及公開回覆；不提供身份解密功能。
-- `/case-create`、`/my-cases`：建立及查看自己的服務案件。
+- `/case-create`、`/case-reply`、`/my-cases`：建立、追加訊息及查看自己的服務案件。
 - `/case-queue`、`/case-update`：工作人員查看待處理案件、更新狀態及向成員公開回覆。
 - `/form-create`、`/form-toggle`：由指定工作人員建立及開關申請表。
 - `/apply`、`/my-applications`：提交及查看申請；目前表單回答採用單一文字欄位，尚未有多欄位表單編輯器。
@@ -41,5 +41,5 @@
 - 不使用 Message Content Intent。
 - 不將 Token、Public Key 或身份加密金鑰提交 Git。
 - 匿名身份披露流程尚未實作；目前不得向任何管理員提供解密功能，也不可宣稱絕對匿名。
-- 所有工作人員管理指令均由後端檢查 `ADMIN_ROLE_IDS`；未設定名單時，管理指令一律拒絕。
+- 所有互動均限制於 `DISCORD_GUILD_ID` 指定伺服器；工作人員管理指令由後端檢查 `ADMIN_ROLE_IDS`，未設定名單時一律拒絕。
 - 本分支尚未部署、未套用遷移、未完成端到端測試；不可視為正式上線。
