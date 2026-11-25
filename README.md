@@ -23,4 +23,4 @@
 
 ## 開始前
 
-請先閱讀 [部署及測試準備](docs/SETUP.md)。切勿把 Discord Bot Token、Application Public Key 或身份加密金鑰提交到 Git。
+請先閱讀 [部署及測試準備](docs/SETUP.md) 及 [Alpha 部署操作清單](docs/ALPHA-DEPLOYMENT-CHECKLIST.md)。切勿把 Discord Bot Token、Application Public Key 或身份加密金鑰提交到 Git。
