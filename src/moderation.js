@@ -5,6 +5,7 @@ const PERMISSIONS = {
   kick: 1n << 1n,
   ban: 1n << 2n,
   manageMessages: 1n << 13n,
+  muteMembers: 1n << 22n,
   moderateMembers: 1n << 40n
 };
 const API = "https://discord.com/api/v10";
@@ -39,11 +40,12 @@ async function checkTargetHierarchy(interaction, env, targetId) {
   if (!/^\d{17,20}$/.test(targetId)) return "目標使用者 ID 格式無效。";
   if (targetId === interaction.member?.user?.id) return "不能對自己執行這項管理操作。";
   if (targetId === env.DISCORD_APPLICATION_ID) return "不能對機器人本身執行這項操作。";
+  const botId = env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
   const [guildRes, rolesRes, targetRes, botRes] = await Promise.all([
     discordRequest(env, `/guilds/${guildId}`),
     discordRequest(env, `/guilds/${guildId}/roles`),
     discordRequest(env, `/guilds/${guildId}/members/${targetId}`),
-    discordRequest(env, `/guilds/${guildId}/members/${env.DISCORD_APPLICATION_ID}`)
+    discordRequest(env, `/guilds/${guildId}/members/${botId}`)
   ]);
   if (!guildRes.ok || !rolesRes.ok || !targetRes.ok || !botRes.ok) return "無法確認成員及身分組階級；請確認 Bot 可查看伺服器成員及身分組。";
   const [guild, roles, target, bot] = await Promise.all([guildRes.json(), rolesRes.json(), targetRes.json(), botRes.json()]);
@@ -128,6 +130,27 @@ export async function handleModerationCommand(interaction, env, name, options, a
     method = "PATCH";
     body = { communication_disabled_until: null };
     action = "untimeout";
+  } else if (name === "mod-voice-mute" || name === "mod-voice-unmute") {
+    path = `/guilds/${interaction.guild_id}/members/${targetId}`;
+    method = "PATCH";
+    body = { mute: name === "mod-voice-mute" };
+    action = name === "mod-voice-mute" ? "voice_mute" : "voice_unmute";
+  } else if (name === "mod-purge") {
+    const amount = Number(options.amount);
+    if (!Number.isInteger(amount) || amount < 2 || amount > 100) return reply("清除數量必須為 2 至 100 則。");
+    const channelId = interaction.channel_id;
+    if (!channelId) return reply("請在需要清除訊息的文字頻道內使用此指令。");
+    let listResponse;
+    try { listResponse = await discordRequest(env, `/channels/${channelId}/messages?limit=${amount}`); }
+    catch { return reply("暫時無法讀取頻道訊息。"); }
+    if (!listResponse.ok) return reply("無法讀取頻道訊息，請檢查 Bot 的查看訊息及讀取歷史訊息權限。");
+    const messages = await listResponse.json();
+    const cutoff = Date.now() - 14 * 24 * 60 * 60 * 1000;
+    const recentIds = messages.filter(message => Date.parse(message.timestamp) > cutoff).map(message => message.id);
+    if (recentIds.length < 2) return reply("符合 Discord 批量刪除條件的訊息不足 2 則（只可批量刪除 14 日內訊息）。");
+    path = `/channels/${channelId}/messages/bulk-delete`;
+    body = { messages: recentIds };
+    action = "purge";
   } else if (name === "mod-kick") {
     path = `/guilds/${interaction.guild_id}/members/${targetId}`;
     method = "DELETE";
@@ -157,7 +180,11 @@ export async function handleModerationCommand(interaction, env, name, options, a
     const messages = { 400: "Discord 拒絕這項操作，請檢查輸入資料。", 403: "Bot 權限不足或目標成員階級過高。", 404: "找不到該成員，或該成員不在伺服器內。", 429: "Discord 正在限制操作頻率，請稍後再試。" };
     return reply(messages[response.status] || `Discord 操作失敗（HTTP ${response.status}）。`);
   }
-  await recordAction(env, actorId, action, targetId, { reason, ...(name === "mod-timeout" ? { minutes: Number(options.minutes) } : {}), ...(name === "mod-ban" ? { deleteDays: Number(options.delete_days || 0) } : {}) });
-  const labels = { "mod-timeout": "已禁言", "mod-untimeout": "已解除禁言", "mod-kick": "已踢出成員", "mod-ban": "已封鎖成員", "mod-unban": "已解除封鎖" };
+  try {
+    await recordAction(env, actorId, action, targetId || interaction.channel_id, { reason, ...(name === "mod-timeout" ? { minutes: Number(options.minutes) } : {}), ...(name === "mod-ban" ? { deleteDays: Number(options.delete_days || 0) } : {}), ...(name === "mod-purge" ? { amount: Number(options.amount) } : {}) });
+  } catch {
+    return reply("Discord 操作已執行，但操作紀錄寫入失敗；請立即通知管理員檢查稽核紀錄。");
+  }
+  const labels = { "mod-timeout": "已禁言", "mod-untimeout": "已解除禁言", "mod-voice-mute": "已執行語音禁言", "mod-voice-unmute": "已解除語音禁言", "mod-purge": "已清除訊息", "mod-kick": "已踢出成員", "mod-ban": "已封鎖成員", "mod-unban": "已解除封鎖" };
   return reply(`${labels[name]}：<@${targetId}>\n原因：${reason || "未提供"}`);
 }
