@@ -32,8 +32,8 @@
 - `/suggest-queue`、`/suggest-update`：指定工作人員查看意見內容、更新狀態及公開回覆；不提供身份解密功能。
 - `/case-create`、`/case-view`、`/case-reply`、`/my-cases`：建立、查看詳情與公開對話、追加訊息及查看自己的服務案件。
 - `/case-queue`、`/case-update`：工作人員查看待處理案件、更新狀態及向成員公開回覆。
-- `/form-create`、`/form-toggle`：由指定工作人員建立及開關申請表。
-- `/apply`、`/my-applications`：提交及查看申請；目前表單回答採用單一文字欄位，尚未有多欄位表單編輯器。
+- `/form-create`、`/form-toggle`：由指定工作人員建立及開關申請表；可自訂 1 至 5 個文字／段落欄位，例如 `姓名:short;申請原因:paragraph`。
+- `/apply`、`/my-applications`：成員透過 Discord Modal 填寫 1 至 5 個自訂欄位並查看自己的申請。
 - `/application-review`：由指定角色審核申請並留下事件紀錄。
 - `/kb-search`：搜尋已發布知識庫文章並按可見身分組過濾；`/kb-create` 可設定可見身分組 ID，`/kb-archive` 可封存文章。
 
