@@ -98,3 +98,45 @@ test("anonymous suggestion status cannot be checked by another member", async ()
   });
   assert.match(await read(response), /找不到屬於你的匿名意見紀錄/);
 });
+
+test("case detail shows only public messages from the member's own case", async () => {
+  let messageQuery = "";
+  const DB = {
+    prepare(sql) {
+      if (sql.includes("FROM service_cases")) {
+        return { bind() { return this; }, async first() {
+          return { id: "case_owned", category: "支援", subject: "測試案件", description: "原始描述", status: "in_progress", created_at: "2026-11-25T00:00:00Z", updated_at: "2026-11-25T01:00:00Z" };
+        } };
+      }
+      messageQuery = sql;
+      return { bind() { return this; }, async all() {
+        return { results: [{ author_id: "staff-1", body: "公開進度", created_at: "2026-11-25T01:00:00Z" }] };
+      } };
+    }
+  };
+  const response = await handleInteraction({ ...base, data: { name: "case-view", options: [{ name: "case_id", value: "case_owned" }] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  const content = await read(response);
+  assert.match(messageQuery, /internal=0/);
+  assert.match(content, /公開進度/);
+  assert.doesNotMatch(content, /內部備註/);
+});
+
+test("staff suggestion queue does not query the encrypted identity table", async () => {
+  let query = "";
+  const DB = {
+    prepare(sql) {
+      query = sql;
+      return { bind() { return this; }, async all() {
+        return { results: [{ id: "sug_opaque", category: "建議", body: "改善流程", status: "received", created_at: "2026-11-25T00:00:00Z" }] };
+      } };
+    }
+  };
+  const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "suggest-queue", options: [] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+  });
+  const content = await read(response);
+  assert.match(query, /FROM suggestions/);
+  assert.doesNotMatch(query, /suggestion_identity|encrypted_identity/);
+  assert.match(content, /改善流程/);
+  assert.doesNotMatch(content, /staff-1/);
+});
