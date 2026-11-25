@@ -1,4 +1,5 @@
 import { json, safeText, makeId } from "./security.js";
+import { dashboardHtml } from "./dashboard.js";
 
 const SESSION_SECONDS = 4 * 60 * 60;
 const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
@@ -149,6 +150,16 @@ async function api(request, env, url) {
 
 export async function handleAdminRequest(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/admin" && request.method === "GET") {
+    return new Response(dashboardHtml(), { status: 200, headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "X-Frame-Options": "DENY"
+    } });
+  }
   if (url.pathname === "/auth/login" && request.method === "GET") {
     if (!env.DISCORD_CLIENT_ID || !env.DASHBOARD_REDIRECT_URI) return json({ error: "dashboard_oauth_not_configured" }, 503);
     const state = randomToken(24);
