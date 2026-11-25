@@ -18,7 +18,9 @@ test("health endpoint reports ready only when every required setting is valid", 
     DISCORD_GUILD_ID: "12345678901234567",
     ADMIN_ROLE_IDS: "22345678901234567",
     IDENTITY_DISCLOSURE_ROLE_IDS: "32345678901234567",
-    SUGGESTION_IDENTITY_KEY: key
+    SUGGESTION_IDENTITY_KEY: key,
+    DISCORD_CLIENT_ID: "client-id", DISCORD_CLIENT_SECRET: "client-secret",
+    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback"
   };
   const response = await worker.fetch(new Request("https://worker.example/health"), env);
   const body = await response.json();
