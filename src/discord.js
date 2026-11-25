@@ -136,20 +136,26 @@ export async function handleInteraction(interaction, env) {
       roleJson = JSON.stringify(roleIds);
     }
     if (!id || !category || !title || !body) return reply("請完整填寫文章編號、分類、標題及內容。");
-    const result = await env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=COALESCE(?, visibility_role_ids_json), updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
-      .bind(category, title, body, roleJson, userId, id).run();
-    if (!result.meta?.changes) return reply("找不到文章，或文章已封存。");
-    await audit(env, userId, "knowledge_article.updated", "knowledge_article", id);
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=COALESCE(?, visibility_role_ids_json), updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
+        .bind(category, title, body, roleJson, userId, id),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.updated', 'knowledge_article', ?, '{}' WHERE EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status!='archived' AND updated_by=?)")
+        .bind(makeId("aud"), userId, id, id, userId)
+    ]);
+    if (!results[0]?.meta?.changes) return reply("找不到文章，或文章已封存。");
     return reply("知識庫文章已更新。");
   }
 
   if (name === "kb-archive") {
     if (!isStaff(interaction, env)) return reply("你沒有權限管理知識庫。");
     const id = safeText(o.article_id, 64).trim();
-    const result = await env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
-      .bind(userId, id).run();
-    if (!result.meta?.changes) return reply("找不到文章，或文章已封存。");
-    await audit(env, userId, "knowledge_article.archived", "knowledge_article", id);
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
+        .bind(userId, id),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, '{}' WHERE EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status='archived' AND updated_by=?)")
+        .bind(makeId("aud"), userId, id, id, userId)
+    ]);
+    if (!results[0]?.meta?.changes) return reply("找不到文章，或文章已封存。");
     return reply("文章已封存。");
   }
 
@@ -184,12 +190,15 @@ export async function handleInteraction(interaction, env) {
       return reply("欄位格式無效。請用「欄位名稱:short」或「欄位名稱:paragraph」設定 1 至 5 個欄位，以分號分隔。");
     }
     try {
-      await env.DB.prepare("INSERT INTO application_forms (form_key, title, description, schema_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(formKey, title, description, JSON.stringify(fields), userId, userId).run();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO application_forms (form_key, title, description, schema_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
+          .bind(formKey, title, description, JSON.stringify(fields), userId, userId),
+        env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'application_form.created', 'application_form', ?, '{}')")
+          .bind(makeId("aud"), userId, formKey)
+      ]);
     } catch {
       return reply("建立失敗：表單代號可能已存在。");
     }
-    await audit(env, userId, "application_form.created", "application_form", formKey);
     return reply(`申請表「${title}」已建立。成員可使用 /apply，表單代號：${formKey}。`);
   }
 
@@ -207,10 +216,13 @@ export async function handleInteraction(interaction, env) {
     if (fields.length < 1 || fields.length > 5 || fields.some(field => !field.label || !["short", "paragraph"].includes(field.style))) {
       return reply("欄位格式無效。請用「欄位名稱:short」或「欄位名稱:paragraph」設定 1 至 5 個欄位，以分號分隔。");
     }
-    const result = await env.DB.prepare("UPDATE application_forms SET title=?, description=?, schema_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
-      .bind(title, description, JSON.stringify(fields), userId, formKey).run();
-    if (!result.meta?.changes) return reply("找不到該申請表。");
-    await audit(env, userId, "application_form.updated", "application_form", formKey);
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE application_forms SET title=?, description=?, schema_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
+        .bind(title, description, JSON.stringify(fields), userId, formKey),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'application_form.updated', 'application_form', ?, '{}' WHERE EXISTS (SELECT 1 FROM application_forms WHERE form_key=? AND updated_by=?)")
+        .bind(makeId("aud"), userId, formKey, formKey, userId)
+    ]);
+    if (!results[0]?.meta?.changes) return reply("找不到該申請表。");
     return reply(`申請表「${title}」已更新。`);
   }
 
@@ -218,10 +230,13 @@ export async function handleInteraction(interaction, env) {
     if (!isStaff(interaction, env)) return reply("你沒有權限管理申請表。");
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
     const enabled = o.enabled === "on" ? 1 : 0;
-    const result = await env.DB.prepare("UPDATE application_forms SET enabled=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
-      .bind(enabled, userId, formKey).run();
-    if (!result.meta?.changes) return reply("找不到該申請表。");
-    await audit(env, userId, "application_form.toggled", "application_form", formKey, { enabled: Boolean(enabled) });
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE application_forms SET enabled=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
+        .bind(enabled, userId, formKey),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'application_form.toggled', 'application_form', ?, ? WHERE EXISTS (SELECT 1 FROM application_forms WHERE form_key=? AND updated_by=?)")
+        .bind(makeId("aud"), userId, formKey, JSON.stringify({ enabled: Boolean(enabled) }), formKey, userId)
+    ]);
+    if (!results[0]?.meta?.changes) return reply("找不到該申請表。");
     return reply(`申請表 ${formKey} 已${enabled ? "開放" : "暫停"}。`);
   }
 
