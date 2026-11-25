@@ -120,6 +120,18 @@ async function api(request, env, url) {
     ]);
     return json({ ok: true, results: result });
   }
+  if (request.method === "POST" && url.pathname === "/api/admin/knowledge/archive") {
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
+    const body = await parseBody(request);
+    const id = safeText(body?.article_id, 64).trim();
+    if (!id) return json({ error: "invalid_input" }, 400);
+    const result = await env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
+      .bind(session.userId, id).run();
+    if (!result.meta?.changes) return json({ error: "not_found_or_archived" }, 404);
+    await env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'knowledge_article.archived', 'knowledge_article', ?, ?)")
+      .bind(makeId("aud"), session.userId, id, JSON.stringify({ source: "dashboard" })).run();
+    return json({ ok: true });
+  }
   if (request.method === "GET" && url.pathname === "/api/admin/knowledge") {
     const rows = await env.DB.prepare("SELECT id, category, title, body, status, visibility_role_ids_json, updated_at FROM knowledge_articles ORDER BY updated_at DESC LIMIT 100").all();
     return json({ items: rows.results || [] });
