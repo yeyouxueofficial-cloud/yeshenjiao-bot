@@ -34,7 +34,7 @@
 - `/case-queue`、`/case-update`、`/case-staff-view`：工作人員查看待處理案件、更新狀態、分別留下公開回覆／內部備註，以及查閱完整案件紀錄。
 - `/form-create`、`/form-edit`、`/form-toggle`：由指定工作人員建立、編輯及開關申請表；可自訂 1 至 5 個文字／段落欄位，例如 `姓名:short;申請原因:paragraph`。
 - `/apply`、`/my-applications`：成員透過 Discord Modal 填寫 1 至 5 個自訂欄位並查看自己的申請。
-- `/application-queue`、`/application-review`：由指定角色查看待處理申請、執行審核並留下事件紀錄；審核說明會顯示給申請人。
+- `/application-queue`、`/application-view`、`/application-review`：由指定角色查看待處理申請、執行審核並留下事件紀錄；審核說明會顯示給申請人。
 - `/kb-search`：搜尋已發布知識庫文章並按可見身分組過濾；`/kb-create` 可設定可見身分組 ID，`/kb-edit` 可修改文章及可見身分組，`/kb-archive` 可封存文章。
 
 ## 安全界線
