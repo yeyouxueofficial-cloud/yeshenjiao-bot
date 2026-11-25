@@ -7,7 +7,8 @@
     "test": "node --test",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "commands:register": "node scripts/register-commands.mjs"
+    "commands:register": "node scripts/register-commands.mjs",
+    "preflight": "node --env-file-if-exists=.env scripts/preflight.mjs"
   },
   "devDependencies": {
     "wrangler": "4.168.0"
