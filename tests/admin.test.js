@@ -117,6 +117,39 @@ test("dashboard page includes the management sections and same-origin API client
   assert.match(html, /color-scheme:dark/);
 });
 
+test("admin audit endpoint returns recent audit events without suggestion identity data", async () => {
+  const queries = [];
+  const DB = { prepare(sql) { queries.push(sql); return {
+    bind() { return this; },
+    async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; },
+    async all() { return { results: [{ actor_id: "staff-1", action: "case.updated", target_type: "service_case", target_id: "case-1", details_json: '{"status":"open"}', created_at: "2026-11-25T00:00:00Z" }] }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/audit", {
+    headers: { Cookie: "ys_admin_session=valid-session" }
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.items[0].action, "case.updated");
+  assert.ok(queries.some(sql => sql.includes("FROM audit_logs")));
+  assert.ok(!queries.some(sql => sql.includes("suggestion_identity")));
+});
+
+test("admin case conversation endpoint returns both internal and public messages only to staff", async () => {
+  const queries = [];
+  const DB = { prepare(sql) { queries.push(sql); return {
+    bind() { return this; },
+    async first() { return sql.includes("admin_sessions") ? { user_id: "staff-1", roles_json: '["22345678901234567"]' } : { id: "case-1" }; },
+    async all() { return { results: [{ author_id: "staff-1", body: "private note", internal: 1 }, { author_id: "member-1", body: "public reply", internal: 0 }] }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/cases/messages?case_id=case-1", {
+    headers: { Cookie: "ys_admin_session=valid-session" }
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.deepEqual(body.items.map(item => item.internal), [1, 0]);
+  assert.ok(queries.some(sql => sql.includes("service_case_messages")));
+});
+
 test("dashboard logout deletes the session and records an audit event", async () => {
   const statements = [];
   const DB = {
