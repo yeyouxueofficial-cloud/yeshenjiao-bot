@@ -58,10 +58,14 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
     if (value.includes("/users/@me/guilds/")) return new Response(JSON.stringify({ roles: ["12345678901234567"] }), { status: 200 });
     throw new Error("Unexpected OAuth request " + value);
   };
-  const DB = { prepare(sql) { return {
-    bind(...args) { this.args = args; return this; },
-    async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
-  }; } };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [],
+      bind(...args) { this.args = args; return this; },
+      async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+    }; },
+    async batch(items) { for (const item of items) writes.push({ sql: item.sql, args: item.args }); return items.map(() => ({ meta: { changes: 1 } })); }
+  };
   try {
     const response = await handleAdminRequest(new Request("https://worker.example/auth/callback?state=state-1&code=code-1", {
       headers: { Cookie: "ys_oauth_state=state-1" }
@@ -108,11 +112,15 @@ test("dashboard page includes the management sections and same-origin API client
 
 test("dashboard logout deletes the session and records an audit event", async () => {
   const statements = [];
-  const DB = { prepare(sql) { return {
-    bind(...args) { this.args = args; return this; },
-    async first() { return { user_id: "12345678901234567" }; },
-    async run() { statements.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
-  }; } };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [],
+      bind(...args) { this.args = args; return this; },
+      async first() { return { user_id: "12345678901234567" }; },
+      async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+    }; },
+    async batch(items) { for (const item of items) statements.push({ sql: item.sql, args: item.args }); return items.map(() => ({ meta: { changes: 1 } })); }
+  };
   const response = await handleAdminRequest(new Request("https://worker.example/auth/logout", {
     method: "POST", headers: {
       Cookie: "ys_admin_session=logout-token",
