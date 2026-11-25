@@ -5,8 +5,23 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      const configured = Boolean(env.DB && env.DISCORD_APPLICATION_PUBLIC_KEY && env.DISCORD_GUILD_ID);
-      return json({ ok: configured, status: configured ? "ready" : "not_configured", name: env.BOT_NAME || "夜神小助手", version: env.BOT_VERSION || "v0.1.0" }, configured ? 200 : 503);
+      const keyBytes = (() => {
+        try { return Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY || ""), c => c.charCodeAt(0)); }
+        catch { return new Uint8Array(); }
+      })();
+      const adminRoles = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\\d{17,20}$/.test(x));
+      const disclosureRoles = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\\d{17,20}$/.test(x));
+      const checks = {
+        database: Boolean(env.DB),
+        discordPublicKey: /^[0-9a-f]{64}$/i.test(env.DISCORD_APPLICATION_PUBLIC_KEY || ""),
+        guildId: /^\\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
+        adminRoles: adminRoles.length > 0,
+        identityDisclosureRoles: disclosureRoles.length > 0,
+        suggestionIdentityKey: keyBytes.byteLength === 32
+      };
+      const missing = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+      const configured = missing.length === 0;
+      return json({ ok: configured, status: configured ? "ready" : "not_configured", missing, name: env.BOT_NAME || "夜神小助手", version: env.BOT_VERSION || "v0.1.0" }, configured ? 200 : 503);
     }
     if (request.method !== "POST" || url.pathname !== "/interactions") {
       return json({ error: "Not found" }, 404);
