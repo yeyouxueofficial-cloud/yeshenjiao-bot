@@ -5,7 +5,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      return json({ ok: true, name: env.BOT_NAME || "夜神小助手", version: env.BOT_VERSION || "v0.1.0" });
+      const configured = Boolean(env.DB && env.DISCORD_APPLICATION_PUBLIC_KEY && env.DISCORD_GUILD_ID);
+      return json({ ok: configured, status: configured ? "ready" : "not_configured", name: env.BOT_NAME || "夜神小助手", version: env.BOT_VERSION || "v0.1.0" }, configured ? 200 : 503);
     }
     if (request.method !== "POST" || url.pathname !== "/interactions") {
       return json({ error: "Not found" }, 404);
