@@ -17,6 +17,18 @@ async function audit(env, actorId, action, targetType, targetId, details = {}) {
   ).bind(makeId("aud"), actorId, action, targetType, targetId, JSON.stringify(details)).run();
 }
 
+async function decryptIdentity(encrypted, env) {
+  if (!env.SUGGESTION_IDENTITY_KEY) throw new Error("identity_encryption_not_configured");
+  const raw = Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY), c => c.charCodeAt(0));
+  if (raw.byteLength !== 32) throw new Error("identity_key_must_be_32_bytes");
+  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  const payload = JSON.parse(encrypted);
+  if (payload.v !== 1 || typeof payload.iv !== "string" || typeof payload.data !== "string") throw new Error("invalid_identity_ciphertext");
+  const bytes = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(payload.iv) }, key, bytes(payload.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
 async function encryptIdentity(userId, env) {
   if (!env.SUGGESTION_IDENTITY_KEY) throw new Error("identity_encryption_not_configured");
   const raw = Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY), c => c.charCodeAt(0));
@@ -256,6 +268,18 @@ export async function handleInteraction(interaction, env) {
     return reply("意見狀態已更新；提交者身分不會顯示於一般管理流程。");
   }
 
+  if (name === "suggest-status") {
+    const id = safeText(o.suggestion_id, 64).trim();
+    const row = await env.DB.prepare("SELECT s.status, s.public_reply, s.created_at, i.encrypted_identity FROM suggestions s JOIN suggestion_identity i ON i.suggestion_id=s.id WHERE s.id=?")
+      .bind(id).first();
+    if (!row) return reply("找不到屬於你的匿名意見紀錄。");
+    let identity;
+    try { identity = await decryptIdentity(row.encrypted_identity, env); }
+    catch { return reply("目前無法核對匿名意見紀錄，請稍後再試。"); }
+    if (identity.userId !== userId) return reply("找不到屬於你的匿名意見紀錄。");
+    return reply(`**匿名意見狀態**\\n編號：${id}\\n狀態：${row.status}\\n提交日期：${String(row.created_at).slice(0, 10)}\\n公開回覆：${safeText(row.public_reply || "暫無回覆", 500)}`);
+  }
+
   if (name === "suggest") {
     const category = safeText(o.category, 40).trim();
     const body = safeText(o.content, 1500).trim();
@@ -268,7 +292,7 @@ export async function handleInteraction(interaction, env) {
       env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type) VALUES (?, ?, NULL, 'received')").bind(makeId("sge"), id)
     ]);
     // Do not put submitter identity in general audit logs or staff-facing content.
-    return reply("匿名意見已收到，感謝你的回饋。一般管理員的意見紀錄不會顯示你的 Discord 身分。");
+    return reply(`匿名意見已收到，感謝你的回饋。\\n紀錄編號：${id}\\n可使用 /suggest-status 查閱狀態；一般管理員不會看到你的 Discord 身分。`);
   }
 
   return reply("這項功能仍在開發中，請稍後再試。");
