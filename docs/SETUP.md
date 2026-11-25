@@ -1,4 +1,4 @@
-# 部署及測試準備（v0.1.0）
+# 部署及測試準備（開發中）
 
 ## 架構
 - 獨立 Cloudflare Worker：`yeshenjiao-bot`
@@ -6,28 +6,35 @@
 - Discord Interactions Endpoint：`https://<worker-domain>/interactions`
 - 健康檢查：`https://<worker-domain>/health`
 
-## GitHub / 本機
+## 本機檢查
 1. 安裝 Node.js 20+。
 2. `npm install`
 3. `npm test`
+4. 複製 `.env.example` 為本機環境設定；不要把真實憑證提交 Git。
 
 ## Cloudflare
-1. 建立新的 D1 database，名稱建議 `yeshenjiao_bot`。
-2. 將新資料庫 ID 填入 `wrangler.toml` 的 `database_id`。
+1. 建立全新的 D1 database，名稱 `yeshenjiao_bot`。
+2. 將新資料庫 ID 填入 `wrangler.toml`。
 3. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
-4. 設定 Worker secrets：`DISCORD_APPLICATION_PUBLIC_KEY`、`DISCORD_BOT_TOKEN`。
-5. `npx wrangler deploy`。
+4. 設定 Worker secrets：`DISCORD_APPLICATION_PUBLIC_KEY`、`SUGGESTION_IDENTITY_KEY`。
+5. 設定 Worker variable：`ADMIN_ROLE_IDS`（逗號分隔的審核角色 ID）。
+6. 執行 `npx wrangler deploy`。
 
 ## Discord Developer Portal
 1. 將 Interactions Endpoint URL 設為 Worker 的 `/interactions`。
 2. 複製 Application Public Key 到 Worker secret `DISCORD_APPLICATION_PUBLIC_KEY`。
-3. 使用環境變數執行指令註冊：`DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID`。
-4. 在本機執行 `npm run commands:register`。
+3. 使用環境變數 `DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID` 執行 `npm run commands:register`。
 
-## 安全注意
+## 已加入的指令流程
+- `/suggest`：匿名提交意見；提交者 Discord ID 以 AES-256-GCM 加密後存放於獨立身份表，普通意見內容及一般稽核紀錄不包含提交者 ID。
+- `/case-create`、`/my-cases`：建立及查看自己的服務案件。
+- `/apply`、`/my-applications`：提交及查看申請。申請表必須先在 `application_forms` 建立並啟用。
+- `/application-review`：由指定角色審核申請並留下事件紀錄。
+- `/kb-search`：搜尋已發布知識庫文章。
+
+## 安全界線
 - 不使用 Message Content Intent。
-- 不將 Token、Public Key 或加密金鑰提交 Git。
-- 匿名意見內容與身份映射分表；身份欄位必須在應用層加密。
-- 只有明確列入最高權限名單的人可發起身份查閱；每次必須填寫理由並寫入獨立稽核紀錄。
-- 未完成最高管理員名單、加密金鑰及管理權限設定前，不得啟用身份披露功能。
-- 此版本尚未包含完整管理後台、申請表單編輯器或匿名意見提交流程，不能視為正式上線版本。
+- 不將 Token、Public Key 或身份加密金鑰提交 Git。
+- 匿名身份披露流程尚未實作；目前不得向任何管理員提供解密功能，也不可宣稱絕對匿名。
+- 審核指令同時檢查 `ADMIN_ROLE_IDS`；Discord 指令的預設權限只作額外限制，不代替後端權限檢查。
+- 本分支尚未部署、未套用遷移、未完成端到端測試；不可視為正式上線。
