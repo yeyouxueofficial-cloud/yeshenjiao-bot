@@ -221,12 +221,22 @@ export async function handleAdminRequest(request, env) {
     const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
     await env.DB.prepare("INSERT INTO admin_sessions (session_hash, user_id, roles_json, expires_at) VALUES (?, ?, ?, ?)")
       .bind(await sha256(sessionToken), user.id, JSON.stringify(member.roles || []), expiresAt).run();
+    await env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'dashboard.login', 'admin_session', ?, ?)")
+      .bind(makeId("aud"), user.id, user.id, JSON.stringify({ source: "discord_oauth" })).run();
     return redirect("/admin", { "Set-Cookie": [clearState, cookie("ys_admin_session", sessionToken, SESSION_SECONDS)] });
   }
   if (url.pathname === "/auth/logout" && request.method === "POST") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
     const token = cookies(request).ys_admin_session;
-    if (token && env.DB) await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(await sha256(token)).run();
+    if (token && env.DB) {
+      const hash = await sha256(token);
+      const session = await env.DB.prepare("SELECT user_id FROM admin_sessions WHERE session_hash=?").bind(hash).first();
+      await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(hash).run();
+      if (session?.user_id) {
+        await env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'dashboard.logout', 'admin_session', ?, ?)")
+          .bind(makeId("aud"), session.user_id, session.user_id, JSON.stringify({ source: "dashboard" })).run();
+      }
+    }
     return redirect("/admin", { "Set-Cookie": cookie("ys_admin_session", "", 0) });
   }
   if (url.pathname.startsWith("/api/admin/")) return api(request, env, url);
