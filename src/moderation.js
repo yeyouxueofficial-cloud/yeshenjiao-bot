@@ -188,5 +188,5 @@ export async function handleModerationCommand(interaction, env, name, options, a
     return reply("Discord 操作已執行，但操作紀錄寫入失敗；請立即通知管理員檢查稽核紀錄。");
   }
   const labels = { "mod-timeout": "已禁言", "mod-untimeout": "已解除禁言", "mod-voice-mute": "已執行語音禁言", "mod-voice-unmute": "已解除語音禁言", "mod-purge": "已清除訊息", "mod-kick": "已踢出成員", "mod-ban": "已封鎖成員", "mod-unban": "已解除封鎖" };
-  return reply(`${labels[name]}：<@${targetId}>\n原因：${reason || "未提供"}`);
+  return reply(name === "mod-purge" ? `已清除 ${Number(options.amount)} 則近期訊息。\n原因：${reason || "未提供"}` : `${labels[name]}：<@${targetId}>\n原因：${reason || "未提供"}`);
 }
