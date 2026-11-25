@@ -226,9 +226,11 @@ export async function handleInteraction(interaction, env) {
     if (!category || !body) return reply("請填寫意見類別及內容。");
     const encrypted = await encryptIdentity(userId, env);
     const id = makeId("sug");
-    await env.DB.prepare("INSERT INTO suggestions (id, category, body) VALUES (?, ?, ?)").bind(id, category, body).run();
-    await env.DB.prepare("INSERT INTO suggestion_identity (suggestion_id, encrypted_identity) VALUES (?, ?)").bind(id, encrypted).run();
-    await env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type) VALUES (?, ?, NULL, 'received')").bind(makeId("sge"), id).run();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO suggestions (id, category, body) VALUES (?, ?, ?)").bind(id, category, body),
+      env.DB.prepare("INSERT INTO suggestion_identity (suggestion_id, encrypted_identity) VALUES (?, ?)").bind(id, encrypted),
+      env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type) VALUES (?, ?, NULL, 'received')").bind(makeId("sge"), id)
+    ]);
     // Do not put submitter identity in general audit logs or staff-facing content.
     return reply("匿名意見已收到，感謝你的回饋。一般管理員的意見紀錄不會顯示你的 Discord 身分。");
   }
