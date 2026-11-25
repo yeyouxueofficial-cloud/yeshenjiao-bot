@@ -74,9 +74,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
           SUGGESTION_IDENTITY_KEY: ${{ secrets.SUGGESTION_IDENTITY_KEY }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: |
           printf '%s' "$DISCORD_CLIENT_SECRET" | npx wrangler secret put DISCORD_CLIENT_SECRET
           printf '%s' "$SUGGESTION_IDENTITY_KEY" | npx wrangler secret put SUGGESTION_IDENTITY_KEY
+          printf '%s' "$DISCORD_BOT_TOKEN" | npx wrangler secret put DISCORD_BOT_TOKEN
 
       - name: Deploy the dedicated Worker
         env:
