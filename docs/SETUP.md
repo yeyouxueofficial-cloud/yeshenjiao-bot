@@ -16,8 +16,7 @@
 5. 執行 `npm run preflight`，檢查 D1 ID、Discord IDs、角色、OAuth URL 及加密金鑰；指令只列出錯誤欄位，不會輸出秘密值。
 
 ## Cloudflare
-1. 建立全新的 D1 database，名稱 `yeshenjiao_bot`。
-2. 將新資料庫 ID 填入 `wrangler.toml` 的 `database_id`；不可填入 Staff Hub 的資料庫 ID。
+1. 使用已建立的獨立 D1 database `yeshenjiao_bot`；本專案已配置其 Database ID，**不要再次建立資料庫，也不可使用 Staff Hub 的資料庫**。 
 3. 產生身份加密金鑰：`openssl rand -base64 32`。
 4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
 5. 設定 Worker variables：`DISCORD_GUILD_ID`、`ADMIN_ROLE_IDS`、`IDENTITY_DISCLOSURE_ROLE_IDS`、`DISCORD_CLIENT_ID`、`DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。
@@ -34,7 +33,7 @@
 ## 網頁管理中心
 - 網址：`https://<worker-domain>/admin`。
 - 使用 Discord OAuth2 登入；只有具備 `ADMIN_ROLE_IDS` 中至少一個身分組的伺服器成員可以登入。
-- OAuth access token 不會儲存；管理 session 僅保存雜湊 token、使用者 ID 及角色快照，15 分鐘後失效；若管理身分組被撤銷，舊 session 最長仍可能在 15 分鐘內有效。
+- OAuth access token 不會儲存；管理 session 僅保存雜湊 token、使用者 ID 及角色快照，5 分鐘後失效；若管理身分組被撤銷，舊 session 最長仍可能在 5 分鐘內有效。
 - 管理中心提供申請審核、案件處理、匿名意見更新及知識庫文章管理。
 - 管理 API 只接受同源請求，session cookie 設為 HttpOnly、Secure 及 SameSite=Lax。
  

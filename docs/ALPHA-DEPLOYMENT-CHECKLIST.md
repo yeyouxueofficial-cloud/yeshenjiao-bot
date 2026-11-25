@@ -9,9 +9,9 @@
 - [ ] 已確認目標 Discord Guild ID
 - [ ] 已確認一般管理身分組 ID（`ADMIN_ROLE_IDS`）
 - [ ] 已確認最高權限身份披露身分組 ID（`IDENTITY_DISCLOSURE_ROLE_IDS`）
-- [ ] 已確認 Cloudflare 帳戶可建立 Worker 與 D1
+- [ ] 已確認 Cloudflare 帳戶可部署 Worker，並可存取既有獨立 D1
 
-## 1. 確定 Worker 網域並建立獨立 D1
+## 1. 確認 Worker 網域及既有獨立 D1
 
 Cloudflare 帳戶目前已啟用的 workers.dev 子網域為 `yeshenjiao.workers.dev`（由現有 Staff Hub Worker 網址確認）。夜神小助手 Worker 名稱固定為 `yeshenjiao-bot`，因此預定網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev`，OAuth 回調網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`。
 

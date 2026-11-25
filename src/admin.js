@@ -133,7 +133,7 @@ async function api(request, env, url) {
     await env.DB.batch([
       env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
         .bind(session.userId, id),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, ? WHERE EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status='archived' AND updated_by=?)")
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, ? WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status='archived' AND updated_by=?)")
         .bind(makeId("aud"), session.userId, id, JSON.stringify({ source: "dashboard" }), id, session.userId)
     ]);
     return json({ ok: true });
@@ -164,8 +164,8 @@ async function api(request, env, url) {
       statements.push(env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .bind(articleId, category, title, text, JSON.stringify(roles), session.userId, session.userId));
     }
-    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'knowledge_article', ?, ?)")
-      .bind(makeId("aud"), session.userId, action, articleId, JSON.stringify({ source: "dashboard" })));
+    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'knowledge_article', ?, ? WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status!='archived' AND updated_by=?)")
+      .bind(makeId("aud"), session.userId, action, articleId, JSON.stringify({ source: "dashboard" }), articleId, session.userId));
     await env.DB.batch(statements);
     return json({ ok: true });
   }
