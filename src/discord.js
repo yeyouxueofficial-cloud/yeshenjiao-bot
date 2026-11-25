@@ -62,10 +62,13 @@ export async function handleInteraction(interaction, env) {
     const category = safeText(o.category, 40).trim();
     const title = safeText(o.title, 100).trim();
     const body = safeText(o.body, 1700).trim();
+    const roleText = safeText(o.role_ids || "", 400).trim();
+    const roleIds = roleText ? [...new Set(roleText.split(",").map(x => x.trim()).filter(Boolean))] : [];
+    if (roleIds.some(id => !/^\d{17,20}$/.test(id))) return reply("可見身分組 ID 格式不正確，請使用逗號分隔的 Discord 身分組 ID。");
     if (!category || !title || !body) return reply("請完整填寫分類、標題及內容。");
     const id = makeId("kb");
-    await env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(id, category, title, body, userId, userId).run();
+    await env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+      .bind(id, category, title, body, JSON.stringify(roleIds), userId, userId).run();
     await audit(env, userId, "knowledge_article.created", "knowledge_article", id);
     return reply(`知識庫文章已建立並發布。編號：${id}`);
   }
@@ -84,10 +87,16 @@ export async function handleInteraction(interaction, env) {
     const keyword = safeText(o.keyword, 80).trim();
     if (!keyword) return reply("請輸入搜尋關鍵字。");
     const rows = await env.DB.prepare(
-      "SELECT id, category, title, body FROM knowledge_articles WHERE status='published' AND (title LIKE ? OR body LIKE ? OR category LIKE ?) ORDER BY updated_at DESC LIMIT 5"
+      "SELECT id, category, title, body, visibility_role_ids_json FROM knowledge_articles WHERE status='published' AND (title LIKE ? OR body LIKE ? OR category LIKE ?) ORDER BY updated_at DESC LIMIT 30"
     ).bind("%" + keyword + "%", "%" + keyword + "%", "%" + keyword + "%").all();
-    if (!rows.results?.length) return reply("知識庫暫時找不到相關資料。");
-    return reply(rows.results.map((r, i) => `**${i + 1}. [${safeText(r.category,40)}] ${safeText(r.title,100)}**\n${safeText(r.body,650)}`).join("\n\n"));
+    const memberRoles = interaction.member?.roles || [];
+    const visible = (rows.results || []).filter(row => {
+      let required = [];
+      try { required = JSON.parse(row.visibility_role_ids_json || "[]"); } catch { return false; }
+      return !required.length || required.some(roleId => memberRoles.includes(roleId));
+    }).slice(0, 5);
+    if (!visible.length) return reply("知識庫暫時找不到你有權查看的相關資料。");
+    return reply(visible.map((r, i) => `**${i + 1}. [${safeText(r.category,40)}] ${safeText(r.title,100)}**\n${safeText(r.body,650)}`).join("\n\n"));
   }
 
   if (name === "form-create") {
