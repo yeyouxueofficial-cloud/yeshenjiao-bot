@@ -160,14 +160,18 @@ test("apply command opens a modal using the configured form schema", async () =>
 
 test("application modal submit stores answers and event history", async () => {
   const statements = [];
-  const DB = { prepare(sql) { return {
-    bind(...args) { this.args = args; return this; },
-    async first() { return { form_key: "staff", schema_json: JSON.stringify([
-      { id: "field_1", label: "姓名", style: "short", required: true },
-      { id: "field_2", label: "原因", style: "paragraph", required: true }
-    ]) }; },
-    async run() { statements.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
-  }; } };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [],
+      bind(...args) { this.args = args; return this; },
+      async first() { return { form_key: "staff", schema_json: JSON.stringify([
+        { id: "field_1", label: "姓名", style: "short", required: true },
+        { id: "field_2", label: "原因", style: "paragraph", required: true }
+      ]) }; },
+      async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+    }; },
+    async batch(items) { for (const item of items) statements.push({ sql: item.sql, args: item.args }); return items.map(() => ({ meta: { changes: 1 } })); }
+  };
   const response = await handleInteraction({
     type: 5, guild_id: "guild-allowed", member: { user: { id: "member-1" } },
     data: { custom_id: "apply:staff", components: [
@@ -247,11 +251,15 @@ test("applicant can see public review explanations in their own application list
 
 test("case internal notes are stored separately from member-visible replies", async () => {
   const writes = [];
-  const DB = { prepare(sql) { return {
-    bind(...args) { this.args = args; return this; },
-    async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; },
-    async first() { return { id: "case_1", status: "open" }; }
-  }; } };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [],
+      bind(...args) { this.args = args; return this; },
+      async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; },
+      async first() { return { id: "case_1", status: "open" }; }
+    }; },
+    async batch(items) { for (const item of items) writes.push({ sql: item.sql, args: item.args }); return items.map(() => ({ meta: { changes: 1 } })); }
+  };
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "case-update", options: [
     { name: "case_id", value: "case_1" }, { name: "status", value: "in_progress" },
     { name: "reply", value: "已收到" }, { name: "internal_note", value: "需要管理層跟進" }
