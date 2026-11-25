@@ -430,7 +430,7 @@ export async function handleInteraction(interaction, env) {
       env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type) VALUES (?, ?, NULL, 'received')").bind(makeId("sge"), id)
     ]);
     // Do not put submitter identity in general audit logs or staff-facing content.
-    return reply(`匿名意見已收到，感謝你的回饋。\n紀錄編號：${id}\n可使用 /suggest-status 查閱狀態；一般管理員不會看到你的 Discord 身分。`);
+    return reply(`匿名意見已收到，感謝你的回饋。\n紀錄編號：${id}\n可使用 /suggest-status 查閱狀態；一般管理員不會看到你的 Discord 身分；如遇重大安全或規範例外，最高權限角色可按理由程序查閱，因此並非絕對匿名。`);
   }
 
   return reply("這項功能仍在開發中，請稍後再試。");
