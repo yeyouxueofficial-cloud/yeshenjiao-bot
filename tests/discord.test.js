@@ -8,7 +8,10 @@ const base = {
   member: { user: { id: "member-1" }, roles: [] },
   data: { name: "ping", options: [] }
 };
-const read = async response => (await response.json()).data.content;
+const read = async response => {
+  const data = (await response.json()).data;
+  return data.content ?? (data.embeds || []).map(embed => [embed.title, embed.description].filter(Boolean).join("\\n")).join("\\n");
+};
 
 test("/help responds with a categorized Discord embed", async () => {
   const response = await handleInteraction({ ...base, data: { name: "help", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed" });
