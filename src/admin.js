@@ -133,7 +133,7 @@ async function api(request, env, url) {
     return json({ ok: true });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/knowledge") {
-    const rows = await env.DB.prepare("SELECT id, category, title, body, status, visibility_role_ids_json, updated_at FROM knowledge_articles ORDER BY updated_at DESC LIMIT 100").all();
+    const rows = await env.DB.prepare("SELECT id, category, title, body, status, visibility_role_ids_json, updated_at FROM knowledge_articles WHERE status!='archived' ORDER BY updated_at DESC LIMIT 100").all();
     return json({ items: rows.results || [] });
   }
   if (request.method === "POST" && url.pathname === "/api/admin/knowledge/save") {
