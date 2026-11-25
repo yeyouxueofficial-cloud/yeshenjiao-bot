@@ -103,5 +103,5 @@ test("dashboard inline browser script parses successfully", () => {
   const end = html.indexOf("</script>", start);
   const script = html.slice(start, end);
   assert.ok(start > 0 && end > start);
-  assert.doesNotThrow(() => new Script(script));
+  assert.doesNotThrow(() => new Script(script, { filename: "dashboard-inline.js" }));
 });
