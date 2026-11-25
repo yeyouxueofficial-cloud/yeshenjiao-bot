@@ -1,7 +1,7 @@
 import { json, safeText, makeId } from "./security.js";
 import { dashboardHtml } from "./dashboard.js";
 
-const SESSION_SECONDS = 60 * 60;
+const SESSION_SECONDS = 15 * 60;
 const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 const redirect = (url, extra = {}) => {
   const headers = new Headers({ Location: url, "Cache-Control": "no-store" });
