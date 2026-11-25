@@ -318,7 +318,7 @@ export async function handleInteraction(interaction, env) {
     const messages = await env.DB.prepare("SELECT author_id, body, internal, created_at FROM service_case_messages WHERE case_id=? ORDER BY created_at ASC LIMIT 20")
       .bind(id).all();
     const history = (messages.results || []).map(m => `• ${m.internal ? "[內部備註]" : "[公開]"} ${m.author_id}：${safeText(m.body, 350)}`).join("\n");
-    return reply(`**工作人員案件檢視：${id}**\\n${safeText(item.category, 40)}｜${safeText(item.subject, 100)}｜${item.status}\\n\\n${history || "暫時沒有訊息"}`);
+    return reply(`**工作人員案件檢視：${id}**\n${safeText(item.category, 40)}｜${safeText(item.subject, 100)}｜${item.status}\n\n${history || "暫時沒有訊息"}`);
   }
 
   if (name === "case-queue") {
@@ -364,10 +364,10 @@ export async function handleInteraction(interaction, env) {
     let identity;
     try { identity = await decryptIdentity(row.encrypted_identity, env); }
     catch { return reply("身份資料無法解密，未有披露任何資料。"); }
-    if (!identity?.userId || !/^\\d{17,20}$/.test(identity.userId)) return reply("身份資料格式無效，未有披露任何資料。");
+    if (!identity?.userId || !/^\d{17,20}$/.test(identity.userId)) return reply("身份資料格式無效，未有披露任何資料。");
     await env.DB.prepare("INSERT INTO identity_disclosure_audit (id, suggestion_id, requester_id, reason, decision) VALUES (?, ?, ?, ?, 'approved')")
       .bind(makeId("ida"), id, userId, reason).run();
-    return reply(`**匿名身份披露紀錄**\\n意見編號：${id}\\n提交者 Discord ID：${identity.userId}\\n申請人：${userId}\\n理由：${reason}\\n\\n本次披露已寫入獨立稽核紀錄。`);
+    return reply(`**匿名身份披露紀錄**\n意見編號：${id}\n提交者 Discord ID：${identity.userId}\n申請人：${userId}\n理由：${reason}\n\n本次披露已寫入獨立稽核紀錄。`);
   }
 
   if (name === "suggest-queue") {
