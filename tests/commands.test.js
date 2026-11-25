@@ -11,7 +11,7 @@ test("all slash commands and options have Traditional Chinese localizations", ()
   assert.match(commands, /command\.description_localizations = \{ "zh-TW": command\.description \}/);
   assert.match(commands, /option\.description_localizations = \{ "zh-TW": option\.description \}/);
   for (const name of [
-    "ping", "help", "mod-warn", "mod-warnings", "mod-revoke-warn", "mod-timeout", "mod-untimeout", "mod-kick", "mod-ban", "mod-unban", "kb-search", "kb-create", "kb-edit", "kb-archive", "apply",
+    "ping", "help", "mod-warn", "mod-warnings", "mod-revoke-warn", "mod-timeout", "mod-untimeout", "mod-kick", "mod-ban", "mod-unban", "mod-voice-mute", "mod-voice-unmute", "mod-purge", "kb-search", "kb-create", "kb-edit", "kb-archive", "apply",
     "form-create", "form-edit", "form-toggle", "my-applications", "application-view",
     "application-queue", "application-review", "case-create", "case-view", "case-reply",
     "case-staff-view", "case-queue", "case-update", "my-cases", "suggest-status",
