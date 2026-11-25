@@ -44,10 +44,13 @@ export async function handleInteraction(interaction, env) {
     "`/ping` — 檢查機器人狀態",
     "`/help` — 查看指令",
     "`/kb-search keyword` — 搜尋伺服器知識庫",
+    "`/kb-create`、`/kb-archive` — 管理知識庫（工作人員）",
+    "`/form-create`、`/form-toggle` — 管理申請表（工作人員）",
     "`/apply form_key answers` — 提交申請",
     "`/my-applications` — 查看自己的申請",
     "`/application-review application_id action note` — 工作人員審核",
     "`/case-create category subject description` — 建立服務案件",
+    "`/case-queue`、`/case-update` — 管理服務案件（工作人員）",
     "`/my-cases` — 查看自己的服務案件",
     "`/suggest category content` — 匿名提交意見"
   ].join("\n"));
