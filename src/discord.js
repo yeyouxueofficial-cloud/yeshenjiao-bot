@@ -180,6 +180,17 @@ export async function handleInteraction(interaction, env) {
     return reply(`服務案件已建立。\n編號：${id}\n可使用 `/my-cases` 查看進度。`);
   }
 
+  if (name === "case-view") {
+    const id = safeText(o.case_id, 64).trim();
+    const item = await env.DB.prepare("SELECT id, category, subject, description, status, created_at, updated_at FROM service_cases WHERE id=? AND member_id=?")
+      .bind(id, userId).first();
+    if (!item) return reply("找不到屬於你的服務案件。");
+    const messages = await env.DB.prepare("SELECT author_id, body, created_at FROM service_case_messages WHERE case_id=? AND internal=0 ORDER BY created_at ASC LIMIT 12")
+      .bind(id).all();
+    const history = (messages.results || []).map(m => `• ${m.author_id === userId ? "你" : "工作人員"}：${safeText(m.body, 350)}`).join("\\n");
+    return reply(`**案件：${item.id}**\\n類別：${safeText(item.category, 40)}\\n主旨：${safeText(item.subject, 100)}\\n狀態：${item.status}\\n建立：${String(item.created_at).slice(0, 10)}\\n\\n**公開對話**\\n${history || "暫時沒有訊息"}`);
+  }
+
   if (name === "case-reply") {
     const id = safeText(o.case_id, 64).trim();
     const body = safeText(o.message, 1000).trim();
