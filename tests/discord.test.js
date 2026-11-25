@@ -311,3 +311,21 @@ test("staff can read internal case notes while ordinary members cannot use staff
   assert.match(content, /內部備註/);
   assert.match(content, /公開回覆/);
 });
+
+test("application view only exposes application answers to its owner or staff", async () => {
+  const DB = { prepare(sql) { return {
+    bind() { return this; },
+    async first() { return { id: "app_owned", applicant_id: "member-1", form_key: "staff", answers_json: JSON.stringify({
+      field_1: { label: "姓名", value: "月" }
+    }), status: "pending", review_note: null, created_at: "2026-11-25T00:00:00Z", updated_at: "2026-11-25T00:00:00Z" }; },
+    async all() { return { results: [{ event_type: "submitted", note: "", created_at: "2026-11-25T00:00:00Z" }] }; }
+  }; } };
+  const own = await handleInteraction({ ...base, data: { name: "application-view", options: [{ name: "application_id", value: "app_owned" }] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", DB
+  });
+  assert.match(await read(own), /月/);
+  const other = await handleInteraction({ ...base, member: { user: { id: "member-2" }, roles: [] }, data: { name: "application-view", options: [{ name: "application_id", value: "app_owned" }] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", DB
+  });
+  assert.match(await read(other), /找不到你有權查看/);
+});
