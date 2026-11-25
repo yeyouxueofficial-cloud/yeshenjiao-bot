@@ -108,7 +108,7 @@ const commandLabels = {
   "suggest-queue": "匿名意見列表", "suggest-update": "更新匿名意見"
 };
 const optionLabels = {
-  keyword: "搜尋關鍵字", channel: "目標頻道", content: "訊息內容", embed: "使用 Embed", category: "分類", title: "標題", body: "內容",
+  keyword: "搜尋關鍵字", channel: "目標頻道", content: "訊息內容", embed: "使用嵌入卡片", category: "分類", title: "標題", body: "內容",
   role_ids: "可見身分組", article_id: "文章編號", form_key: "表單代號",
   description: "表單簡介", fields: "表單欄位", enabled: "開放狀態",
   application_id: "申請編號", action: "審核動作", note: "審核說明",
