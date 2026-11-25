@@ -7,7 +7,7 @@
 - 健康檢查：`https://<worker-domain>/health`
 
 ## 本機檢查
-1. 安裝 Node.js 20+。
+1. 安裝 Node.js 22.12+。
 2. `npm install`
 3. `npm test`
 4. 複製 `.env.example` 為本機環境設定；不要把真實憑證提交 Git。
