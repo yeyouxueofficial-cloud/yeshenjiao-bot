@@ -9,7 +9,7 @@ enabled = true
 [[d1_databases]]
 binding = "DB"
 database_name = "yeshenjiao_bot"
-database_id = "REPLACE_WITH_NEW_BOT_D1_DATABASE_ID"
+database_id = "c847f0ca-908e-4636-bed3-d95b174176af"
 migrations_dir = "migrations"
 
 [vars]
