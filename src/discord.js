@@ -102,7 +102,7 @@ export async function handleInteraction(interaction, env) {
       return reply("建立失敗：表單代號可能已存在。");
     }
     await audit(env, userId, "application_form.created", "application_form", formKey);
-    return reply(`申請表「${title}」已建立。成員可使用 `/apply form_key:${formKey}` 提交。`);
+    return reply(`申請表「${title}」已建立。成員可使用 /apply，表單代號：${formKey}。`);
   }
 
   if (name === "form-toggle") {
