@@ -79,7 +79,7 @@ export async function handleModerationCommand(interaction, env, name, options, a
   const targetId = safeText(options.user, 20).trim();
   const reason = safeText(options.reason || "", 450).trim();
   const reasonHeader = auditReason(actorId, reason);
-  const needsTarget = !["mod-unban", "mod-warnings"].includes(name);
+  const needsTarget = !["mod-unban", "mod-warnings", "mod-purge"].includes(name);
   if (needsTarget) {
     const hierarchyError = await checkTargetHierarchy(interaction, env, targetId);
     if (hierarchyError) return reply(hierarchyError);
@@ -149,6 +149,7 @@ export async function handleModerationCommand(interaction, env, name, options, a
     const recentIds = messages.filter(message => Date.parse(message.timestamp) > cutoff).map(message => message.id);
     if (recentIds.length < 2) return reply("符合 Discord 批量刪除條件的訊息不足 2 則（只可批量刪除 14 日內訊息）。");
     path = `/channels/${channelId}/messages/bulk-delete`;
+    method = "POST";
     body = { messages: recentIds };
     action = "purge";
   } else if (name === "mod-kick") {
