@@ -244,3 +244,49 @@ test("applicant can see public review explanations in their own application list
   const response = await handleInteraction({ ...base, data: { name: "my-applications", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
   assert.match(await read(response), /請補充經驗/);
 });
+
+test("case internal notes are stored separately from member-visible replies", async () => {
+  const writes = [];
+  const DB = { prepare(sql) { return {
+    bind(...args) { this.args = args; return this; },
+    async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; },
+    async first() { return { id: "case_1", status: "open" }; }
+  }; } };
+  const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "case-update", options: [
+    { name: "case_id", value: "case_1" }, { name: "status", value: "in_progress" },
+    { name: "reply", value: "已收到" }, { name: "internal_note", value: "需要管理層跟進" }
+  ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
+  assert.match(await read(response), /內部備註已記錄/);
+  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "已收到" && x.args[4] === 0));
+  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "需要管理層跟進" && x.args[4] === 1));
+});
+
+test("anonymous identity disclosure requires a dedicated role and a reason", async () => {
+  let queries = 0;
+  const DB = { prepare(sql) { queries++; return { bind() { return this; }, async first() { return null; } }; } };
+  const response = await handleInteraction({ ...base, data: { name: "suggest-disclose", options: [
+    { name: "suggestion_id", value: "sug_1" }, { name: "reason", value: "這是一個足夠具體的測試披露理由" }
+  ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
+  assert.match(await read(response), /沒有權限/);
+  assert.equal(queries, 0);
+});
+
+test("anonymous identity disclosure records the reason in a separate audit table", async () => {
+  const keyBytes = new Uint8Array(32).fill(7);
+  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify({ userId: "12345678901234567" })));
+  const encrypted = JSON.stringify({ v: 1, iv: Buffer.from(iv).toString("base64"), data: Buffer.from(new Uint8Array(cipher)).toString("base64") });
+  const writes = [];
+  const DB = { prepare(sql) { return {
+    bind(...args) { this.args = args; return this; },
+    async first() { return { encrypted_identity: encrypted }; },
+    async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  const response = await handleInteraction({ ...base, member: { user: { id: "root-1" }, roles: ["root-role"] }, data: { name: "suggest-disclose", options: [
+    { name: "suggestion_id", value: "sug_1" }, { name: "reason", value: "涉及明確安全風險，需按既定程序核實提交者。" }
+  ] } }, { DISCORD_GUILD_ID: "guild-allowed", IDENTITY_DISCLOSURE_ROLE_IDS: "root-role", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB });
+  const content = await read(response);
+  assert.match(content, /12345678901234567/);
+  assert.ok(writes.some(x => x.sql.includes("identity_disclosure_audit") && x.args[3].includes("安全風險")));
+});
