@@ -119,6 +119,30 @@ test("dashboard page includes the management sections and same-origin API client
   assert.match(html, /查看完整對話／內部備註/);
   assert.ok(html.includes('api("/api/admin/audit")'));
   assert.ok(html.includes('/api/admin/cases/messages?case_id='));
+  assert.match(html, /applicationPager/);
+  assert.match(html, /casePager/);
+  assert.match(html, /suggestionPager/);
+  assert.match(html, /knowledgePager/);
+  assert.match(html, /auditPager/);
+});
+
+test("admin list APIs return bounded pagination metadata", async () => {
+  const calls = [];
+  const DB = { prepare(sql) { return {
+    sql, args: [],
+    bind(...args) { this.args = args; return this; },
+    async first() { return sql.includes("admin_sessions") ? { user_id: "staff-1", roles_json: '["22345678901234567"]' } : { count: 63 }; },
+    async all() { calls.push({ sql: this.sql, args: this.args }); return { results: [{ id: "app-51" }] }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/applications?page=2", {
+    headers: { Cookie: "ys_admin_session=valid-session" }
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.page, 2);
+  assert.equal(body.pageSize, 50);
+  assert.equal(body.total, 63);
+  assert.deepEqual(calls[0].args, [50, 50]);
 });
 
 test("admin audit endpoint returns recent audit events without suggestion identity data", async () => {
