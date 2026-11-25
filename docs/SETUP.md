@@ -14,7 +14,7 @@
 
 ## Cloudflare
 1. 建立全新的 D1 database，名稱 `yeshenjiao_bot`。
-2. 將新資料庫 ID 填入 `wrangler.toml`。
+2. 將新資料庫 ID 填入 `wrangler.toml`。\n3. 產生身份加密金鑰：`openssl rand -base64 32`，將結果設為 Worker secret `SUGGESTION_IDENTITY_KEY`。
 3. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
 4. 設定 Worker secrets：`DISCORD_APPLICATION_PUBLIC_KEY`、`SUGGESTION_IDENTITY_KEY`。
 5. 設定 Worker variable：`ADMIN_ROLE_IDS`（逗號分隔的審核角色 ID）。
@@ -36,5 +36,5 @@
 - 不使用 Message Content Intent。
 - 不將 Token、Public Key 或身份加密金鑰提交 Git。
 - 匿名身份披露流程尚未實作；目前不得向任何管理員提供解密功能，也不可宣稱絕對匿名。
-- 審核指令同時檢查 `ADMIN_ROLE_IDS`；Discord 指令的預設權限只作額外限制，不代替後端權限檢查。
+- 所有工作人員管理指令均由後端檢查 `ADMIN_ROLE_IDS`；未設定名單時，管理指令一律拒絕。
 - 本分支尚未部署、未套用遷移、未完成端到端測試；不可視為正式上線。
