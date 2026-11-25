@@ -1,6 +1,8 @@
+export const isDiscordSnowflake = value => /^\d{17,20}$/.test(value || "");
+
 export function validateDeploymentConfig(env, wranglerConfig) {
   const errors = [];
-  const snowflake = value => /^\d{17,20}$/.test(value || "");
+  const snowflake = isDiscordSnowflake;
   const roles = value => {
     const ids = (value || "").split(",").map(x => x.trim()).filter(Boolean);
     return ids.length > 0 && ids.every(snowflake);
