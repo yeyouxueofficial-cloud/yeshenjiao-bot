@@ -48,6 +48,20 @@ jobs:
             exit 1
           fi
 
+      - name: Run deployment preflight
+        env:
+          DISCORD_APPLICATION_PUBLIC_KEY: "6295a76896b946b04b114d76212bc2897da7b9edb5eeb230ae85ba569add24f0"
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_APPLICATION_ID: "1144986449779896390"
+          DISCORD_CLIENT_ID: "1144986449779896390"
+          DISCORD_CLIENT_SECRET: ${{ secrets.DISCORD_CLIENT_SECRET }}
+          DISCORD_GUILD_ID: "982514140943896656"
+          ADMIN_ROLE_IDS: "1575127043040084058"
+          IDENTITY_DISCLOSURE_ROLE_IDS: "1575127741542703274"
+          DASHBOARD_REDIRECT_URI: "https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback"
+          SUGGESTION_IDENTITY_KEY: ${{ secrets.SUGGESTION_IDENTITY_KEY }}
+        run: npm run preflight
+
       - name: Apply the dedicated bot D1 migrations
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
