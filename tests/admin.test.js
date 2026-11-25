@@ -34,7 +34,7 @@ test("admin API rejects requests without a valid session", async () => {
 test("admin API rejects cross-origin state changes", async () => {
   const DB = { prepare(sql) { return {
     bind() { return this; },
-    async first() { return { user_id: "staff-1", roles_json: '["staff-role"]' }; }
+    async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/cases/update", {
     method: "POST", headers: {
@@ -42,7 +42,7 @@ test("admin API rejects cross-origin state changes", async () => {
       Origin: "https://attacker.example",
       "Content-Type": "application/json"
     }, body: JSON.stringify({ case_id: "case_1", status: "closed" })
-  }), { DB, ADMIN_ROLE_IDS: "staff-role" });
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
   assert.equal(response.status, 403);
 });
 
@@ -53,7 +53,7 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
     const value = String(url);
     if (value.includes("/oauth2/token")) return new Response(JSON.stringify({ access_token: "oauth-access-token" }), { status: 200 });
     if (value.endsWith("/users/@me")) return new Response(JSON.stringify({ id: "12345678901234567" }), { status: 200 });
-    if (value.includes("/users/@me/guilds/")) return new Response(JSON.stringify({ roles: ["admin-role"] }), { status: 200 });
+    if (value.includes("/users/@me/guilds/")) return new Response(JSON.stringify({ roles: ["12345678901234567"] }), { status: 200 });
     throw new Error("Unexpected OAuth request " + value);
   };
   const DB = { prepare(sql) { return {
@@ -66,7 +66,7 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
     }), {
       DB, DISCORD_CLIENT_ID: "client", DISCORD_CLIENT_SECRET: "secret",
       DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
-      DISCORD_GUILD_ID: "22345678901234567", ADMIN_ROLE_IDS: "admin-role"
+      DISCORD_GUILD_ID: "22345678901234567", ADMIN_ROLE_IDS: "12345678901234567"
     });
     assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), "/admin");
@@ -83,7 +83,7 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
 test("dashboard knowledge archive rejects cross-origin requests", async () => {
   const DB = { prepare() { return {
     bind() { return this; },
-    async first() { return { user_id: "staff-1", roles_json: '["staff-role"]' }; }
+    async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/knowledge/archive", {
     method: "POST", headers: {
@@ -91,6 +91,6 @@ test("dashboard knowledge archive rejects cross-origin requests", async () => {
       Origin: "https://evil.example",
       "Content-Type": "application/json"
     }, body: JSON.stringify({ article_id: "kb_1" })
-  }), { DB, ADMIN_ROLE_IDS: "staff-role" });
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
   assert.equal(response.status, 403);
 });
