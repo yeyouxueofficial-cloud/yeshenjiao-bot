@@ -1,0 +1,31 @@
+export function validateDeploymentConfig(env, wranglerConfig) {
+  const errors = [];
+  const snowflake = value => /^\d{17,20}$/.test(value || "");
+  const roles = value => {
+    const ids = (value || "").split(",").map(x => x.trim()).filter(Boolean);
+    return ids.length > 0 && ids.every(snowflake);
+  };
+  if (!/database_id\s*=\s*"[0-9a-f-]{36}"/i.test(wranglerConfig) || wranglerConfig.includes("REPLACE_WITH_NEW_BOT_D1_DATABASE_ID")) {
+    errors.push("wrangler.toml:database_id");
+  }
+  if (!/database_name\s*=\s*"yeshenjiao_bot"/.test(wranglerConfig) || !/binding\s*=\s*"DB"/.test(wranglerConfig)) {
+    errors.push("wrangler.toml:d1_binding");
+  }
+  if (!/^[0-9a-f]{64}$/i.test(env.DISCORD_APPLICATION_PUBLIC_KEY || "")) errors.push("DISCORD_APPLICATION_PUBLIC_KEY");
+  if (!env.DISCORD_BOT_TOKEN) errors.push("DISCORD_BOT_TOKEN");
+  if (!snowflake(env.DISCORD_APPLICATION_ID)) errors.push("DISCORD_APPLICATION_ID");
+  if (!snowflake(env.DISCORD_CLIENT_ID)) errors.push("DISCORD_CLIENT_ID");
+  if (!env.DISCORD_CLIENT_SECRET) errors.push("DISCORD_CLIENT_SECRET");
+  if (!snowflake(env.DISCORD_GUILD_ID)) errors.push("DISCORD_GUILD_ID");
+  if (!roles(env.ADMIN_ROLE_IDS)) errors.push("ADMIN_ROLE_IDS");
+  if (!roles(env.IDENTITY_DISCLOSURE_ROLE_IDS)) errors.push("IDENTITY_DISCLOSURE_ROLE_IDS");
+  try {
+    const redirect = new URL(env.DASHBOARD_REDIRECT_URI || "");
+    if (redirect.protocol !== "https:" || redirect.pathname !== "/auth/callback") errors.push("DASHBOARD_REDIRECT_URI");
+  } catch { errors.push("DASHBOARD_REDIRECT_URI"); }
+  try {
+    const decoded = Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY || ""), c => c.charCodeAt(0));
+    if (decoded.byteLength !== 32) errors.push("SUGGESTION_IDENTITY_KEY");
+  } catch { errors.push("SUGGESTION_IDENTITY_KEY"); }
+  return [...new Set(errors)];
+}
