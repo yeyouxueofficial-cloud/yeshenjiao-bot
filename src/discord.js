@@ -110,9 +110,12 @@ export async function handleInteraction(interaction, env) {
     if (roleIds.some(id => !/^\d{17,20}$/.test(id))) return reply("可見身分組 ID 格式不正確，請使用逗號分隔的 Discord 身分組 ID。");
     if (!category || !title || !body) return reply("請完整填寫分類、標題及內容。");
     const id = makeId("kb");
-    await env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, category, title, body, JSON.stringify(roleIds), userId, userId).run();
-    await audit(env, userId, "knowledge_article.created", "knowledge_article", id);
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(id, category, title, body, JSON.stringify(roleIds), userId, userId),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'knowledge_article.created', 'knowledge_article', ?, '{}')")
+        .bind(makeId("aud"), userId, id)
+    ]);
     return reply(`知識庫文章已建立並發布。編號：${id}`);
   }
 
@@ -349,14 +352,19 @@ export async function handleInteraction(interaction, env) {
     const note = safeText(o.reply || "", 1000).trim();
     const internalNote = safeText(o.internal_note || "", 1000).trim();
     if (!["open","in_progress","waiting_member","resolved","closed"].includes(status)) return reply("案件狀態無效。");
-    const result = await env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
-      .bind(status, userId, id).run();
-    if (!result.meta?.changes) return reply("找不到該服務案件。");
-    if (note) await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
-      .bind(makeId("cmsg"), id, userId, note).run();
-    if (internalNote) await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 1)")
-      .bind(makeId("cmsg"), id, userId, internalNote).run();
-    await audit(env, userId, "case.updated", "service_case", id, { status, hasPublicReply: Boolean(note), hasInternalNote: Boolean(internalNote) });
+    const current = await env.DB.prepare("SELECT id FROM service_cases WHERE id=?").bind(id).first();
+    if (!current) return reply("找不到該服務案件。");
+    const statements = [
+      env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+        .bind(status, userId, id)
+    ];
+    if (note) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
+      .bind(makeId("cmsg"), id, userId, note));
+    if (internalNote) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 1)")
+      .bind(makeId("cmsg"), id, userId, internalNote));
+    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'case.updated', 'service_case', ?, ?)")
+      .bind(makeId("aud"), userId, id, JSON.stringify({ status, hasPublicReply: Boolean(note), hasInternalNote: Boolean(internalNote) })));
+    await env.DB.batch(statements);
     return reply(`案件 ${id} 已更新為：${status}${note ? "，並已向成員留下公開回覆" : ""}${internalNote ? "，內部備註已記錄" : ""}。`);
   }
 
@@ -397,12 +405,16 @@ export async function handleInteraction(interaction, env) {
     const status = safeText(o.status, 24).trim();
     const publicReply = safeText(o.public_reply || "", 500).trim();
     if (!["received","reviewing","planned","declined","completed"].includes(status)) return reply("意見狀態無效。");
-    const result = await env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
-      .bind(status, publicReply || null, id).run();
-    if (!result.meta?.changes) return reply("找不到該意見。");
-    await env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)")
-      .bind(makeId("sge"), id, userId, status, publicReply).run();
-    await audit(env, userId, "suggestion.updated", "suggestion", id, { status });
+    const current = await env.DB.prepare("SELECT id FROM suggestions WHERE id=?").bind(id).first();
+    if (!current) return reply("找不到該意見。");
+    await env.DB.batch([
+      env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
+        .bind(status, publicReply || null, id),
+      env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)")
+        .bind(makeId("sge"), id, userId, status, publicReply),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'suggestion.updated', 'suggestion', ?, ?)")
+        .bind(makeId("aud"), userId, id, JSON.stringify({ status }))
+    ]);
     return reply("意見狀態已更新；提交者身分不會顯示於一般管理流程。");
   }
 
