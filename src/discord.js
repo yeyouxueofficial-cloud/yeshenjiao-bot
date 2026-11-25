@@ -1,7 +1,7 @@
 import { json, safeText, makeId } from "./security.js";
 
 const EPHEMERAL = 64;
-const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL } });
+const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
 const getOptions = (i) => Object.fromEntries((i.data?.options || []).map(x => [x.name, x.value]));
 const getUserId = (i) => i.member?.user?.id || i.user?.id || null;
 
