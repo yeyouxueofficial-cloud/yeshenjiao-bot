@@ -27,19 +27,17 @@ async function fixture() {
     DISCORD_GUILD_ID: "12345678901234567",
     DB: {
       prepare(sql) {
-        return {
-          bind(id) {
-            return {
-              async run() {
-                if (sql.startsWith("INSERT OR IGNORE")) {
-                  const before = seen.size;
-                  seen.add(id);
-                  return { meta: { changes: seen.size > before ? 1 : 0 } };
-                }
-                return { meta: { changes: 0 } };
-              }
-            };
+        const execute = async id => {
+          if (sql.startsWith("INSERT OR IGNORE")) {
+            const before = seen.size;
+            seen.add(id);
+            return { meta: { changes: seen.size > before ? 1 : 0 } };
           }
+          return { meta: { changes: 0 } };
+        };
+        return {
+          bind(id) { return { run: () => execute(id) }; },
+          run: () => execute(undefined)
         };
       }
     }
