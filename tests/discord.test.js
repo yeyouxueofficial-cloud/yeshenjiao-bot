@@ -60,3 +60,41 @@ test("knowledge articles are visible to members with an allowed role", async () 
   const response = await handleInteraction({ ...base, member: { user: { id: "member-1" }, roles: ["role-secret"] }, data: { name: "kb-search", options: [{ name: "keyword", value: "資料" }] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
   assert.match(await read(response), /可見內容/);
 });
+
+async function encryptedIdentity(userId, keyBytes) {
+  const key = await crypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify({ userId })));
+  return JSON.stringify({
+    v: 1,
+    iv: Buffer.from(iv).toString("base64"),
+    data: Buffer.from(new Uint8Array(cipher)).toString("base64")
+  });
+}
+
+test("anonymous suggestion submitter can privately check their own status", async () => {
+  const keyBytes = new Uint8Array(32).fill(9);
+  const encrypted = await encryptedIdentity("member-1", keyBytes);
+  const DB = { prepare() { return { bind() { return this; }, async first() {
+    return { status: "reviewing", public_reply: "已收到，正在處理", created_at: "2026-11-25T00:00:00Z", encrypted_identity: encrypted };
+  } }; } };
+  const response = await handleInteraction({ ...base, data: { name: "suggest-status", options: [{ name: "suggestion_id", value: "sug_private" }] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB
+  });
+  const content = await read(response);
+  assert.match(content, /reviewing/);
+  assert.match(content, /已收到，正在處理/);
+  assert.doesNotMatch(content, /member-1/);
+});
+
+test("anonymous suggestion status cannot be checked by another member", async () => {
+  const keyBytes = new Uint8Array(32).fill(9);
+  const encrypted = await encryptedIdentity("someone-else", keyBytes);
+  const DB = { prepare() { return { bind() { return this; }, async first() {
+    return { status: "reviewing", public_reply: null, created_at: "2026-11-25T00:00:00Z", encrypted_identity: encrypted };
+  } }; } };
+  const response = await handleInteraction({ ...base, data: { name: "suggest-status", options: [{ name: "suggestion_id", value: "sug_private" }] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB
+  });
+  assert.match(await read(response), /找不到屬於你的匿名意見紀錄/);
+});
