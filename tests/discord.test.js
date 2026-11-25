@@ -290,3 +290,24 @@ test("anonymous identity disclosure records the reason in a separate audit table
   assert.match(content, /12345678901234567/);
   assert.ok(writes.some(x => x.sql.includes("identity_disclosure_audit") && x.args[3].includes("安全風險")));
 });
+
+test("staff can read internal case notes while ordinary members cannot use staff view", async () => {
+  const DB = { prepare(sql) { return {
+    bind() { return this; },
+    async first() { return { id: "case_1", category: "支援", subject: "測試", status: "in_progress" }; },
+    async all() { return { results: [
+      { author_id: "staff-1", body: "公開回覆", internal: 0 },
+      { author_id: "staff-1", body: "內部備註", internal: 1 }
+    ] }; }
+  }; } };
+  const denied = await handleInteraction({ ...base, data: { name: "case-staff-view", options: [{ name: "case_id", value: "case_1" }] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+  });
+  assert.match(await read(denied), /沒有權限/);
+  const allowed = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "case-staff-view", options: [{ name: "case_id", value: "case_1" }] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+  });
+  const content = await read(allowed);
+  assert.match(content, /內部備註/);
+  assert.match(content, /公開回覆/);
+});
