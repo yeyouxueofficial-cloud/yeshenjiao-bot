@@ -17,5 +17,7 @@ jobs:
       - run: npm audit --audit-level=high
       - run: node --check scripts/register-commands.mjs
       - run: node --check src/index.js
+      - run: node --check src/discord.js
+      - run: node --check src/security.js
       - run: python3 scripts/check-migrations.py
       - run: npm test
