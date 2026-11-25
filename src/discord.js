@@ -67,7 +67,7 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
   await env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type) VALUES (?, ?, ?, 'submitted')")
     .bind(makeId("ape"), id, userId).run();
   await audit(env, userId, "application.submitted", "application", id, { formKey });
-  return reply(`申請已提交。\\n編號：${id}\\n可使用 /my-applications 查看進度。`);
+  return reply(`申請已提交。\n編號：${id}\n可使用 /my-applications 查看進度。`);
 }
 
 export async function handleInteraction(interaction, env) {
@@ -87,8 +87,8 @@ export async function handleInteraction(interaction, env) {
     "`/help` — 查看指令",
     "`/kb-search keyword` — 搜尋伺服器知識庫",
     "`/kb-create`、`/kb-archive` — 管理知識庫（工作人員）",
-    "`/form-create`、`/form-toggle` — 管理申請表（工作人員）",
-    "`/apply form_key answers` — 提交申請",
+    "`/form-create`、`/form-toggle` — 管理自訂欄位申請表（工作人員）",
+    "`/apply form_key` — 開啟申請表並提交",
     "`/my-applications` — 查看自己的申請",
     "`/application-review application_id action note` — 工作人員審核",
     "`/case-create category subject description` — 建立服務案件",
