@@ -10,6 +10,10 @@ const commands = [
   { name: "ping", description: "檢查夜神小助手是否正常運作" },
   { name: "help", description: "查看夜神小助手的服務指令" },
   { name: "kb-search", description: "搜尋伺服器知識庫", options: [str("keyword", "搜尋關鍵字", true, 80)] },
+  { name: "kb-create", description: "管理員新增知識庫文章", default_member_permissions: "32", options: [
+    str("category", "文章分類", true, 40), str("title", "文章標題", true, 100), str("body", "文章內容", true, 1700)
+  ] },
+  { name: "kb-archive", description: "管理員封存知識庫文章", default_member_permissions: "32", options: [str("article_id", "文章編號", true, 64)] },
   { name: "apply", description: "提交一份申請", options: [str("form_key", "表單代號（由管理方設定）", true, 40), str("answers", "申請內容", true, 1500)] },
   { name: "form-create", description: "管理員建立申請表", default_member_permissions: "32", options: [
     str("form_key", "表單代號，只可使用小寫英數字、底線及連字號", true, 40),
@@ -31,6 +35,15 @@ const commands = [
   { name: "case-create", description: "建立成員服務案件", options: [
     str("category", "案件類別", true, 40), str("subject", "案件主旨", true, 100),
     str("description", "問題描述", true, 1200)
+  ] },
+  { name: "case-queue", description: "工作人員查看待處理案件", default_member_permissions: "32" },
+  { name: "case-update", description: "工作人員更新案件狀態及回覆", default_member_permissions: "32", options: [
+    str("case_id", "案件編號", true, 64),
+    { name: "status", description: "案件狀態", type: 3, required: true, choices: [
+      { name: "待處理", value: "open" }, { name: "處理中", value: "in_progress" },
+      { name: "等待成員回覆", value: "waiting_member" }, { name: "已解決", value: "resolved" }, { name: "已關閉", value: "closed" }
+    ] },
+    str("reply", "給成員的公開回覆（可留空）", false, 1000)
   ] },
   { name: "my-cases", description: "查看自己的服務案件" },
   { name: "suggest", description: "匿名提交意見", options: [
