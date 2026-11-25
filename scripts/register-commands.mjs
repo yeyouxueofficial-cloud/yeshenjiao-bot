@@ -20,6 +20,14 @@ const commands = [
     str("content", "長內容會自動分段發送（最多 6,000 字）", true, 6000),
     { name: "embed", description: "是否使用 Embed 卡片格式", type: 5, required: true }
   ] },
+  { name: "mod-warn", description: "向成員發出正式警告", options: [ { name: "user", description: "目標成員 ID", type: 3, required: true }, str("reason", "警告原因", true, 450) ] },
+  { name: "mod-warnings", description: "查看成員最近十項警告紀錄", options: [ { name: "user", description: "目標成員 ID", type: 3, required: true } ] },
+  { name: "mod-revoke-warn", description: "撤銷一項仍生效的警告", options: [ str("warning_id", "警告編號", true, 64), str("reason", "撤銷原因", false, 300) ] },
+  { name: "mod-timeout", description: "暫時限制成員發言及互動（最多 28 日）", options: [ { name: "user", description: "目標成員 ID", type: 3, required: true }, { name: "minutes", description: "禁言分鐘數（1 至 40320）", type: 4, required: true, min_value: 1, max_value: 40320 }, str("reason", "原因", false, 450) ] },
+  { name: "mod-untimeout", description: "解除成員的 Discord 禁言", options: [ { name: "user", description: "目標成員 ID", type: 3, required: true }, str("reason", "原因", false, 300) ] },
+  { name: "mod-kick", description: "將成員踢出伺服器", options: [ { name: "user", description: "目標成員 ID", type: 3, required: true }, str("reason", "踢出原因", false, 450) ] },
+  { name: "mod-ban", description: "封鎖成員加入伺服器", options: [ { name: "user", description: "目標成員 ID", type: 3, required: true }, str("reason", "封鎖原因", false, 450), { name: "delete_days", description: "刪除最近訊息天數（0 至 7）", type: 4, required: false, min_value: 0, max_value: 7 } ] },
+  { name: "mod-unban", description: "解除使用者的伺服器封鎖", options: [ { name: "user", description: "被封鎖使用者 ID", type: 3, required: true }, str("reason", "解除封鎖原因", false, 300) ] },
   { name: "kb-search", description: "搜尋伺服器知識庫", options: [str("keyword", "搜尋關鍵字", true, 80)] },
   { name: "kb-create", description: "管理員新增知識庫文章", options: [
     str("category", "文章分類", true, 40), str("title", "文章標題", true, 100), str("body", "文章內容", true, 1700),
@@ -95,7 +103,7 @@ const commands = [
 ];
 
 const commandLabels = {
-  ping: "狀態", help: "幫助", "message-send": "發送訊息", "kb-search": "知識庫搜尋", "kb-create": "新增知識庫",
+  ping: "狀態", help: "幫助", "mod-warn": "警告", "mod-warnings": "警告紀錄", "mod-revoke-warn": "撤銷警告", "mod-timeout": "禁言", "mod-untimeout": "解除禁言", "mod-kick": "踢出", "mod-ban": "封鎖", "mod-unban": "解除封鎖", "message-send": "發送訊息", "kb-search": "知識庫搜尋", "kb-create": "新增知識庫",
   "kb-edit": "編輯知識庫", "kb-archive": "封存知識庫", apply: "提交申請",
   "form-create": "建立申請表", "form-edit": "編輯申請表", "form-toggle": "切換申請表",
   "my-applications": "我的申請", "application-view": "申請詳情",
@@ -108,6 +116,7 @@ const commandLabels = {
   "suggest-queue": "匿名意見列表", "suggest-update": "更新匿名意見"
 };
 const optionLabels = {
+  user: "目標成員 ID", minutes: "禁言分鐘數", warning_id: "警告編號", delete_days: "刪除訊息天數",
   keyword: "搜尋關鍵字", channel: "目標頻道", content: "訊息內容", embed: "使用嵌入卡片", category: "分類", title: "標題", body: "內容",
   role_ids: "可見身分組", article_id: "文章編號", form_key: "表單代號",
   description: "表單簡介", fields: "表單欄位", enabled: "開放狀態",
