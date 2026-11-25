@@ -21,5 +21,7 @@ jobs:
       - run: node --check src/security.js
       - run: node --check src/admin.js
       - run: node --check src/dashboard.js
+      - run: node scripts/check-dashboard.mjs
+      - run: node --check /tmp/yeshenjiao-dashboard-inline.js
       - run: python3 scripts/check-migrations.py
       - run: npm test
