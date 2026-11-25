@@ -15,3 +15,4 @@ migrations_dir = "migrations"
 [vars]
 BOT_NAME = "夜神小助手"
 BOT_VERSION = "v0.1.0"
+DISCORD_CLIENT_ID = "1144986449779896390"
