@@ -14,11 +14,13 @@
 
 ## Cloudflare
 1. 建立全新的 D1 database，名稱 `yeshenjiao_bot`。
-2. 將新資料庫 ID 填入 `wrangler.toml`。\n3. 產生身份加密金鑰：`openssl rand -base64 32`，將結果設為 Worker secret `SUGGESTION_IDENTITY_KEY`。
-3. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
-4. 設定 Worker secrets：`DISCORD_APPLICATION_PUBLIC_KEY`、`SUGGESTION_IDENTITY_KEY`。
-5. 設定 Worker variable：`ADMIN_ROLE_IDS`（逗號分隔的審核角色 ID）。
-6. 執行 `npx wrangler deploy`。
+2. 將新資料庫 ID 填入 `wrangler.toml`。
+3. 產生身份加密金鑰：`openssl rand -base64 32`，稍後用作 Worker secret `SUGGESTION_IDENTITY_KEY`。
+4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
+5. 設定 Worker secret：`DISCORD_APPLICATION_PUBLIC_KEY`。
+6. 設定 Worker variable：`ADMIN_ROLE_IDS`（逗號分隔的審核角色 ID）。
+7. 執行 `npx wrangler secret put SUGGESTION_IDENTITY_KEY`，貼上剛才產生的金鑰。
+8. 執行 `npx wrangler deploy`。
 
 ## Discord Developer Portal
 1. 將 Interactions Endpoint URL 設為 Worker 的 `/interactions`。
@@ -27,8 +29,10 @@
 
 ## 已加入的指令流程
 - `/suggest`：匿名提交意見；提交者 Discord ID 以 AES-256-GCM 加密後存放於獨立身份表，普通意見內容及一般稽核紀錄不包含提交者 ID。
-- `/case-create`、`/my-cases`：建立及查看自己的服務案件。\n- `/case-queue`、`/case-update`：工作人員查看待處理案件、更新狀態及向成員公開回覆。
-- `/form-create`、`/form-toggle`：由指定工作人員建立及開關申請表。\n- `/apply`、`/my-applications`：提交及查看申請；目前表單回答採用單一文字欄位，尚未有多欄位表單編輯器。
+- `/case-create`、`/my-cases`：建立及查看自己的服務案件。
+- `/case-queue`、`/case-update`：工作人員查看待處理案件、更新狀態及向成員公開回覆。
+- `/form-create`、`/form-toggle`：由指定工作人員建立及開關申請表。
+- `/apply`、`/my-applications`：提交及查看申請；目前表單回答採用單一文字欄位，尚未有多欄位表單編輯器。
 - `/application-review`：由指定角色審核申請並留下事件紀錄。
 - `/kb-search`：搜尋已發布知識庫文章；`/kb-create`、`/kb-archive`：由指定工作人員管理文章。
 
