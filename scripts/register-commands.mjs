@@ -118,7 +118,7 @@ for (const command of commands) {
   command.name_localizations = { "zh-TW": localizedName };
   command.description_localizations = { "zh-TW": command.description };
   for (const option of command.options || []) {
-    const optionName = optionLabels[option.name];
+    const optionName = option.name === "description" && command.name.startsWith("form-") ? "表單簡介" : option.name === "description" ? "問題描述" : optionLabels[option.name];
     if (!optionName) throw new Error("Missing Traditional Chinese option name: " + command.name + "." + option.name);
     option.name_localizations = { "zh-TW": optionName };
     option.description_localizations = { "zh-TW": option.description };
