@@ -90,7 +90,7 @@ export async function handleInteraction(interaction, env) {
     "`/form-create`、`/form-edit`、`/form-toggle` — 管理自訂欄位申請表（工作人員）",
     "`/apply form_key` — 開啟申請表並提交",
     "`/my-applications` — 查看自己的申請",
-    "`/application-queue`、`/application-review` — 工作人員查看及審核申請",
+    "`/application-queue`、`/application-view`、`/application-review` — 查看申請內容、處理紀錄及審核",
     "`/case-create category subject description` — 建立服務案件",
     "`/case-queue`、`/case-update`、`/case-staff-view` — 管理及查看完整案件紀錄（工作人員）",
     "`/my-cases`、`/case-view`、`/case-reply` — 查看及追加自己的服務案件",
@@ -242,6 +242,20 @@ export async function handleInteraction(interaction, env) {
     const rows = await env.DB.prepare("SELECT id, form_key, status, review_note, created_at FROM applications WHERE applicant_id=? ORDER BY created_at DESC LIMIT 5").bind(userId).all();
     if (!rows.results?.length) return reply("你目前沒有申請紀錄。");
     return reply(rows.results.map(r => `• ${r.id}｜${r.form_key}｜${r.status}｜${String(r.created_at).slice(0,10)}${r.review_note ? `\n說明：${safeText(r.review_note, 350)}` : ""}`).join("\n\n"));
+  }
+
+  if (name === "application-view") {
+    const id = safeText(o.application_id, 64).trim();
+    const item = await env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at, updated_at FROM applications WHERE id=?")
+      .bind(id).first();
+    if (!item || (item.applicant_id !== userId && !isStaff(interaction, env))) return reply("找不到你有權查看的申請紀錄。");
+    let answers = {};
+    try { answers = JSON.parse(item.answers_json || "{}"); } catch { answers = {}; }
+    const answerText = Object.values(answers).map(value => `• ${safeText(value.label || "欄位", 45)}：${safeText(value.value || "", 450)}`).join("\n");
+    const events = await env.DB.prepare("SELECT event_type, note, created_at FROM application_events WHERE application_id=? ORDER BY created_at DESC LIMIT 8")
+      .bind(id).all();
+    const eventText = (events.results || []).map(event => `• ${event.event_type}｜${String(event.created_at).slice(0, 10)}${event.note ? "｜" + safeText(event.note, 180) : ""}`).join("\n");
+    return reply(`**申請：${item.id}**\\n表單：${safeText(item.form_key, 40)}\\n狀態：${item.status}\\n提交日期：${String(item.created_at).slice(0, 10)}\\n\\n**申請內容**\\n${answerText || "沒有可顯示的回答"}\\n\\n**處理紀錄**\\n${eventText || "暫無紀錄"}${item.review_note ? "\\n\\n審核說明：" + safeText(item.review_note, 350) : ""}`);
   }
 
   if (name === "application-queue") {
