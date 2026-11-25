@@ -2,6 +2,10 @@ import { json, safeText, makeId } from "./security.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
+const embedReply = (title, description, color = 0x5865F2) => json({ type: 4, data: {
+  embeds: [{ title: safeText(title, 256), description: safeText(description, 4096), color, footer: { text: "夜神小助手" } }],
+  flags: EPHEMERAL, allowed_mentions: { parse: [] }
+} });
 const getOptions = (i) => Object.fromEntries((i.data?.options || []).map(x => [x.name, x.value]));
 const getUserId = (i) => i.member?.user?.id || i.user?.id || null;
 
@@ -79,36 +83,73 @@ export async function handleInteraction(interaction, env) {
   const o = getOptions(interaction);
 
   if (name === "ping") return reply("🏓 夜神小助手運作正常。");
-  if (name === "help") return reply([
-    "**夜神小助手｜指令使用指南**",
-    "Discord 使用繁體中文時，以下指令名稱會顯示為中文；括號內是系統原始名稱。",
+
+  if (name === "message-send") {
+    if (!isStaff(interaction, env)) return reply("你沒有權限使用發送訊息功能。");
+    const channelId = safeText(o.channel, 20).trim();
+    const content = safeText(o.content, 4000).trim();
+    const useEmbed = o.embed === true;
+    if (!/^\d{17,20}$/.test(channelId) || !content) return reply("請選擇有效的文字頻道並填寫訊息內容。");
+    if (!useEmbed && content.length > 2000) return reply("一般訊息最多 2,000 字；如需較長內容，請選擇使用 Embed。");
+    if (!env.DISCORD_BOT_TOKEN) return reply("機器人訊息發送功能尚未完成設定，請聯絡管理員。");
+    let channelResponse;
+    try {
+      channelResponse = await fetch(`https://discord.com/api/v10/channels/${channelId}`, {
+        headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` }
+      });
+    } catch {
+      return reply("暫時無法連接 Discord，訊息未有發送，請稍後再試。");
+    }
+    if (!channelResponse.ok) return reply("無法存取所選頻道，請確認頻道存在及機器人有查看權限。");
+    const channel = await channelResponse.json();
+    if (channel.guild_id !== interaction.guild_id) return reply("安全檢查未通過：只能向本伺服器的頻道發送訊息。");
+    if (![0, 5].includes(channel.type)) return reply("目前只支援伺服器文字頻道及公告頻道。");
+    const payload = useEmbed
+      ? { embeds: [{ description: content, color: 0x5865F2, footer: { text: "夜神小助手" } }], allowed_mentions: { parse: [] } }
+      : { content, allowed_mentions: { parse: [] } };
+    let sendResponse;
+    try {
+      sendResponse = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+        method: "POST",
+        headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+    } catch {
+      return reply("暫時無法連接 Discord，訊息未能確認發送，請先檢查頻道再重試。");
+    }
+    if (!sendResponse.ok) return reply("訊息發送失敗。請確認機器人具有「查看頻道」及「發送訊息」權限。");
+    const sent = await sendResponse.json();
+    return embedReply("訊息已發送", `已成功發送至 <#${channelId}>。\n[查看訊息](https://discord.com/channels/${interaction.guild_id}/${channelId}/${sent.id})`, 0x57F287);
+  }
+
+  if (name === "help") return embedReply("夜神小助手｜指令使用指南", [
+    "**基本功能**",
+    "`/狀態` — 檢查機器人狀態",
+    "`/幫助` — 查看本指南",
     "",
-    "【基本】",
-    "`/狀態`（/ping）— 檢查機器人狀態",
-    "`/幫助`（/help）— 查看指令指南",
-    "",
-    "【知識庫】",
-    "`/知識庫搜尋`（/kb-search）— 搜尋伺服器知識庫",
+    "**知識庫**",
+    "`/知識庫搜尋` — 搜尋伺服器知識庫",
     "`/新增知識庫`、`/編輯知識庫`、`/封存知識庫` — 工作人員管理文章",
     "",
-    "【申請】",
-    "`/提交申請`（/apply）— 開啟申請表",
-    "`/我的申請`（/my-applications）— 查看自己的申請進度",
+    "**申請管理**",
+    "`/提交申請`、`/我的申請` — 成員提交及查閱申請",
     "`/建立申請表`、`/編輯申請表`、`/切換申請表` — 工作人員管理表單",
-    "`/申請列表`、`/申請詳情`、`/審核申請` — 工作人員查看及審核",
+    "`/申請列表`、`/申請詳情`、`/審核申請` — 工作人員處理申請",
     "",
-    "【成員服務】",
-    "`/建立服務案件`、`/服務案件詳情`、`/回覆服務案件` — 成員使用",
-    "`/我的服務案件` — 查看自己的案件",
+    "**成員服務**",
+    "`/建立服務案件`、`/服務案件詳情`、`/回覆服務案件`、`/我的服務案件` — 成員使用",
     "`/服務案件列表`、`/更新服務案件`、`/工作人員案件詳情` — 工作人員使用",
     "",
-    "【匿名意見】",
-    "`/匿名提交意見`（/suggest）— 匿名提交意見",
-    "`/意見查詢`（/suggest-status）— 私下查閱自己的提交狀態",
+    "**匿名意見**",
+    "`/匿名提交意見`、`/意見查詢` — 成員使用",
     "`/匿名意見列表`、`/更新匿名意見` — 工作人員處理",
-    "`/披露匿名身份` — 僅最高權限角色可用，必須填寫理由並留下稽核紀錄",
+    "`/披露匿名身份` — 僅指定最高權限角色可用，必須填寫理由並留下稽核紀錄",
     "",
-    "詳細欄位格式、操作步驟及權限說明，請閱讀 Bot 使用指南。"
+    "**伺服器訊息**",
+    "`/發送訊息` — 工作人員向指定文字頻道發送一般訊息或 Embed",
+    "",
+    "Discord 會依介面語言顯示中文指令名稱；系統內部仍保留原始指令名稱。",
+    "完整欄位格式、權限及操作步驟請參閱夜神小助手使用指南。"
   ].join("\n"));
 
   if (name === "kb-create") {
@@ -180,7 +221,7 @@ export async function handleInteraction(interaction, env) {
       return !required.length || required.some(roleId => memberRoles.includes(roleId));
     }).slice(0, 5);
     if (!visible.length) return reply("知識庫暫時找不到你有權查看的相關資料。");
-    return reply(visible.map((r, i) => `**${i + 1}. [${safeText(r.category,40)}] ${safeText(r.title,100)}**\n${safeText(r.body,650)}`).join("\n\n"));
+    return embedReply("知識庫搜尋結果", visible.map((r, i) => `**${i + 1}. [${safeText(r.category,40)}] ${safeText(r.title,100)}**\n${safeText(r.body,650)}`).join("\n\n"));
   }
 
   if (name === "form-create") {
@@ -270,7 +311,7 @@ export async function handleInteraction(interaction, env) {
   if (name === "my-applications") {
     const rows = await env.DB.prepare("SELECT id, form_key, status, review_note, created_at FROM applications WHERE applicant_id=? ORDER BY created_at DESC LIMIT 5").bind(userId).all();
     if (!rows.results?.length) return reply("你目前沒有申請紀錄。");
-    return reply(rows.results.map(r => `• ${r.id}｜${r.form_key}｜${r.status}｜${String(r.created_at).slice(0,10)}${r.review_note ? `\n說明：${safeText(r.review_note, 350)}` : ""}`).join("\n\n"));
+    return embedReply("我的申請紀錄", rows.results.map(r => `**${r.id}**｜${r.form_key}｜${r.status}｜${String(r.created_at).slice(0,10)}${r.review_note ? `\n說明：${safeText(r.review_note, 350)}` : ""}`).join("\n\n"));
   }
 
   if (name === "application-view") {
@@ -284,14 +325,14 @@ export async function handleInteraction(interaction, env) {
     const events = await env.DB.prepare("SELECT event_type, note, created_at FROM application_events WHERE application_id=? ORDER BY created_at DESC LIMIT 8")
       .bind(id).all();
     const eventText = (events.results || []).map(event => `• ${event.event_type}｜${String(event.created_at).slice(0, 10)}${event.note ? "｜" + safeText(event.note, 180) : ""}`).join("\n");
-    return reply(`**申請：${item.id}**\n表單：${safeText(item.form_key, 40)}\n狀態：${item.status}\n提交日期：${String(item.created_at).slice(0, 10)}\n\n**申請內容**\n${answerText || "沒有可顯示的回答"}\n\n**處理紀錄**\n${eventText || "暫無紀錄"}${item.review_note ? "\n\n審核說明：" + safeText(item.review_note, 350) : ""}`);
+    return embedReply("申請詳情｜" + item.id, `表單：${safeText(item.form_key, 40)}\n狀態：${item.status}\n提交日期：${String(item.created_at).slice(0, 10)}\n\n**申請內容**\n${answerText || "沒有可顯示的回答"}\n\n**處理紀錄**\n${eventText || "暫無紀錄"}${item.review_note ? "\n\n審核說明：" + safeText(item.review_note, 350) : ""}`);
   }
 
   if (name === "application-queue") {
     if (!isStaff(interaction, env)) return reply("你沒有權限查看申請列表。");
     const rows = await env.DB.prepare("SELECT id, applicant_id, form_key, status, created_at FROM applications WHERE status IN ('pending','reviewing','needs_info') ORDER BY created_at ASC LIMIT 15").all();
     if (!rows.results?.length) return reply("目前沒有待處理申請。");
-    return reply(rows.results.map(row => `• ${row.id}｜${row.form_key}｜<@${row.applicant_id}>｜${row.status}｜${String(row.created_at).slice(0, 10)}`).join("\n"));
+    return embedReply("待處理申請", rows.results.map(row => `**${row.id}**｜${row.form_key}｜<@${row.applicant_id}>｜${row.status}｜${String(row.created_at).slice(0, 10)}`).join("\n"));
   }
 
   if (name === "application-review") {
@@ -341,7 +382,7 @@ export async function handleInteraction(interaction, env) {
     const messages = await env.DB.prepare("SELECT author_id, body, created_at FROM service_case_messages WHERE case_id=? AND internal=0 ORDER BY created_at ASC LIMIT 12")
       .bind(id).all();
     const history = (messages.results || []).map(m => `• ${m.author_id === userId ? "你" : "工作人員"}：${safeText(m.body, 350)}`).join("\n");
-    return reply(`**案件：${item.id}**\n類別：${safeText(item.category, 40)}\n主旨：${safeText(item.subject, 100)}\n狀態：${item.status}\n建立：${String(item.created_at).slice(0, 10)}\n\n**公開對話**\n${history || "暫時沒有訊息"}`);
+    return embedReply("服務案件詳情｜" + item.id, `類別：${safeText(item.category, 40)}\n主旨：${safeText(item.subject, 100)}\n狀態：${item.status}\n建立：${String(item.created_at).slice(0, 10)}\n\n**公開對話**\n${history || "暫時沒有訊息"}`);
   }
 
   if (name === "case-reply") {
@@ -370,14 +411,14 @@ export async function handleInteraction(interaction, env) {
     const messages = await env.DB.prepare("SELECT author_id, body, internal, created_at FROM service_case_messages WHERE case_id=? ORDER BY created_at ASC LIMIT 20")
       .bind(id).all();
     const history = (messages.results || []).map(m => `• ${m.internal ? "[內部備註]" : "[公開]"} ${m.author_id}：${safeText(m.body, 350)}`).join("\n");
-    return reply(`**工作人員案件檢視：${id}**\n${safeText(item.category, 40)}｜${safeText(item.subject, 100)}｜${item.status}\n\n${history || "暫時沒有訊息"}`);
+    return embedReply("工作人員案件檢視｜" + id, `${safeText(item.category, 40)}｜${safeText(item.subject, 100)}｜${item.status}\n\n${history || "暫時沒有訊息"}`);
   }
 
   if (name === "case-queue") {
     if (!isStaff(interaction, env)) return reply("你沒有權限查看工作人員案件列表。");
     const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE status NOT IN ('resolved','closed') ORDER BY updated_at ASC LIMIT 10").all();
     if (!rows.results?.length) return reply("目前沒有待處理案件。");
-    return reply(rows.results.map(r => `• ${r.id}｜${safeText(r.category,25)}｜${safeText(r.subject,55)}｜${r.status}`).join("\n"));
+    return embedReply("待處理服務案件", rows.results.map(r => `**${r.id}**｜${safeText(r.category,25)}｜${safeText(r.subject,55)}｜${r.status}`).join("\n"));
   }
 
   if (name === "case-update") {
@@ -406,7 +447,7 @@ export async function handleInteraction(interaction, env) {
   if (name === "my-cases") {
     const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE member_id=? ORDER BY updated_at DESC LIMIT 10").bind(userId).all();
     if (!rows.results?.length) return reply("你目前沒有服務案件。");
-    return reply(rows.results.map(r => `• ${r.id}｜${safeText(r.category,30)}｜${safeText(r.subject,70)}｜${r.status}`).join("\n"));
+    return embedReply("我的服務案件", rows.results.map(r => `**${r.id}**｜${safeText(r.category,30)}｜${safeText(r.subject,70)}｜${r.status}`).join("\n"));
   }
 
   if (name === "suggest-disclose") {
@@ -431,7 +472,7 @@ export async function handleInteraction(interaction, env) {
     if (!isStaff(interaction, env)) return reply("你沒有權限查看意見箱。");
     const rows = await env.DB.prepare("SELECT id, category, body, status, created_at FROM suggestions ORDER BY created_at DESC LIMIT 8").all();
     if (!rows.results?.length) return reply("目前沒有意見紀錄。");
-    return reply(rows.results.map(r => `**${r.id}｜${safeText(r.category,30)}｜${r.status}**\n${safeText(r.body,180)}\n<${String(r.created_at).slice(0,10)}>`).join("\n\n"));
+    return embedReply("匿名意見列表", rows.results.map(r => `**${r.id}｜${safeText(r.category,30)}｜${r.status}**\n${safeText(r.body,180)}\n<${String(r.created_at).slice(0,10)}>`).join("\n\n"));
   }
 
   if (name === "suggest-update") {
@@ -462,7 +503,7 @@ export async function handleInteraction(interaction, env) {
     try { identity = await decryptIdentity(row.encrypted_identity, env); }
     catch { return reply("目前無法核對匿名意見紀錄，請稍後再試。"); }
     if (identity.userId !== userId) return reply("找不到屬於你的匿名意見紀錄。");
-    return reply(`**匿名意見狀態**\n編號：${id}\n狀態：${row.status}\n提交日期：${String(row.created_at).slice(0, 10)}\n公開回覆：${safeText(row.public_reply || "暫無回覆", 500)}`);
+    return embedReply("匿名意見狀態", `編號：${id}\n狀態：${row.status}\n提交日期：${String(row.created_at).slice(0, 10)}\n公開回覆：${safeText(row.public_reply || "暫無回覆", 500)}`);
   }
 
   if (name === "suggest") {
