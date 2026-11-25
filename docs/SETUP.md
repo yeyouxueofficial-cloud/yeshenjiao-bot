@@ -31,7 +31,7 @@
 - `/suggest`、`/suggest-status`：匿名提交及查閱自己的意見狀態；提交者 Discord ID 以 AES-256-GCM 加密後存放於獨立身份表，只有提交者本人可核對自己的紀錄，普通意見內容及一般稽核紀錄不包含提交者 ID。
 - `/suggest-queue`、`/suggest-update`：指定工作人員查看意見內容、更新狀態及公開回覆；一般工作人員無法解密身份。`/suggest-disclose` 僅開放給獨立設定的最高權限角色，必須填寫至少 20 字理由，成功披露會寫入獨立稽核表。
 - `/case-create`、`/case-view`、`/case-reply`、`/my-cases`：建立、查看詳情與公開對話、追加訊息及查看自己的服務案件。
-- `/case-queue`、`/case-update`：工作人員查看待處理案件、更新狀態及向成員公開回覆。
+- `/case-queue`、`/case-update`、`/case-staff-view`：工作人員查看待處理案件、更新狀態、分別留下公開回覆／內部備註，以及查閱完整案件紀錄。
 - `/form-create`、`/form-toggle`：由指定工作人員建立及開關申請表；可自訂 1 至 5 個文字／段落欄位，例如 `姓名:short;申請原因:paragraph`。
 - `/apply`、`/my-applications`：成員透過 Discord Modal 填寫 1 至 5 個自訂欄位並查看自己的申請。
 - `/application-review`：由指定角色審核申請並留下事件紀錄。
