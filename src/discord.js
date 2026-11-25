@@ -187,8 +187,8 @@ export async function handleInteraction(interaction, env) {
     if (!item) return reply("找不到屬於你的服務案件。");
     const messages = await env.DB.prepare("SELECT author_id, body, created_at FROM service_case_messages WHERE case_id=? AND internal=0 ORDER BY created_at ASC LIMIT 12")
       .bind(id).all();
-    const history = (messages.results || []).map(m => `• ${m.author_id === userId ? "你" : "工作人員"}：${safeText(m.body, 350)}`).join("\\n");
-    return reply(`**案件：${item.id}**\\n類別：${safeText(item.category, 40)}\\n主旨：${safeText(item.subject, 100)}\\n狀態：${item.status}\\n建立：${String(item.created_at).slice(0, 10)}\\n\\n**公開對話**\\n${history || "暫時沒有訊息"}`);
+    const history = (messages.results || []).map(m => `• ${m.author_id === userId ? "你" : "工作人員"}：${safeText(m.body, 350)}`).join("\n");
+    return reply(`**案件：${item.id}**\n類別：${safeText(item.category, 40)}\n主旨：${safeText(item.subject, 100)}\n狀態：${item.status}\n建立：${String(item.created_at).slice(0, 10)}\n\n**公開對話**\n${history || "暫時沒有訊息"}`);
   }
 
   if (name === "case-reply") {
