@@ -124,3 +124,30 @@ test("dashboard logout deletes the session and records an audit event", async ()
   assert.ok(statements.some(x => x.sql.includes("dashboard.logout")));
   assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
 });
+
+import { validateDeploymentConfig } from "../src/preflight.js";
+
+test("deployment preflight accepts a complete isolated bot configuration", () => {
+  const env = {
+    DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
+    DISCORD_BOT_TOKEN: "token-not-printed",
+    DISCORD_APPLICATION_ID: "12345678901234567",
+    DISCORD_CLIENT_ID: "22345678901234567",
+    DISCORD_CLIENT_SECRET: "oauth-secret",
+    DISCORD_GUILD_ID: "32345678901234567",
+    ADMIN_ROLE_IDS: "42345678901234567, 52345678901234567",
+    IDENTITY_DISCLOSURE_ROLE_IDS: "62345678901234567",
+    DASHBOARD_REDIRECT_URI: "https://bot.example/auth/callback",
+    SUGGESTION_IDENTITY_KEY: Buffer.alloc(32, 8).toString("base64")
+  };
+  const wrangler = 'database_name = "yeshenjiao_bot"\nbinding = "DB"\ndatabase_id = "12345678-1234-1234-1234-123456789012"';
+  assert.deepEqual(validateDeploymentConfig(env, wrangler), []);
+});
+
+test("deployment preflight reports placeholders and malformed role IDs", () => {
+  const errors = validateDeploymentConfig({ ADMIN_ROLE_IDS: "not-a-role" }, 'database_id = "REPLACE_WITH_NEW_BOT_D1_DATABASE_ID"');
+  assert.ok(errors.includes("wrangler.toml:database_id"));
+  assert.ok(errors.includes("ADMIN_ROLE_IDS"));
+  assert.ok(errors.includes("IDENTITY_DISCLOSURE_ROLE_IDS"));
+  assert.ok(errors.includes("SUGGESTION_IDENTITY_KEY"));
+});
