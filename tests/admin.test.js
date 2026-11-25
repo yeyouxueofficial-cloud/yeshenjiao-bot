@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { handleAdminRequest } from "../src/admin.js";
 import { dashboardHtml } from "../src/dashboard.js";
-import { Script } from "node:vm";
 
 test("admin dashboard is served with restrictive security headers", async () => {
   const response = await handleAdminRequest(new Request("https://worker.example/admin"), {});
@@ -97,11 +96,11 @@ test("dashboard knowledge archive rejects cross-origin requests", async () => {
   assert.equal(response.status, 403);
 });
 
-test("dashboard inline browser script parses successfully", () => {
+test("dashboard page includes the management sections and same-origin API client", () => {
   const html = dashboardHtml();
-  const start = html.indexOf("<script>") + "<script>".length;
-  const end = html.indexOf("</script>", start);
-  const script = html.slice(start, end);
-  assert.ok(start > 0 && end > start);
-  assert.doesNotThrow(() => new Script(script, { filename: "dashboard-inline.js" }));
+  assert.match(html, /申請審核/);
+  assert.match(html, /成員服務/);
+  assert.match(html, /匿名意見/);
+  assert.match(html, /知識庫/);
+  assert.match(html, /api\\("/api/admin/overview"\\)/);
 });
