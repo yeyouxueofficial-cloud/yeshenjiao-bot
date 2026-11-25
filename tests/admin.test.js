@@ -14,6 +14,7 @@ test("admin dashboard is served with restrictive security headers", async () => 
 test("admin login creates an OAuth state cookie and uses the configured redirect", async () => {
   const response = await handleAdminRequest(new Request("https://worker.example/auth/login"), {
     DISCORD_CLIENT_ID: "client-123",
+    DISCORD_CLIENT_SECRET: "secret-123",
     DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback"
   });
   assert.equal(response.status, 302);
