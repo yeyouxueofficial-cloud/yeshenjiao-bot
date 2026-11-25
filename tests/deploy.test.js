@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isDiscordSnowflake } from "../src/preflight.js";
+import { isDiscordSnowflake, validateDeploymentConfig } from "../src/preflight.js";
 
 test("Discord snowflake validation accepts 17-20 digit IDs", () => {
   for (const id of ["12345678901234567", "123456789012345678", "12345678901234567890"]) {
@@ -22,4 +22,23 @@ test("every registered slash command has exactly one interaction handler", async
   const handled = [...handlersSource.matchAll(/if \\(name === "([^"]+)"\\)/g)].map(match => match[1]);
   assert.equal(new Set(registered).size, registered.length, "duplicate registered commands");
   assert.deepEqual([...registered].sort(), [...handled].sort());
+});
+
+test("deployment preflight requires Discord OAuth client ID to match application ID", () => {
+  const env = {
+    DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
+    DISCORD_BOT_TOKEN: "token",
+    DISCORD_APPLICATION_ID: "12345678901234567",
+    DISCORD_CLIENT_ID: "22345678901234567",
+    DISCORD_CLIENT_SECRET: "secret",
+    DISCORD_GUILD_ID: "32345678901234567",
+    ADMIN_ROLE_IDS: "42345678901234567",
+    IDENTITY_DISCLOSURE_ROLE_IDS: "52345678901234567",
+    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
+    SUGGESTION_IDENTITY_KEY: Buffer.alloc(32, 1).toString("base64")
+  };
+  const config = '[ [d1_databases] ]\\ndatabase_name = "yeshenjiao_bot"\\nbinding = "DB"\\ndatabase_id = "123e4567-e89b-12d3-a456-426614174000"';
+  assert.ok(validateDeploymentConfig(env, config).includes("DISCORD_CLIENT_ID_must_match_DISCORD_APPLICATION_ID"));
+  env.DISCORD_CLIENT_ID = env.DISCORD_APPLICATION_ID;
+  assert.ok(!validateDeploymentConfig(env, config).includes("DISCORD_CLIENT_ID_must_match_DISCORD_APPLICATION_ID"));
 });
