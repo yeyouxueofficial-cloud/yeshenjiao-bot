@@ -52,7 +52,8 @@ export async function handleInteraction(interaction, env) {
     "`/case-create category subject description` — 建立服務案件",
     "`/case-queue`、`/case-update` — 管理服務案件（工作人員）",
     "`/my-cases` — 查看自己的服務案件",
-    "`/suggest category content` — 匿名提交意見"
+    "`/suggest category content` — 匿名提交意見",
+    "`/suggest-queue`、`/suggest-update` — 管理意見箱（工作人員）"
   ].join("\n"));
 
   if (name === "kb-create") {
@@ -173,7 +174,7 @@ export async function handleInteraction(interaction, env) {
     if (!isStaff(interaction, env)) return reply("你沒有權限查看工作人員案件列表。");
     const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE status NOT IN ('resolved','closed') ORDER BY updated_at ASC LIMIT 10").all();
     if (!rows.results?.length) return reply("目前沒有待處理案件。");
-    return reply(rows.results.map(r => `• ${r.id}｜${safeText(r.category,25)}｜${safeText(r.subject,55)}｜${r.status}`).join("\\n"));
+    return reply(rows.results.map(r => `• ${r.id}｜${safeText(r.category,25)}｜${safeText(r.subject,55)}｜${r.status}`).join("\n"));
   }
 
   if (name === "case-update") {
@@ -201,7 +202,7 @@ export async function handleInteraction(interaction, env) {
     if (!isStaff(interaction, env)) return reply("你沒有權限查看意見箱。");
     const rows = await env.DB.prepare("SELECT id, category, body, status, created_at FROM suggestions ORDER BY created_at DESC LIMIT 8").all();
     if (!rows.results?.length) return reply("目前沒有意見紀錄。");
-    return reply(rows.results.map(r => `**${r.id}｜${safeText(r.category,30)}｜${r.status}**\n${safeText(r.body,180)}\n<${String(r.created_at).slice(0,10)}>`).join("\\n\\n"));
+    return reply(rows.results.map(r => `**${r.id}｜${safeText(r.category,30)}｜${r.status}**\n${safeText(r.body,180)}\n<${String(r.created_at).slice(0,10)}>`).join("\n\n"));
   }
 
   if (name === "suggest-update") {
