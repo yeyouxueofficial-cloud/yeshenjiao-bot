@@ -1,3 +1,5 @@
+import { isDiscordSnowflake } from "../src/preflight.js";
+
 const token = process.env.DISCORD_BOT_TOKEN;
 const appId = process.env.DISCORD_APPLICATION_ID;
 const guildId = process.env.DISCORD_GUILD_ID;
@@ -5,7 +7,7 @@ if (!token || !appId || !guildId) {
   console.error("Required: DISCORD_BOT_TOKEN, DISCORD_APPLICATION_ID, DISCORD_GUILD_ID");
   process.exit(1);
 }
-if (!/^\d{17,20}$/.test(appId) || !/^\d{17,20}$/.test(guildId)) {
+if (!isDiscordSnowflake(appId) || !isDiscordSnowflake(guildId)) {
   console.error("DISCORD_APPLICATION_ID and DISCORD_GUILD_ID must be valid Discord snowflake IDs.");
   process.exit(1);
 }
