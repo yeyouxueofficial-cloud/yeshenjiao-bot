@@ -12,7 +12,7 @@ required = {
     "audit_logs", "knowledge_articles", "applications", "service_cases",
     "service_case_messages", "suggestions", "suggestion_identity",
     "identity_disclosure_audit", "application_forms", "application_events",
-    "suggestion_events",
+    "suggestion_events", "admin_sessions",
 }
 actual = {
     row[0] for row in db.execute(
