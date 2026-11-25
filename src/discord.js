@@ -1,4 +1,5 @@
 import { json, safeText, makeId } from "./security.js";
+import { handleModerationCommand } from "./moderation.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -96,6 +97,8 @@ export async function handleInteraction(interaction, env) {
   const name = interaction.data?.name;
   const o = getOptions(interaction);
 
+  if (name.startsWith("mod-")) return handleModerationCommand(interaction, env, name, o, userId);
+
   if (name === "ping") return reply("🏓 夜神小助手運作正常。");
 
   if (name === "message-send") {
@@ -162,6 +165,10 @@ export async function handleInteraction(interaction, env) {
     "`/匿名提交意見`、`/意見查詢` — 成員使用",
     "`/匿名意見列表`、`/更新匿名意見` — 工作人員處理",
     "`/披露匿名身份` — 僅指定最高權限角色可用，必須填寫理由並留下稽核紀錄",
+    "",
+    "**伺服器管理（Moderator）**",
+    "`/警告`、`/警告紀錄`、`/撤銷警告` — 警告及警告紀錄管理",
+    "`/禁言`、`/解除禁言`、`/踢出`、`/封鎖`、`/解除封鎖` — 成員管理",
     "",
     "**伺服器訊息**",
     "`/發送訊息` — 工作人員向指定文字頻道發送一般訊息或 Embed",
