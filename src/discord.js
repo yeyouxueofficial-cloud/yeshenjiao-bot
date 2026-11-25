@@ -96,6 +96,7 @@ export async function handleInteraction(interaction, env) {
     "`/my-cases`、`/case-view`、`/case-reply` — 查看及追加自己的服務案件",
     "`/suggest category content` — 匿名提交意見",
     "`/suggest-status` — 私下查閱自己的匿名意見狀態",
+    "`/suggest-disclose` — 最高權限管理員按具體理由披露身份（獨立稽核）",
     "`/suggest-queue`、`/suggest-update` — 管理意見箱（工作人員）"
   ].join("\n"));
 
@@ -321,20 +322,41 @@ export async function handleInteraction(interaction, env) {
     const id = safeText(o.case_id, 64).trim();
     const status = safeText(o.status, 24).trim();
     const note = safeText(o.reply || "", 1000).trim();
+    const internalNote = safeText(o.internal_note || "", 1000).trim();
     if (!["open","in_progress","waiting_member","resolved","closed"].includes(status)) return reply("案件狀態無效。");
     const result = await env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
       .bind(status, userId, id).run();
     if (!result.meta?.changes) return reply("找不到該服務案件。");
     if (note) await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
       .bind(makeId("cmsg"), id, userId, note).run();
-    await audit(env, userId, "case.updated", "service_case", id, { status, hasPublicReply: Boolean(note) });
-    return reply(`案件 ${id} 已更新為：${status}${note ? "，並已向成員留下公開回覆。" : "。"}`);
+    if (internalNote) await env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 1)")
+      .bind(makeId("cmsg"), id, userId, internalNote).run();
+    await audit(env, userId, "case.updated", "service_case", id, { status, hasPublicReply: Boolean(note), hasInternalNote: Boolean(internalNote) });
+    return reply(`案件 ${id} 已更新為：${status}${note ? "，並已向成員留下公開回覆" : ""}${internalNote ? "，內部備註已記錄" : ""}。`);
   }
 
   if (name === "my-cases") {
     const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE member_id=? ORDER BY updated_at DESC LIMIT 10").bind(userId).all();
     if (!rows.results?.length) return reply("你目前沒有服務案件。");
     return reply(rows.results.map(r => `• ${r.id}｜${safeText(r.category,30)}｜${safeText(r.subject,70)}｜${r.status}`).join("\n"));
+  }
+
+  if (name === "suggest-disclose") {
+    const allowed = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
+    const roles = interaction.member?.roles || [];
+    if (!allowed.length || !roles.some(role => allowed.includes(role))) return reply("你沒有權限執行匿名身份披露。");
+    const id = safeText(o.suggestion_id, 64).trim();
+    const reason = safeText(o.reason, 500).trim();
+    if (!id || reason.length < 20) return reply("必須提供意見編號及至少 20 字的具體披露理由。");
+    const row = await env.DB.prepare("SELECT encrypted_identity FROM suggestion_identity WHERE suggestion_id=?").bind(id).first();
+    if (!row) return reply("找不到該匿名意見，或身份資料已不存在。");
+    let identity;
+    try { identity = await decryptIdentity(row.encrypted_identity, env); }
+    catch { return reply("身份資料無法解密，未有披露任何資料。"); }
+    if (!identity?.userId || !/^\\d{17,20}$/.test(identity.userId)) return reply("身份資料格式無效，未有披露任何資料。");
+    await env.DB.prepare("INSERT INTO identity_disclosure_audit (id, suggestion_id, requester_id, reason, decision) VALUES (?, ?, ?, ?, 'approved')")
+      .bind(makeId("ida"), id, userId, reason).run();
+    return reply(`**匿名身份披露紀錄**\\n意見編號：${id}\\n提交者 Discord ID：${identity.userId}\\n申請人：${userId}\\n理由：${reason}\\n\\n本次披露已寫入獨立稽核紀錄。`);
   }
 
   if (name === "suggest-queue") {
