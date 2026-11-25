@@ -71,6 +71,7 @@ test("Worker rejects a request with a forged Discord signature", async () => {
 test("Worker routes valid signed guild commands through the real interaction handler", async () => {
   const { pair, env } = await fixture();
   const body = JSON.stringify({
+    id: "1234567890123456789",
     type: 2,
     guild_id: env.DISCORD_GUILD_ID,
     member: { user: { id: "22345678901234567" }, roles: [] },
@@ -87,6 +88,7 @@ test("Worker routes valid signed guild commands through the real interaction han
 test("Worker rejects a valid signed interaction from another guild", async () => {
   const { pair, env } = await fixture();
   const body = JSON.stringify({
+    id: "2234567890123456789",
     type: 2,
     guild_id: "92345678901234567",
     member: { user: { id: "22345678901234567" }, roles: [] },
