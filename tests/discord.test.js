@@ -10,6 +10,58 @@ const base = {
 };
 const read = async response => (await response.json()).data.content;
 
+test("/help responds with a categorized Discord embed", async () => {
+  const response = await handleInteraction({ ...base, data: { name: "help", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed" });
+  const body = await response.json();
+  assert.equal(body.data.flags, 64);
+  assert.match(body.data.embeds[0].title, /指令使用指南/);
+  assert.match(body.data.embeds[0].description, /伺服器訊息/);
+  assert.match(body.data.embeds[0].description, /發送訊息/);
+});
+
+test("staff-only message sending rejects members before calling Discord API", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("must not call Discord API"); };
+  try {
+    const response = await handleInteraction({ ...base, data: { name: "message-send", options: [
+      { name: "channel", value: "12345678901234567" }, { name: "content", value: "測試" }, { name: "embed", value: true }
+    ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token" });
+    assert.match(await read(response), /沒有權限/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("staff can send an embed only to a channel in the current guild with mentions disabled", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (calls.length === 1) return new Response(JSON.stringify({ id: "12345678901234567", guild_id: "guild-allowed", type: 0 }), { status: 200 });
+    return new Response(JSON.stringify({ id: "98765432109876543" }), { status: 200 });
+  };
+  try {
+    const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "message-send", options: [
+      { name: "channel", value: "12345678901234567" }, { name: "content", value: "伺服器公告內容" }, { name: "embed", value: true }
+    ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token" });
+    const body = await response.json();
+    assert.match(body.data.embeds[0].description, /成功發送/);
+    assert.equal(calls.length, 2);
+    const payload = JSON.parse(calls[1].options.body);
+    assert.equal(payload.embeds[0].description, "伺服器公告內容");
+    assert.deepEqual(payload.allowed_mentions, { parse: [] });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("message sending refuses channels outside the configured guild", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ id: "12345678901234567", guild_id: "another-guild", type: 0 }), { status: 200 });
+  try {
+    const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "message-send", options: [
+      { name: "channel", value: "12345678901234567" }, { name: "content", value: "不應發送" }, { name: "embed", value: false }
+    ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token" });
+    assert.match(await read(response), /只能向本伺服器/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("ping responds inside the configured guild", async () => {
   const response = await handleInteraction(base, { DISCORD_GUILD_ID: "guild-allowed" });
   assert.match(await read(response), /運作正常/);
