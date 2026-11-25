@@ -45,3 +45,52 @@ test("admin API rejects cross-origin state changes", async () => {
   }), { DB, ADMIN_ROLE_IDS: "staff-role" });
   assert.equal(response.status, 403);
 });
+
+test("OAuth callback accepts only configured admin roles and creates a hashed session", async () => {
+  const originalFetch = globalThis.fetch;
+  const writes = [];
+  globalThis.fetch = async url => {
+    const value = String(url);
+    if (value.includes("/oauth2/token")) return new Response(JSON.stringify({ access_token: "oauth-access-token" }), { status: 200 });
+    if (value.endsWith("/users/@me")) return new Response(JSON.stringify({ id: "12345678901234567" }), { status: 200 });
+    if (value.includes("/users/@me/guilds/")) return new Response(JSON.stringify({ roles: ["admin-role"] }), { status: 200 });
+    throw new Error("Unexpected OAuth request " + value);
+  };
+  const DB = { prepare(sql) { return {
+    bind(...args) { this.args = args; return this; },
+    async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  try {
+    const response = await handleAdminRequest(new Request("https://worker.example/auth/callback?state=state-1&code=code-1", {
+      headers: { Cookie: "ys_oauth_state=state-1" }
+    }), {
+      DB, DISCORD_CLIENT_ID: "client", DISCORD_CLIENT_SECRET: "secret",
+      DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
+      DISCORD_GUILD_ID: "22345678901234567", ADMIN_ROLE_IDS: "admin-role"
+    });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/admin");
+    assert.ok(response.headers.get("set-cookie").includes("ys_admin_session="));
+    const insert = writes.find(x => x.sql.includes("INSERT INTO admin_sessions"));
+    assert.ok(insert);
+    assert.equal(insert.args[1], "12345678901234567");
+    assert.equal(insert.args[0].length, 64);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("dashboard knowledge archive rejects cross-origin requests", async () => {
+  const DB = { prepare() { return {
+    bind() { return this; },
+    async first() { return { user_id: "staff-1", roles_json: '["staff-role"]' }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/knowledge/archive", {
+    method: "POST", headers: {
+      Cookie: "ys_admin_session=example-session",
+      Origin: "https://evil.example",
+      "Content-Type": "application/json"
+    }, body: JSON.stringify({ article_id: "kb_1" })
+  }), { DB, ADMIN_ROLE_IDS: "staff-role" });
+  assert.equal(response.status, 403);
+});
