@@ -197,3 +197,49 @@ test("application modal submit rejects missing required fields", async () => {
   assert.match(await read(response), /請填寫/);
   assert.equal(inserts, 0);
 });
+
+test("staff can create a custom form with multiple validated fields", async () => {
+  const writes = [];
+  const DB = { prepare(sql) { return {
+    bind(...args) { this.args = args; return this; },
+    async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "form-create", options: [
+    { name: "form_key", value: "volunteer" }, { name: "title", value: "志願者申請" },
+    { name: "fields", value: "姓名:short;申請原因:paragraph" }
+  ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
+  assert.match(await read(response), /已建立/);
+  const insert = writes.find(x => x.sql.includes("INSERT INTO application_forms"));
+  assert.ok(insert);
+  const fields = JSON.parse(insert.args[3]);
+  assert.equal(fields.length, 2);
+  assert.equal(fields[0].label, "姓名");
+  assert.equal(fields[1].style, "paragraph");
+});
+
+test("application queue is restricted to staff", async () => {
+  const DB = { prepare() { throw new Error("database should not be accessed"); } };
+  const response = await handleInteraction({ ...base, data: { name: "application-queue", options: [] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+  });
+  assert.match(await read(response), /沒有權限/);
+});
+
+test("application queue lists pending application identifiers for staff", async () => {
+  const DB = { prepare(sql) { return { async all() { return { results: [
+    { id: "app_123", applicant_id: "member-2", form_key: "volunteer", status: "pending", created_at: "2026-11-25T00:00:00Z" }
+  ] }; } }; } };
+  const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "application-queue", options: [] } }, {
+    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+  });
+  assert.match(await read(response), /app_123/);
+  assert.match(await read(response), /volunteer/);
+});
+
+test("applicant can see public review explanations in their own application list", async () => {
+  const DB = { prepare() { return { bind() { return this; }, async all() { return { results: [
+    { id: "app_123", form_key: "volunteer", status: "needs_info", review_note: "請補充經驗", created_at: "2026-11-25T00:00:00Z" }
+  ] }; } }; } };
+  const response = await handleInteraction({ ...base, data: { name: "my-applications", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  assert.match(await read(response), /請補充經驗/);
+});
