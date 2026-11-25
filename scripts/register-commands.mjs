@@ -48,6 +48,15 @@ const commands = [
   { name: "my-cases", description: "查看自己的服務案件" },
   { name: "suggest", description: "匿名提交意見", options: [
     str("category", "意見類別", true, 40), str("content", "意見內容", true, 1500)
+  ] },
+  { name: "suggest-queue", description: "工作人員查看匿名意見" },
+  { name: "suggest-update", description: "工作人員更新意見狀態及公開回覆", options: [
+    str("suggestion_id", "意見編號", true, 64),
+    { name: "status", description: "意見狀態", type: 3, required: true, choices: [
+      { name: "已收到", value: "received" }, { name: "審視中", value: "reviewing" },
+      { name: "計劃處理", value: "planned" }, { name: "不予採納", value: "declined" }, { name: "已完成", value: "completed" }
+    ] },
+    str("public_reply", "公開回覆（可留空）", false, 500)
   ] }
 ];
 const response = await fetch(`https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`, {
