@@ -18,7 +18,8 @@ export default {
         guildId: /^\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
         adminRoles: adminRoles.length > 0,
         identityDisclosureRoles: disclosureRoles.length > 0,
-        suggestionIdentityKey: keyBytes.byteLength === 32
+        suggestionIdentityKey: keyBytes.byteLength === 32,
+        dashboardOAuth: Boolean(env.DISCORD_CLIENT_ID && env.DISCORD_CLIENT_SECRET && env.DASHBOARD_REDIRECT_URI && env.DASHBOARD_REDIRECT_URI.startsWith("https://"))
       };
       const missing = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
       const configured = missing.length === 0;
