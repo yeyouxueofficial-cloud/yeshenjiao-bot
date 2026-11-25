@@ -61,13 +61,20 @@ export default {
         if (!claimed.meta || claimed.meta.changes !== 1) {
           return json({ type: 4, data: { content: "此操作已收到，請勿重複提交。", flags: 64, allowed_mentions: { parse: [] } } });
         }
-        // Keep a bounded replay ledger; Discord interaction retries are short-lived.
+      } catch (error) {
+        console.error("interaction_deduplication_failed", { name: error?.name || "Error" });
+        return json({ error: "Interaction storage is unavailable" }, 503);
+      }
+    }
+    // Cleanup is best-effort: a maintenance failure must not turn a
+    // successfully claimed interaction into a failed delivery.
+    if (interaction.type !== 1) {
+      try {
         await env.DB.prepare(
           "DELETE FROM processed_interactions WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-24 hours')"
         ).run();
       } catch (error) {
-        console.error("interaction_deduplication_failed", { name: error?.name || "Error" });
-        return json({ error: "Interaction storage is unavailable" }, 503);
+        console.error("interaction_ledger_cleanup_failed", { name: error?.name || "Error" });
       }
     }
     try {
