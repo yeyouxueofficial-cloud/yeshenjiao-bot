@@ -35,6 +35,7 @@ npx wrangler d1 migrations apply yeshenjiao_bot --remote
 
 Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables 設定）：
 
+- `DISCORD_APPLICATION_PUBLIC_KEY`（已寫入 `wrangler.toml`，作為公開驗簽資料）
 - `DISCORD_GUILD_ID`
 - `ADMIN_ROLE_IDS`（多個身分組以逗號分隔）
 - `IDENTITY_DISCLOSURE_ROLE_IDS`（多個最高權限身分組以逗號分隔）
@@ -44,7 +45,6 @@ Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables
 Worker secrets（逐一執行並按提示輸入，不要把值貼進 GitHub）：
 
 ```bash
-npx wrangler secret put DISCORD_APPLICATION_PUBLIC_KEY
 npx wrangler secret put DISCORD_CLIENT_SECRET
 npx wrangler secret put SUGGESTION_IDENTITY_KEY
 ```
@@ -70,7 +70,7 @@ npx wrangler deploy
 
 ## 4. 設定 Discord Developer Portal
 
-1. 在 General Information 複製 Application Public Key，設定為 Worker secret。
+1. 確認 General Information 的 Application Public Key 與 `wrangler.toml` 內的值一致。
 2. 將 Interactions Endpoint URL 設為 `https://yeshenjiao-bot.yeshenjiao.workers.dev/interactions`。
 3. 在 OAuth2 → Redirects 加入`https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`。
 4. 管理中心 OAuth2 scopes 使用 `identify` 及 `guilds.members.read`。
