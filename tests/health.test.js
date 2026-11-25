@@ -28,3 +28,10 @@ test("health endpoint reports ready only when every required setting is valid", 
   assert.equal(body.ok, true);
   assert.deepEqual(body.missing, []);
 });
+
+test("interactions endpoint rejects oversized requests before signature processing", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/interactions", {
+    method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "70000" }, body: "{}"
+  }), { DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64) });
+  assert.equal(response.status, 413);
+});
