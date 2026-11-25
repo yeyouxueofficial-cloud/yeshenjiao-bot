@@ -84,7 +84,7 @@ https://discord.com/oauth2/authorize?client_id=<DISCORD_APPLICATION_ID>&scope=bo
 
 ## 5. 註冊伺服器指令
 
-本機建立未提交 Git 的 `.env`，填入：
+本機建立未提交 Git 的 `.env`，填入（Bot Token 僅供本機註冊指令，不必上傳到 Worker）：
 
 - `DISCORD_BOT_TOKEN`
 - `DISCORD_APPLICATION_ID`
