@@ -35,7 +35,7 @@ Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables
 - `DISCORD_GUILD_ID`
 - `ADMIN_ROLE_IDS`（多個身分組以逗號分隔）
 - `IDENTITY_DISCLOSURE_ROLE_IDS`（多個最高權限身分組以逗號分隔）
-- `DISCORD_CLIENT_ID`
+- `DISCORD_CLIENT_ID`（必須與 `DISCORD_APPLICATION_ID` 相同）
 - `DASHBOARD_REDIRECT_URI`（部署後填入 `https://<worker-domain>/auth/callback`）
 
 Worker secrets（逐一執行並按提示輸入，不要把值貼進 GitHub）：
