@@ -175,7 +175,7 @@ export async function handleAdminRequest(request, env) {
     } });
   }
   if (url.pathname === "/auth/login" && request.method === "GET") {
-    if (!env.DISCORD_CLIENT_ID || !env.DASHBOARD_REDIRECT_URI) return json({ error: "dashboard_oauth_not_configured" }, 503);
+    if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DASHBOARD_REDIRECT_URI) return json({ error: "dashboard_oauth_not_configured" }, 503);
     const state = randomToken(24);
     const authorize = new URL("https://discord.com/oauth2/authorize");
     authorize.search = new URLSearchParams({
