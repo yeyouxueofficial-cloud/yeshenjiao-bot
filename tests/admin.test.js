@@ -117,7 +117,7 @@ test("dashboard page includes the management sections and same-origin API client
   assert.match(html, /color-scheme:dark/);
   assert.match(html, /data-tab="audit"/);
   assert.match(html, /查看完整對話／內部備註/);
-  assert.ok(html.includes('api("/api/admin/audit")'));
+  assert.ok(html.includes('api("/api/admin/audit?page="+page)'));
   assert.ok(html.includes('/api/admin/cases/messages?case_id='));
   assert.match(html, /applicationPager/);
   assert.match(html, /casePager/);
