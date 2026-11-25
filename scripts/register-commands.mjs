@@ -50,6 +50,7 @@ const commands = [
   ] },
   { name: "case-view", description: "查看自己的案件詳情及公開對話", options: [str("case_id", "案件編號", true, 64)] },
   { name: "case-reply", description: "成員向自己的服務案件追加訊息", options: [str("case_id", "案件編號", true, 64), str("message", "補充訊息", true, 1000)] },
+  { name: "case-staff-view", description: "工作人員查看案件完整對話及內部備註", options: [str("case_id", "案件編號", true, 64)] },
   { name: "case-queue", description: "工作人員查看待處理案件" },
   { name: "case-update", description: "工作人員更新案件狀態及回覆", options: [
     str("case_id", "案件編號", true, 64),
