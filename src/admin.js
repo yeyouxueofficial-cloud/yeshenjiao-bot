@@ -1,0 +1,246 @@
+import { json, safeText, makeId } from "./security.js";
+import { dashboardHtml } from "./dashboard.js";
+
+const SESSION_SECONDS = 15 * 60;
+const cookie = (name, value, maxAge) => `${name}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
+const redirect = (url, extra = {}) => {
+  const headers = new Headers({ Location: url, "Cache-Control": "no-store" });
+  for (const [name, value] of Object.entries(extra)) {
+    if (name.toLowerCase() === "set-cookie" && Array.isArray(value)) value.forEach(item => headers.append("Set-Cookie", item));
+    else headers.set(name, value);
+  }
+  return new Response(null, { status: 302, headers });
+};
+const randomToken = (size = 32) => {
+  const bytes = crypto.getRandomValues(new Uint8Array(size));
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+};
+const sha256 = async value => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
+};
+const cookies = request => Object.fromEntries((request.headers.get("Cookie") || "").split(";").map(part => {
+  const index = part.indexOf("=");
+  return index < 0 ? ["", ""] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
+}).filter(([key]) => key));
+const allowedRoles = env => (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+
+async function sessionFor(request, env) {
+  const token = cookies(request).ys_admin_session;
+  if (!token || !env.DB) return null;
+  const row = await env.DB.prepare("SELECT user_id, roles_json FROM admin_sessions WHERE session_hash=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+    .bind(await sha256(token)).first();
+  if (!row) return null;
+  let roles = [];
+  try { roles = JSON.parse(row.roles_json || "[]"); } catch { return null; }
+  if (!Array.isArray(roles) || !roles.some(role => allowedRoles(env).includes(role))) return null;
+  return { userId: row.user_id, roles };
+}
+
+async function parseBody(request) {
+  if (!request.headers.get("content-type")?.includes("application/json")) return null;
+  const declaredLength = Number(request.headers.get("Content-Length") || 0);
+  if (declaredLength > 12000) return null;
+  const raw = await request.text();
+  if (new TextEncoder().encode(raw).byteLength > 12000) return null;
+  try { return JSON.parse(raw); } catch { return null; }
+}
+
+async function api(request, env, url) {
+  const session = await sessionFor(request, env);
+  if (!session) return json({ error: "unauthorized" }, 401);
+  if (request.method === "GET" && url.pathname === "/api/admin/me") {
+    return json({ user_id: session.userId });
+  }
+  if (request.method === "GET" && url.pathname === "/api/admin/overview") {
+    const [applications, cases, suggestions, articles] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS count FROM applications WHERE status IN ('pending','reviewing','needs_info')").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM service_cases WHERE status NOT IN ('resolved','closed')").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM suggestions WHERE status IN ('received','reviewing')").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM knowledge_articles WHERE status='published'").first()
+    ]);
+    return json({ applications: applications?.count || 0, cases: cases?.count || 0, suggestions: suggestions?.count || 0, articles: articles?.count || 0 });
+  }
+  if (request.method === "GET" && url.pathname === "/api/admin/applications") {
+    const rows = await env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at FROM applications ORDER BY created_at DESC LIMIT 50").all();
+    return json({ items: rows.results || [] });
+  }
+  if (request.method === "POST" && url.pathname === "/api/admin/applications/review") {
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
+    const body = await parseBody(request);
+    const id = safeText(body?.application_id, 64).trim();
+    const status = safeText(body?.status, 24).trim();
+    const note = safeText(body?.note || "", 500).trim();
+    if (!id || !["reviewing", "needs_info", "approved", "rejected"].includes(status)) return json({ error: "invalid_input" }, 400);
+    const current = await env.DB.prepare("SELECT id, status FROM applications WHERE id=?").bind(id).first();
+    if (!current || ["approved", "rejected", "withdrawn"].includes(current.status)) return json({ error: "not_found_or_closed" }, 404);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status, session.userId, note, id),
+      env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)").bind(makeId("ape"), id, session.userId, status, note),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'application.reviewed', 'application', ?, ?)").bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
+    ]);
+    return json({ ok: true });
+  }
+  if (request.method === "GET" && url.pathname === "/api/admin/cases") {
+    const rows = await env.DB.prepare("SELECT id, member_id, category, subject, description, status, assigned_to, created_at FROM service_cases ORDER BY updated_at ASC LIMIT 50").all();
+    return json({ items: rows.results || [] });
+  }
+  if (request.method === "POST" && url.pathname === "/api/admin/cases/update") {
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
+    const body = await parseBody(request);
+    const id = safeText(body?.case_id, 64).trim();
+    const status = safeText(body?.status, 24).trim();
+    const reply = safeText(body?.reply || "", 1000).trim();
+    const internalNote = safeText(body?.internal_note || "", 1000).trim();
+    if (!id || !["open", "in_progress", "waiting_member", "resolved", "closed"].includes(status)) return json({ error: "invalid_input" }, 400);
+    const exists = await env.DB.prepare("SELECT id FROM service_cases WHERE id=?").bind(id).first();
+    if (!exists) return json({ error: "not_found" }, 404);
+    const statements = [
+      env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status, session.userId, id)
+    ];
+    if (reply) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)").bind(makeId("cmsg"), id, session.userId, reply));
+    if (internalNote) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 1)").bind(makeId("cmsg"), id, session.userId, internalNote));
+    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'case.updated', 'service_case', ?, ?)").bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard", hasPublicReply: Boolean(reply), hasInternalNote: Boolean(internalNote) })));
+    await env.DB.batch(statements);
+    return json({ ok: true });
+  }
+  if (request.method === "GET" && url.pathname === "/api/admin/suggestions") {
+    const rows = await env.DB.prepare("SELECT id, category, body, status, public_reply, created_at FROM suggestions ORDER BY created_at DESC LIMIT 50").all();
+    return json({ items: rows.results || [] });
+  }
+  if (request.method === "POST" && url.pathname === "/api/admin/suggestions/update") {
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
+    const body = await parseBody(request);
+    const id = safeText(body?.suggestion_id, 64).trim();
+    const status = safeText(body?.status, 24).trim();
+    const publicReply = safeText(body?.public_reply || "", 500).trim();
+    if (!id || !["received", "reviewing", "planned", "declined", "completed"].includes(status)) return json({ error: "invalid_input" }, 400);
+    const result = await env.DB.batch([
+      env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status, publicReply || null, id),
+      env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)").bind(makeId("sge"), id, session.userId, status, publicReply),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'suggestion.updated', 'suggestion', ?, ?)").bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
+    ]);
+    return json({ ok: true, results: result });
+  }
+  if (request.method === "POST" && url.pathname === "/api/admin/knowledge/archive") {
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
+    const body = await parseBody(request);
+    const id = safeText(body?.article_id, 64).trim();
+    if (!id) return json({ error: "invalid_input" }, 400);
+    const result = await env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
+      .bind(session.userId, id).run();
+    if (!result.meta?.changes) return json({ error: "not_found_or_archived" }, 404);
+    await env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'knowledge_article.archived', 'knowledge_article', ?, ?)")
+      .bind(makeId("aud"), session.userId, id, JSON.stringify({ source: "dashboard" })).run();
+    return json({ ok: true });
+  }
+  if (request.method === "GET" && url.pathname === "/api/admin/knowledge") {
+    const rows = await env.DB.prepare("SELECT id, category, title, body, status, visibility_role_ids_json, updated_at FROM knowledge_articles WHERE status!='archived' ORDER BY updated_at DESC LIMIT 100").all();
+    return json({ items: rows.results || [] });
+  }
+  if (request.method === "POST" && url.pathname === "/api/admin/knowledge/save") {
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
+    const body = await parseBody(request);
+    const id = safeText(body?.article_id || "", 64).trim();
+    const category = safeText(body?.category, 40).trim();
+    const title = safeText(body?.title, 100).trim();
+    const text = safeText(body?.body, 5000).trim();
+    const roles = Array.isArray(body?.role_ids) ? [...new Set(body.role_ids.map(x => safeText(x, 24).trim()).filter(Boolean))] : [];
+    if (!category || !title || !text || roles.some(role => !/^\d{17,20}$/.test(role))) return json({ error: "invalid_input" }, 400);
+    let articleId = id;
+    if (id) {
+      const result = await env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
+        .bind(category, title, text, JSON.stringify(roles), session.userId, id).run();
+      if (!result.meta?.changes) return json({ error: "not_found" }, 404);
+    } else {
+      articleId = makeId("kb");
+      await env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(articleId, category, title, text, JSON.stringify(roles), session.userId, session.userId).run();
+    }
+    await env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'knowledge_article', ?, ?)")
+      .bind(makeId("aud"), session.userId, id ? "knowledge_article.updated" : "knowledge_article.created", articleId, JSON.stringify({ source: "dashboard" })).run();
+    return json({ ok: true });
+  }
+  return json({ error: "not_found" }, 404);
+}
+
+export async function handleAdminRequest(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname === "/admin" && request.method === "GET") {
+    return new Response(dashboardHtml(), { status: 200, headers: {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "X-Content-Type-Options": "nosniff",
+      "Referrer-Policy": "no-referrer",
+      "X-Frame-Options": "DENY"
+    } });
+  }
+  if (url.pathname === "/auth/login" && request.method === "GET") {
+    if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DASHBOARD_REDIRECT_URI) return json({ error: "dashboard_oauth_not_configured" }, 503);
+    const state = randomToken(24);
+    const authorize = new URL("https://discord.com/oauth2/authorize");
+    authorize.search = new URLSearchParams({
+      client_id: env.DISCORD_CLIENT_ID,
+      response_type: "code",
+      redirect_uri: env.DASHBOARD_REDIRECT_URI,
+      scope: "identify guilds.members.read",
+      state
+    }).toString();
+    return redirect(authorize.toString(), { "Set-Cookie": cookie("ys_oauth_state", state, 600) });
+  }
+  if (url.pathname === "/auth/callback" && request.method === "GET") {
+    const state = url.searchParams.get("state");
+    const code = url.searchParams.get("code");
+    const stateCookie = cookies(request).ys_oauth_state;
+    const clearState = cookie("ys_oauth_state", "", 0);
+    if (!state || !code || !stateCookie || state !== stateCookie) return redirect("/admin?error=oauth_state", { "Set-Cookie": clearState });
+    if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DASHBOARD_REDIRECT_URI || !env.DISCORD_GUILD_ID || !env.DB) {
+      return redirect("/admin?error=oauth_config", { "Set-Cookie": clearState });
+    }
+    const tokenResponse = await fetch("https://discord.com/api/v10/oauth2/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: env.DISCORD_CLIENT_ID,
+        client_secret: env.DISCORD_CLIENT_SECRET,
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: env.DASHBOARD_REDIRECT_URI
+      })
+    });
+    if (!tokenResponse.ok) return redirect("/admin?error=oauth_exchange", { "Set-Cookie": clearState });
+    const token = await tokenResponse.json();
+    const userResponse = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: `Bearer ${token.access_token}` } });
+    const memberResponse = await fetch(`https://discord.com/api/v10/users/@me/guilds/${env.DISCORD_GUILD_ID}/member`, { headers: { Authorization: `Bearer ${token.access_token}` } });
+    if (!userResponse.ok || !memberResponse.ok) return redirect("/admin?error=guild_access", { "Set-Cookie": clearState });
+    const user = await userResponse.json();
+    const member = await memberResponse.json();
+    const allowed = allowedRoles(env);
+    if (!allowed.length || !(member.roles || []).some(role => allowed.includes(role))) return redirect("/admin?error=forbidden", { "Set-Cookie": clearState });
+    await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')").run();
+    const sessionToken = randomToken(32);
+    const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
+    await env.DB.prepare("INSERT INTO admin_sessions (session_hash, user_id, roles_json, expires_at) VALUES (?, ?, ?, ?)")
+      .bind(await sha256(sessionToken), user.id, JSON.stringify(member.roles || []), expiresAt).run();
+    await env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'dashboard.login', 'admin_session', ?, ?)")
+      .bind(makeId("aud"), user.id, user.id, JSON.stringify({ source: "discord_oauth" })).run();
+    return redirect("/admin", { "Set-Cookie": [clearState, cookie("ys_admin_session", sessionToken, SESSION_SECONDS)] });
+  }
+  if (url.pathname === "/auth/logout" && request.method === "POST") {
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
+    const token = cookies(request).ys_admin_session;
+    if (token && env.DB) {
+      const hash = await sha256(token);
+      const session = await env.DB.prepare("SELECT user_id FROM admin_sessions WHERE session_hash=?").bind(hash).first();
+      await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(hash).run();
+      if (session?.user_id) {
+        await env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'dashboard.logout', 'admin_session', ?, ?)")
+          .bind(makeId("aud"), session.user_id, session.user_id, JSON.stringify({ source: "dashboard" })).run();
+      }
+    }
+    return redirect("/admin", { "Set-Cookie": cookie("ys_admin_session", "", 0) });
+  }
+  if (url.pathname.startsWith("/api/admin/")) return api(request, env, url);
+  return null;
+}

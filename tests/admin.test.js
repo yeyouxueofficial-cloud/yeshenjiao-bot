@@ -1,0 +1,153 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handleAdminRequest } from "../src/admin.js";
+import { dashboardHtml } from "../src/dashboard.js";
+
+test("admin dashboard is served with restrictive security headers", async () => {
+  const response = await handleAdminRequest(new Request("https://worker.example/admin"), {});
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /text\/html/);
+  assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+  assert.match(await response.text(), /使用 Discord 登入/);
+});
+
+test("admin login creates an OAuth state cookie and uses the configured redirect", async () => {
+  const response = await handleAdminRequest(new Request("https://worker.example/auth/login"), {
+    DISCORD_CLIENT_ID: "client-123",
+    DISCORD_CLIENT_SECRET: "secret-123",
+    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback"
+  });
+  assert.equal(response.status, 302);
+  const location = new URL(response.headers.get("location"));
+  assert.equal(location.hostname, "discord.com");
+  assert.equal(location.searchParams.get("client_id"), "client-123");
+  assert.equal(location.searchParams.get("redirect_uri"), "https://worker.example/auth/callback");
+  assert.match(location.searchParams.get("scope"), /guilds\.members\.read/);
+  assert.match(response.headers.get("set-cookie"), /HttpOnly; Secure; SameSite=Lax/);
+});
+
+test("admin API rejects requests without a valid session", async () => {
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/overview"), {
+    DB: { prepare() { throw new Error("must not access DB without session"); } }
+  });
+  assert.equal(response.status, 401);
+});
+
+test("admin API rejects cross-origin state changes", async () => {
+  const DB = { prepare(sql) { return {
+    bind() { return this; },
+    async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/cases/update", {
+    method: "POST", headers: {
+      Cookie: "ys_admin_session=example-session",
+      Origin: "https://attacker.example",
+      "Content-Type": "application/json"
+    }, body: JSON.stringify({ case_id: "case_1", status: "closed" })
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 403);
+});
+
+test("OAuth callback accepts only configured admin roles and creates a hashed session", async () => {
+  const originalFetch = globalThis.fetch;
+  const writes = [];
+  globalThis.fetch = async url => {
+    const value = String(url);
+    if (value.includes("/oauth2/token")) return new Response(JSON.stringify({ access_token: "oauth-access-token" }), { status: 200 });
+    if (value.endsWith("/users/@me")) return new Response(JSON.stringify({ id: "12345678901234567" }), { status: 200 });
+    if (value.includes("/users/@me/guilds/")) return new Response(JSON.stringify({ roles: ["12345678901234567"] }), { status: 200 });
+    throw new Error("Unexpected OAuth request " + value);
+  };
+  const DB = { prepare(sql) { return {
+    bind(...args) { this.args = args; return this; },
+    async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  try {
+    const response = await handleAdminRequest(new Request("https://worker.example/auth/callback?state=state-1&code=code-1", {
+      headers: { Cookie: "ys_oauth_state=state-1" }
+    }), {
+      DB, DISCORD_CLIENT_ID: "client", DISCORD_CLIENT_SECRET: "secret",
+      DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
+      DISCORD_GUILD_ID: "22345678901234567", ADMIN_ROLE_IDS: "12345678901234567"
+    });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/admin");
+    assert.match(response.headers.get("set-cookie"), /ys_admin_session=.*Max-Age=900/);
+    const insert = writes.find(x => x.sql.includes("INSERT INTO admin_sessions"));
+    assert.ok(insert);
+    assert.equal(insert.args[1], "12345678901234567");
+    assert.equal(insert.args[0].length, 64);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("dashboard knowledge archive rejects cross-origin requests", async () => {
+  const DB = { prepare() { return {
+    bind() { return this; },
+    async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/knowledge/archive", {
+    method: "POST", headers: {
+      Cookie: "ys_admin_session=example-session",
+      Origin: "https://evil.example",
+      "Content-Type": "application/json"
+    }, body: JSON.stringify({ article_id: "kb_1" })
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 403);
+});
+
+test("dashboard page includes the management sections and same-origin API client", () => {
+  const html = dashboardHtml();
+  assert.match(html, /申請審核/);
+  assert.match(html, /成員服務/);
+  assert.match(html, /匿名意見/);
+  assert.match(html, /知識庫/);
+  assert.ok(html.includes('api("/api/admin/overview")'));
+});
+
+test("dashboard logout deletes the session and records an audit event", async () => {
+  const statements = [];
+  const DB = { prepare(sql) { return {
+    bind(...args) { this.args = args; return this; },
+    async first() { return { user_id: "12345678901234567" }; },
+    async run() { statements.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/auth/logout", {
+    method: "POST", headers: {
+      Cookie: "ys_admin_session=logout-token",
+      Origin: "https://worker.example"
+    }
+  }), { DB });
+  assert.equal(response.status, 302);
+  assert.ok(statements.some(x => x.sql.includes("DELETE FROM admin_sessions")));
+  assert.ok(statements.some(x => x.sql.includes("dashboard.logout")));
+  assert.match(response.headers.get("set-cookie"), /Max-Age=0/);
+});
+
+import { validateDeploymentConfig } from "../src/preflight.js";
+
+test("deployment preflight accepts a complete isolated bot configuration", () => {
+  const env = {
+    DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
+    DISCORD_BOT_TOKEN: "token-not-printed",
+    DISCORD_APPLICATION_ID: "12345678901234567",
+    DISCORD_CLIENT_ID: "12345678901234567",
+    DISCORD_CLIENT_SECRET: "oauth-secret",
+    DISCORD_GUILD_ID: "32345678901234567",
+    ADMIN_ROLE_IDS: "42345678901234567, 52345678901234567",
+    IDENTITY_DISCLOSURE_ROLE_IDS: "62345678901234567",
+    DASHBOARD_REDIRECT_URI: "https://bot.example/auth/callback",
+    SUGGESTION_IDENTITY_KEY: Buffer.alloc(32, 8).toString("base64")
+  };
+  const wrangler = 'database_name = "yeshenjiao_bot"\nbinding = "DB"\ndatabase_id = "12345678-1234-1234-1234-123456789012"';
+  assert.deepEqual(validateDeploymentConfig(env, wrangler), []);
+});
+
+test("deployment preflight reports placeholders and malformed role IDs", () => {
+  const errors = validateDeploymentConfig({ ADMIN_ROLE_IDS: "not-a-role" }, 'database_id = "REPLACE_WITH_NEW_BOT_D1_DATABASE_ID"');
+  assert.ok(errors.includes("wrangler.toml:database_id"));
+  assert.ok(errors.includes("ADMIN_ROLE_IDS"));
+  assert.ok(errors.includes("IDENTITY_DISCLOSURE_ROLE_IDS"));
+  assert.ok(errors.includes("SUGGESTION_IDENTITY_KEY"));
+});

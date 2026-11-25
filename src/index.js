@@ -1,0 +1,56 @@
+import { verifyDiscordRequest, json } from "./security.js";
+import { handleInteraction } from "./discord.js";
+import { handleAdminRequest } from "./admin.js";
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/health") {
+      const keyBytes = (() => {
+        try { return Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY || ""), c => c.charCodeAt(0)); }
+        catch { return new Uint8Array(); }
+      })();
+      const adminRoles = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+      const disclosureRoles = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+      let databaseReady = false;
+      try { databaseReady = Boolean((await env.DB?.prepare("SELECT 1 AS ok").first())?.ok === 1); } catch {}
+      let redirectReady = false;
+      try { const redirect = new URL(env.DASHBOARD_REDIRECT_URI || ""); redirectReady = redirect.protocol === "https:" && redirect.pathname === "/auth/callback"; } catch {}
+      const checks = {
+        database: databaseReady,
+        discordPublicKey: /^[0-9a-f]{64}$/i.test(env.DISCORD_APPLICATION_PUBLIC_KEY || ""),
+        guildId: /^\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
+        adminRoles: adminRoles.length > 0,
+        identityDisclosureRoles: disclosureRoles.length > 0,
+        suggestionIdentityKey: keyBytes.byteLength === 32,
+        discordClientId: /^\d{17,20}$/.test(env.DISCORD_CLIENT_ID || ""),
+        dashboardOAuthSecret: Boolean(env.DISCORD_CLIENT_SECRET),
+        dashboardRedirectUri: redirectReady
+      };
+      const missing = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+      const configured = missing.length === 0;
+      return json({ ok: configured, status: configured ? "ready" : "not_configured", missing, name: env.BOT_NAME || "夜神小助手", version: env.BOT_VERSION || "v0.1.0" }, configured ? 200 : 503);
+    }
+    const adminResponse = await handleAdminRequest(request, env);
+    if (adminResponse) return adminResponse;
+    if (request.method !== "POST" || url.pathname !== "/interactions") {
+      return json({ error: "Not found" }, 404);
+    }
+    if (!env.DISCORD_APPLICATION_PUBLIC_KEY) return json({ error: "Bot is not configured" }, 503);
+    const declaredLength = Number(request.headers.get("Content-Length") || 0);
+    if (declaredLength > 65536) return json({ error: "Payload too large" }, 413);
+    const rawBody = await request.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 65536) return json({ error: "Payload too large" }, 413);
+    const valid = await verifyDiscordRequest(request, rawBody, env.DISCORD_APPLICATION_PUBLIC_KEY);
+    if (!valid) return json({ error: "Invalid request signature" }, 401);
+    let interaction;
+    try { interaction = JSON.parse(rawBody); }
+    catch { return json({ error: "Invalid JSON" }, 400); }
+    try {
+      return await handleInteraction(interaction, env);
+    } catch (error) {
+      console.error("interaction_failed", { name: error?.name || "Error" });
+      return json({ type: 4, data: { content: "系統暫時出現問題，請稍後再試。", flags: 64 } });
+    }
+  }
+};
