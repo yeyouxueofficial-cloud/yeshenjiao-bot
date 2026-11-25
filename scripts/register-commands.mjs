@@ -15,10 +15,11 @@ const commands = [
     str("role_ids", "可查看的身分組 ID（逗號分隔；留空代表所有成員）", false, 400)
   ] },
   { name: "kb-archive", description: "管理員封存知識庫文章", options: [str("article_id", "文章編號", true, 64)] },
-  { name: "apply", description: "提交一份申請", options: [str("form_key", "表單代號（由管理方設定）", true, 40), str("answers", "申請內容", true, 1500)] },
+  { name: "apply", description: "開啟申請表並提交一份申請", options: [str("form_key", "表單代號（由管理方設定）", true, 40)] },
   { name: "form-create", description: "管理員建立申請表", options: [
     str("form_key", "表單代號，只可使用小寫英數字、底線及連字號", true, 40),
-    str("title", "表單標題", true, 100), str("description", "表單簡介", false, 300)
+    str("title", "表單標題", true, 100), str("description", "表單簡介", false, 300),
+    str("fields", "欄位格式：姓名:short;申請原因:paragraph（1 至 5 欄）", false, 1000)
   ] },
   { name: "form-toggle", description: "管理員開啟或暫停申請表", options: [
     str("form_key", "表單代號", true, 40),
