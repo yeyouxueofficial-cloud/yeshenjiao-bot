@@ -102,5 +102,5 @@ test("dashboard page includes the management sections and same-origin API client
   assert.match(html, /成員服務/);
   assert.match(html, /匿名意見/);
   assert.match(html, /知識庫/);
-  assert.match(html, /api\\("/api/admin/overview"\\)/);
+  assert.ok(html.includes('api("/api/admin/overview")'));
 });
