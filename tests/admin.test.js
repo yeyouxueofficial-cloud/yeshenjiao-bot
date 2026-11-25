@@ -108,6 +108,13 @@ test("dashboard page includes the management sections and same-origin API client
   assert.match(html, /匿名意見/);
   assert.match(html, /知識庫/);
   assert.ok(html.includes('api("/api/admin/overview")'));
+  assert.match(html, /applicationSearch/);
+  assert.match(html, /caseSearch/);
+  assert.match(html, /suggestionSearch/);
+  assert.match(html, /knowledgeSearch/);
+  assert.match(html, /themeToggle/);
+  assert.match(html, /MutationObserver/);
+  assert.match(html, /color-scheme:dark/);
 });
 
 test("dashboard logout deletes the session and records an audit event", async () => {
