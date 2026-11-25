@@ -26,6 +26,10 @@ const commands = [
     str("title", "表單標題", true, 100), str("description", "表單簡介", false, 300),
     str("fields", "欄位格式：姓名:short;申請原因:paragraph（1 至 5 欄）", false, 1000)
   ] },
+  { name: "form-edit", description: "管理員修改申請表標題及欄位", options: [
+    str("form_key", "表單代號", true, 40), str("title", "表單標題", true, 100),
+    str("description", "表單簡介", false, 300), str("fields", "欄位格式：姓名:short;申請原因:paragraph", true, 1000)
+  ] },
   { name: "form-toggle", description: "管理員開啟或暫停申請表", options: [
     str("form_key", "表單代號", true, 40),
     { name: "enabled", description: "表單狀態", type: 3, required: true, choices: [{ name: "開放", value: "on" }, { name: "暫停", value: "off" }] }
@@ -53,12 +57,16 @@ const commands = [
       { name: "待處理", value: "open" }, { name: "處理中", value: "in_progress" },
       { name: "等待成員回覆", value: "waiting_member" }, { name: "已解決", value: "resolved" }, { name: "已關閉", value: "closed" }
     ] },
-    str("reply", "給成員的公開回覆（可留空）", false, 1000)
+    str("reply", "給成員的公開回覆（可留空）", false, 1000),
+    str("internal_note", "只供工作人員查看的內部備註（可留空）", false, 1000)
   ] },
   { name: "my-cases", description: "查看自己的服務案件" },
   { name: "suggest-status", description: "查閱自己提交的匿名意見狀態", options: [str("suggestion_id", "提交時收到的意見編號", true, 64)] },
   { name: "suggest", description: "匿名提交意見", options: [
     str("category", "意見類別", true, 40), str("content", "意見內容", true, 1500)
+  ] },
+  { name: "suggest-disclose", description: "最高權限管理員按理由披露匿名意見提交者身份", options: [
+    str("suggestion_id", "匿名意見編號", true, 64), str("reason", "具體披露理由（至少 20 字）", true, 500)
   ] },
   { name: "suggest-queue", description: "工作人員查看匿名意見" },
   { name: "suggest-update", description: "工作人員更新意見狀態及公開回覆", options: [
