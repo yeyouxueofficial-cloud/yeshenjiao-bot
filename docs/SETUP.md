@@ -18,7 +18,8 @@
 3. 產生身份加密金鑰：`openssl rand -base64 32`，稍後用作 Worker secret `SUGGESTION_IDENTITY_KEY`。
 4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
 5. 設定 Worker secret：`DISCORD_APPLICATION_PUBLIC_KEY`。
-6. 設定 Worker variables：`DISCORD_GUILD_ID`（指定伺服器 ID）、`ADMIN_ROLE_IDS`（一般管理角色 ID）、`IDENTITY_DISCLOSURE_ROLE_IDS`（最高權限身份披露角色 ID，逗號分隔）。
+6. 設定 Worker variables：`DISCORD_GUILD_ID`（指定伺服器 ID）、`ADMIN_ROLE_IDS`（一般管理角色 ID）、`IDENTITY_DISCLOSURE_ROLE_IDS`（最高權限身份披露角色 ID，逗號分隔）、`DISCORD_CLIENT_ID` 及 `DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。
+7. 設定 Worker secrets：`DISCORD_CLIENT_SECRET`、`DISCORD_APPLICATION_PUBLIC_KEY` 及 `SUGGESTION_IDENTITY_KEY`。
 7. 執行 `npx wrangler secret put SUGGESTION_IDENTITY_KEY`，貼上剛才產生的金鑰。
 8. 執行 `npx wrangler deploy`。
 
