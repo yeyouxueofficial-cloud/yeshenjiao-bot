@@ -257,8 +257,8 @@ test("case internal notes are stored separately from member-visible replies", as
     { name: "reply", value: "已收到" }, { name: "internal_note", value: "需要管理層跟進" }
   ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
   assert.match(await read(response), /內部備註已記錄/);
-  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "已收到" && x.args[4] === 0));
-  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "需要管理層跟進" && x.args[4] === 1));
+  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "已收到" && /VALUES \\(\\?, \\?, \\?, \\?, 0\\)/.test(x.sql)));
+  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "需要管理層跟進" && /VALUES \\(\\?, \\?, \\?, \\?, 1\\)/.test(x.sql)));
 });
 
 test("anonymous identity disclosure requires a dedicated role and a reason", async () => {
