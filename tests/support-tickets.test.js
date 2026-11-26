@@ -250,3 +250,61 @@ test("staff can change ticket priority and audit the transition", async () => {
     assert.match(statements[1].sql, /'priority_changed'/);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("support staff can view a prioritized ticket queue without exposing descriptions", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "Renamed Support Team" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  let query = "";
+  let args = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql,
+        bind(...values) { args = values; return this; },
+        async all() {
+          query = sql;
+          return { results: [
+            { id: "tkt_urgent", category: "bug", subject: "登入錯誤", status: "open", priority: "urgent", assigned_to: null, created_at: "2026-11-26T10:00:00Z" },
+            { id: "tkt_normal", category: "general", subject: "一般問題", status: "in_progress", priority: "normal", assigned_to: "staff-1", created_at: "2026-11-26T11:00:00Z" }
+          ] };
+        }
+      };
+    }
+  };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-queue", {}, "staff-1");
+    const content = (await response.json()).data.content;
+    assert.match(content, /案件隊列/);
+    assert.match(content, /tkt_urgent/);
+    assert.match(content, /tkt_normal/);
+    assert.match(content, /緊急/);
+    assert.match(content, /尚未接手/);
+    assert.match(content, /已接手/);
+    assert.match(query, /ORDER BY CASE priority/);
+    assert.match(query, /WHERE guild_id=\?/);
+    assert.match(query, /LIMIT 10/);
+    assert.doesNotMatch(query, /description/);
+    assert.deepEqual(args, [interaction.guild_id]);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("non-staff members cannot view the support ticket queue", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "Renamed Support Team" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  const DB = { prepare() { throw new Error("ticket queue query must not run for non-staff"); } };
+  try {
+    const response = await handleSupportTicketCommand(interaction, { ...env, DB }, "ticket-queue", {}, "member-1");
+    assert.match((await response.json()).data.content, /只有獲授權的支援工作人員/);
+  } finally { globalThis.fetch = originalFetch; }
+});
