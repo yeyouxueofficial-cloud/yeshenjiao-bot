@@ -13,7 +13,7 @@
 
 ## 1. 確認 Worker 網域及既有獨立 D1
 
-Cloudflare 帳戶目前已啟用的 workers.dev 子網域為 `yeshenjiao.workers.dev`（由現有 Staff Hub Worker 網址確認）。夜神小助手 Worker 名稱固定為 `yeshenjiao-bot`，因此預定網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev`，OAuth 回調網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`。
+Cloudflare 帳戶目前已啟用的 workers.dev 子網域為 `yeshenjiao.workers.dev`（由現有 Staff Hub Worker 網址確認）。夜神 Worker 名稱固定為 `yeshenjiao-bot`，因此預定網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev`，OAuth 回調網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`。
 
 **不要建立或修改 Staff Hub Worker。** 不需要在 Dashboard 手動建立空白應用程式；執行 Wrangler 部署時，Cloudflare 會依 `wrangler.toml` 的 `name = "yeshenjiao-bot"` 建立獨立 Worker。
 
