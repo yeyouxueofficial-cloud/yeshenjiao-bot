@@ -1,6 +1,7 @@
 import { json, safeText, makeId } from "./security.js";
 import { handleModerationCommand } from "./moderation.js";
 import { discordApiFetch } from "./discord-api.js";
+import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "./support-tickets.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -149,7 +150,7 @@ export async function handleInteraction(interaction, env, ctx) {
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) {
-    if (!isPrimaryGuild) return reply("官方支援中心暫未開放表單提交，請使用支援頻道。");
+    if (isSupportGuild) return handleSupportTicketModalSubmit(interaction, env, userId);
     return handleApplicationModalSubmit(interaction, env, userId);
   }
   const command = getCommandData(interaction);
@@ -172,6 +173,7 @@ export async function handleInteraction(interaction, env, ctx) {
       "",
       "目前官方支援中心正分階段啟用；資料及管理功能完成隔離測試後才會開放。"
     ].join("\n"));
+    if (name === "ticket-open" || name === "ticket-close") return handleSupportTicketCommand(interaction, env, name, o, userId);
     if (name === "support") return embedReply("夜神小助手｜取得支援", [
       "請先在「🙋｜使用者提問」描述問題。",
       "如遇程式錯誤，請使用「🐛｜錯誤回報」並附上重現步驟。",
