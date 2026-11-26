@@ -15,11 +15,17 @@ export default {
       const adminRoles = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
       const disclosureRoles = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
       let databaseReady = false;
-      try { databaseReady = Boolean((await env.DB?.prepare("SELECT 1 AS ok").first())?.ok === 1); } catch {}
+      let databaseSchemaReady = false;
+      try {
+        databaseReady = Boolean((await env.DB?.prepare("SELECT 1 AS ok").first())?.ok === 1);
+        const schema = await env.DB?.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type='table' AND name IN ('audit_logs','knowledge_articles','applications','service_cases','service_case_messages','suggestions','suggestion_identity','identity_disclosure_audit','processed_interactions','application_forms','application_events','suggestion_events','admin_sessions','moderation_warnings','support_tickets','support_ticket_audit','rate_limits')").first();
+        databaseSchemaReady = Number(schema?.count) >= 17;
+      } catch {}
       let redirectReady = false;
       try { const redirect = new URL(env.DASHBOARD_REDIRECT_URI || ""); redirectReady = redirect.protocol === "https:" && redirect.pathname === "/auth/callback"; } catch {}
       const checks = {
         database: databaseReady,
+        databaseSchema: databaseSchemaReady,
         discordPublicKey: /^[0-9a-f]{64}$/i.test(env.DISCORD_APPLICATION_PUBLIC_KEY || ""),
         guildId: /^\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
         supportGuildId: /^\d{17,20}$/.test(env.SUPPORT_GUILD_ID || ""),
