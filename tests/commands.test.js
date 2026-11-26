@@ -34,7 +34,7 @@ test("slash commands are grouped into concise service categories", () => {
     'name: "moderation", localizedName: "伺服器管理"',
     'name: "staff-tools", localizedName: "工作人員工具"'
   ]) assert.ok(commands.includes(group), "Missing command group: " + group);
-  assert.match(commands, /type: 2,[\s\S]*options: group\.commands\.map\(name => \(\{ type: 1,/);
+  assert.match(commands, /type: 1,\s*name: group\.name,[\s\S]*options: group\.commands\.map/);
   assert.match(commands, /registeredCommands/);
   assert.match(commands, /Every non-basic command must appear exactly once|every non-basic command must appear exactly once/i);
 });
