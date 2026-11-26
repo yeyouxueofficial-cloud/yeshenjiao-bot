@@ -92,3 +92,23 @@ test("unknown public paths return a real 404 response", async () => {
   assert.equal(response.status, 404);
   assert.match(await response.text(), /找不到這個頁面/);
 });
+
+
+test("public pages provide a focusable main landmark and an accessible mobile navigation toggle", async () => {
+  const response = publicSiteResponse(new Request("https://bot.example/"));
+  const html = await response.text();
+  assert.match(html, /<main id="main-content" tabindex="-1">/);
+  assert.match(html, /<a class="skip" href="#main-content">/);
+  assert.match(html, /<button class="menu" id="menu" type="button" aria-controls="links" aria-expanded="false"/);
+  assert.match(html, /<nav class="links" id="links" aria-label="主要導覽">/);
+  assert.match(html, /event\.key==="Escape"/);
+  assert.match(html, /menu\.focus\(\)/);
+  assert.match(html, /links\.addEventListener\("click"/);
+});
+
+test("inner public pages do not nest main landmarks", async () => {
+  const response = publicSiteResponse(new Request("https://bot.example/features"));
+  const html = await response.text();
+  assert.equal((html.match(/<main\b/g) || []).length, 1);
+  assert.match(html, /<div class="page-main">/);
+});
