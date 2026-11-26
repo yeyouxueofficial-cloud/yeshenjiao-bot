@@ -174,7 +174,7 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     if (name === "ticket-claim") {
       if (ticket.assigned_to && ticket.assigned_to !== userId) return reply("此案件已由另一位工作人員接手。");
       const claimed = await env.DB.prepare(
-        "UPDATE support_tickets SET assigned_to=?, status='in_progress', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status IN ('open','in_progress') AND (assigned_to IS NULL OR assigned_to=?)"
+        "UPDATE support_tickets SET assigned_to=?, status='in_progress', first_claimed_at=COALESCE(first_claimed_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status IN ('open','in_progress') AND (assigned_to IS NULL OR assigned_to=?)"
       ).bind(userId, ticket.id, interaction.guild_id, userId).run();
       if (!claimed.meta?.changes) return reply("此案件剛剛已由其他工作人員接手，請重新查看案件狀態。");
       await env.DB.prepare(
@@ -211,7 +211,7 @@ export async function handleSupportTicketCommand(interaction, env, name, options
       });
       if (!lock.ok) return reply("無法鎖定案件頻道，請檢查 Bot 的管理頻道權限。");
       await env.DB.batch([
-        env.DB.prepare("UPDATE support_tickets SET status='closed', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=?").bind(ticket.id, interaction.guild_id),
+        env.DB.prepare("UPDATE support_tickets SET status='closed', closed_at=COALESCE(closed_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status IN ('creating','open','in_progress')").bind(ticket.id, interaction.guild_id),
         env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action) VALUES (?, ?, ?, ?, 'closed')").bind(makeId("sta"), interaction.guild_id, ticket.id, userId)
       ]);
       return reply("支援案件已關閉：" + ticket.id);
