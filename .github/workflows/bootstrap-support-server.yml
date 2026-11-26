@@ -1,0 +1,34 @@
+name: Bootstrap Official Support Server
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/bootstrap-support-server.mjs"
+      - ".github/workflows/bootstrap-support-server.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yeshenjiao-support-server-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Build official support server structure
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_SUPPORT_INVITE_CODE: "4wZQMfSTbz"
+        run: node scripts/bootstrap-support-server.mjs
