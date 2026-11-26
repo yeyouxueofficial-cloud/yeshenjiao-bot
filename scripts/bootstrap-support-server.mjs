@@ -81,6 +81,14 @@ export async function bootstrapSupportServer({ token, guildId, inviteCode, fetch
     roleByName.set(role.name, role);
     createdRoles.push(role.name);
   }
+  const ownerRole = roleByName.get("👑｜伺服器負責人");
+  if (guild.owner_id && ownerRole) {
+    const ownerMember = await request("/guilds/" + guildId + "/members/" + guild.owner_id);
+    if (!(ownerMember.roles || []).includes(ownerRole.id)) {
+      await request("/guilds/" + guildId + "/members/" + guild.owner_id + "/roles/" + ownerRole.id, { method: "PUT" });
+      log("Assigned the server-owner role to the verified guild owner.");
+    }
+  }
   const staffRoles = SUPPORT_ROLES.slice(0, 5).map(spec => roleByName.get(spec.name)).filter(Boolean);
   const channelsByKey = new Map(channels.map(channel => [`${channel.parent_id || "root"}:${channel.name}`, channel]));
   const createdChannels = [];
