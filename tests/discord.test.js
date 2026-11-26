@@ -54,7 +54,7 @@ test("staff can send an embed only to a channel in the current guild with mentio
     assert.equal(payload.embeds[0].description, "伺服器公告內容");
     assert.deepEqual(payload.allowed_mentions, { parse: [] });
     assert.equal(auditWrites.length, 1);
-    assert.match(auditWrites[0].sql, /message\\.sent/);
+    assert.match(auditWrites[0].sql, /message\.sent/);
     assert.equal(auditWrites[0].args[1], "staff-1");
     assert.equal(auditWrites[0].args[2], "12345678901234567");
     assert.doesNotMatch(auditWrites[0].args[3], /伺服器公告內容/);
