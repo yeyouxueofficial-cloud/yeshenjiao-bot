@@ -46,16 +46,14 @@ test("all grouped command categories have Traditional Chinese localizations", ()
 
 
 test("moderation commands provide a Discord member picker and bounded batch ID input", () => {
-  assert.match(commands, /const memberOption = \{ name: "member"[^\n]*type: 6, required: false \}/);
-  assert.match(commands, /const userIdOption = \{ name: "user_id"[^\n]*type: 3, required: false/);
-  assert.match(commands, /const userIdsOption = \{ name: "user_ids"[^\n]*最多 10 位/);
+  assert.match(commands, /const memberOption = \\{ name: "member"[^\\n]*type: 6, required: false \\}/);
+  assert.match(commands, /const userIdOption = \\{ name: "user_id"[^\\n]*type: 3, required: false/);
+  assert.match(commands, /const userIdsOption = \\{ name: "user_ids"[^\\n]*最多 10 位/);
   for (const name of ["mod-warn", "mod-timeout", "mod-untimeout", "mod-kick", "mod-ban", "mod-voice-mute", "mod-voice-unmute"]) {
-    const index = commands.indexOf('name: "' + name + '"');
-    assert.ok(index >= 0, "Missing " + name);
-    const end = commands.indexOf("},", index);
-    const definition = commands.slice(index, end > index ? end : index + 1200);
-    assert.match(definition, /memberOption/);
-    assert.match(definition, /userIdsOption/);
+    const line = commands.split("\\n").find(item => item.includes('name: "' + name + '"'));
+    assert.ok(line, "Missing " + name);
+    assert.match(line, /memberOption/);
+    assert.match(line, /userIdsOption/);
   }
   assert.match(commands, /伺服器外使用者/);
 });
