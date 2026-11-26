@@ -118,26 +118,14 @@ const commandLabels = {
   suggest: "匿名提交意見", "suggest-disclose": "披露匿名身份",
   "suggest-queue": "匿名意見列表", "suggest-update": "更新匿名意見"
 };
-const optionLabels = {
-  user: "目標成員 ID", amount: "清除數量", minutes: "禁言分鐘數", warning_id: "警告編號", delete_days: "刪除訊息天數",
-  keyword: "搜尋關鍵字", channel: "目標頻道", content: "訊息內容", embed: "使用嵌入卡片", category: "分類", title: "標題", body: "內容",
-  role_ids: "可見身分組", article_id: "文章編號", form_key: "表單代號",
-  description: "表單簡介", fields: "表單欄位", enabled: "開放狀態",
-  application_id: "申請編號", action: "審核動作", note: "審核說明",
-  case_id: "案件編號", subject: "案件主旨", message: "補充訊息",
-  status: "處理狀態", reply: "公開回覆", internal_note: "內部備註",
-  suggestion_id: "意見編號", reason: "披露理由", content: "意見內容",
-  public_reply: "公開回覆"
-};
 for (const command of commands) {
   const localizedName = commandLabels[command.name];
   if (!localizedName) throw new Error("Missing Traditional Chinese command name: " + command.name);
   command.name_localizations = { "zh-TW": localizedName };
   command.description_localizations = { "zh-TW": command.description };
   for (const option of command.options || []) {
-    const optionName = option.name === "description" && command.name.startsWith("form-") ? "表單簡介" : option.name === "description" ? "問題描述" : optionLabels[option.name];
-    if (!optionName) throw new Error("Missing Traditional Chinese option name: " + command.name + "." + option.name);
-    option.name_localizations = { "zh-TW": optionName };
+    // Discord validates option-name localizations against identifier syntax.
+    // Keep stable ASCII option names (user, reason, etc.) and localize their descriptions instead.
     option.description_localizations = { "zh-TW": option.description };
     if (option.choices) {
       for (const choice of option.choices) choice.name_localizations = { "zh-TW": choice.name };
