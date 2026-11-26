@@ -248,24 +248,51 @@ export async function handleAdminRequest(request, env) {
     if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DASHBOARD_REDIRECT_URI || !env.DISCORD_GUILD_ID || !env.DB) {
       return redirect("/admin?error=oauth_config", { "Set-Cookie": clearState });
     }
-    const tokenResponse = await fetch("https://discord.com/api/v10/oauth2/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        client_id: env.DISCORD_CLIENT_ID,
-        client_secret: env.DISCORD_CLIENT_SECRET,
-        grant_type: "authorization_code",
-        code,
-        redirect_uri: env.DASHBOARD_REDIRECT_URI
-      })
-    });
+    // Bound external OAuth calls so a Discord network stall cannot consume the
+    // Worker request budget or leave the browser waiting indefinitely.
+    let tokenResponse;
+    try {
+      tokenResponse = await fetch("https://discord.com/api/v10/oauth2/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: env.DISCORD_CLIENT_ID,
+          client_secret: env.DISCORD_CLIENT_SECRET,
+          grant_type: "authorization_code",
+          code,
+          redirect_uri: env.DASHBOARD_REDIRECT_URI
+        }),
+        signal: AbortSignal.timeout(8000)
+      });
+    } catch {
+      return redirect("/admin?error=oauth_exchange", { "Set-Cookie": clearState });
+    }
     if (!tokenResponse.ok) return redirect("/admin?error=oauth_exchange", { "Set-Cookie": clearState });
-    const token = await tokenResponse.json();
-    const userResponse = await fetch("https://discord.com/api/v10/users/@me", { headers: { Authorization: `Bearer ${token.access_token}` } });
-    const memberResponse = await fetch(`https://discord.com/api/v10/users/@me/guilds/${env.DISCORD_GUILD_ID}/member`, { headers: { Authorization: `Bearer ${token.access_token}` } });
+    const token = await tokenResponse.json().catch(() => null);
+    if (typeof token?.access_token !== "string" || !token.access_token) {
+      return redirect("/admin?error=oauth_exchange", { "Set-Cookie": clearState });
+    }
+    let userResponse, memberResponse;
+    try {
+      [userResponse, memberResponse] = await Promise.all([
+        fetch("https://discord.com/api/v10/users/@me", {
+          headers: { Authorization: `Bearer ${token.access_token}` },
+          signal: AbortSignal.timeout(8000)
+        }),
+        fetch(`https://discord.com/api/v10/users/@me/guilds/${env.DISCORD_GUILD_ID}/member`, {
+          headers: { Authorization: `Bearer ${token.access_token}` },
+          signal: AbortSignal.timeout(8000)
+        })
+      ]);
+    } catch {
+      return redirect("/admin?error=guild_access", { "Set-Cookie": clearState });
+    }
     if (!userResponse.ok || !memberResponse.ok) return redirect("/admin?error=guild_access", { "Set-Cookie": clearState });
-    const user = await userResponse.json();
-    const member = await memberResponse.json();
+    const user = await userResponse.json().catch(() => null);
+    const member = await memberResponse.json().catch(() => null);
+    if (typeof user?.id !== "string" || !Array.isArray(member?.roles)) {
+      return redirect("/admin?error=guild_access", { "Set-Cookie": clearState });
+    }
     const allowed = allowedRoles(env);
     if (!allowed.length || !(member.roles || []).some(role => allowed.includes(role))) return redirect("/admin?error=forbidden", { "Set-Cookie": clearState });
     await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')").run();
