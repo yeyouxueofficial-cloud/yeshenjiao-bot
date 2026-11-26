@@ -94,13 +94,17 @@ async function api(request, env, url) {
     const status = safeText(body?.status, 24).trim();
     const note = safeText(body?.note || "", 500).trim();
     if (!id || !["reviewing", "needs_info", "approved", "rejected"].includes(status)) return json({ error: "invalid_input" }, 400);
-    const current = await env.DB.prepare("SELECT id, status FROM applications WHERE id=?").bind(id).first();
-    if (!current || ["approved", "rejected", "withdrawn"].includes(current.status)) return json({ error: "not_found_or_closed" }, 404);
-    await env.DB.batch([
-      env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status, session.userId, note, id),
-      env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)").bind(makeId("ape"), id, session.userId, status, note),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'application.reviewed', 'application', ?, ?)").bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
+    // Claim the transition atomically: concurrent moderators cannot create duplicate
+    // review events or audit records for a terminal application.
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status NOT IN ('approved','rejected','withdrawn')")
+        .bind(status, session.userId, note, id),
+      env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type, note) SELECT ?, ?, ?, ?, ? WHERE changes() > 0")
+        .bind(makeId("ape"), id, session.userId, status, note),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'application.reviewed', 'application', ?, ? WHERE changes() > 0")
+        .bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
     ]);
+    if (!results?.[0]?.meta?.changes) return json({ error: "not_found_or_closed" }, 404);
     return json({ ok: true });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/cases") {
@@ -124,10 +128,11 @@ async function api(request, env, url) {
     const statements = [
       env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status, session.userId, id)
     ];
-    if (reply) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)").bind(makeId("cmsg"), id, session.userId, reply));
-    if (internalNote) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 1)").bind(makeId("cmsg"), id, session.userId, internalNote));
-    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'case.updated', 'service_case', ?, ?)").bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard", hasPublicReply: Boolean(reply), hasInternalNote: Boolean(internalNote) })));
-    await env.DB.batch(statements);
+    if (reply) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) SELECT ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=?)").bind(makeId("cmsg"), id, session.userId, reply, id));
+    if (internalNote) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) SELECT ?, ?, ?, ?, 1 WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=?)").bind(makeId("cmsg"), id, session.userId, internalNote, id));
+    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'case.updated', 'service_case', ?, ? WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=?)").bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard", hasPublicReply: Boolean(reply), hasInternalNote: Boolean(internalNote) }), id));
+    const results = await env.DB.batch(statements);
+    if (!results?.[0]?.meta?.changes) return json({ error: "not_found" }, 404);
     return json({ ok: true });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/suggestions") {
@@ -147,10 +152,13 @@ async function api(request, env, url) {
     if (!id || !["received", "reviewing", "planned", "declined", "completed"].includes(status)) return json({ error: "invalid_input" }, 400);
     const result = await env.DB.batch([
       env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status, publicReply || null, id),
-      env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)").bind(makeId("sge"), id, session.userId, status, publicReply),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'suggestion.updated', 'suggestion', ?, ?)").bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
+      env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type, note) SELECT ?, ?, ?, ?, ? WHERE changes() > 0")
+        .bind(makeId("sge"), id, session.userId, status, publicReply),
+      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'suggestion.updated', 'suggestion', ?, ? WHERE changes() > 0")
+        .bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
     ]);
-    return json({ ok: true, results: result });
+    if (!result?.[0]?.meta?.changes) return json({ error: "not_found" }, 404);
+    return json({ ok: true });
   }
   if (request.method === "POST" && url.pathname === "/api/admin/knowledge/archive") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
