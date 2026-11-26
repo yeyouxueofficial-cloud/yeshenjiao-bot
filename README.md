@@ -1,6 +1,6 @@
 # 夜神
 
-夜神教 Discord 伺服器的獨立服務機器人。此專案與 Staff Hub 分開部署、分開儲存資料，不會共用 Staff Hub 的 Cloudflare Worker 或 D1 資料庫。
+主社群 Discord 伺服器的獨立服務機器人。此專案與 Staff Hub 分開部署、分開儲存資料，不會共用 Staff Hub 的 Cloudflare Worker 或 D1 資料庫。
 
 ## 功能範圍
 
