@@ -541,13 +541,9 @@ test("grouped knowledge command resolves its nested subcommand and options", asy
     data: {
       name: "knowledge",
       options: [{
-        type: 2,
-        name: "knowledge",
-        options: [{
-          type: 1,
-          name: "kb-search",
-          options: [{ type: 3, name: "keyword", value: "指南" }]
-        }]
+        type: 1,
+        name: "kb-search",
+        options: [{ type: 3, name: "keyword", value: "指南" }]
       }]
     }
   }, { DISCORD_GUILD_ID: "guild-allowed", DB });
@@ -568,12 +564,11 @@ test("grouped service-case creation writes the case, public opening message, and
   const response = await handleInteraction({
     ...base,
     data: { name: "cases", options: [{
-      type: 2, name: "cases",
-      options: [{ type: 1, name: "case-create", options: [
+      type: 1, name: "case-create", options: [
         { type: 3, name: "category", value: "網站問題" },
         { type: 3, name: "subject", value: "登入遇到問題" },
         { type: 3, name: "description", value: "無法登入管理中心" }
-      ] }]
+      ]
     }] }
   }, { DISCORD_GUILD_ID: "guild-allowed", DB });
   const message = await read(response);
@@ -602,11 +597,10 @@ test("grouped anonymous suggestion creation encrypts identity and never writes i
   const response = await handleInteraction({
     ...base,
     data: { name: "feedback", options: [{
-      type: 2, name: "feedback",
-      options: [{ type: 1, name: "suggest", options: [
+      type: 1, name: "suggest", options: [
         { type: 3, name: "category", value: "功能建議" },
         { type: 3, name: "content", value: "希望新增搜尋功能" }
-      ] }]
+      ]
     }] }
   }, { DISCORD_GUILD_ID: "guild-allowed", DB, SUGGESTION_IDENTITY_KEY: key });
   const message = await read(response);
