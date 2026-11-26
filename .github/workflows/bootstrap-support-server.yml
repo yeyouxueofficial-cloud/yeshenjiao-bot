@@ -30,5 +30,5 @@ jobs:
       - name: Build official support server structure
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          DISCORD_SUPPORT_INVITE_CODE: "4wZQMfSTbz"
+          SUPPORT_GUILD_ID: "1575467272695451788"
         run: node scripts/bootstrap-support-server.mjs
