@@ -204,8 +204,8 @@ export async function handleSupportTicketCommand(interaction, env, name, options
         (index + 1) + ". **" + (priorityLabels[row.priority] || "一般") + "** · " +
         (categoryLabels[row.category] || "其他") + " · " + (statusLabels[row.status] || row.status) +
         (row.assigned_to ? " · 已接手" : " · 尚未接手") +
-        "\n案件：" + safeInline(row.id) + " · " + safeInline(row.subject) +
-        "\n建立：" + safeInline(row.created_at || "時間未知")
+        "\n案件：" + safeText(row.id, 64) + " · " + safeInline(row.subject) +
+        "\n建立：" + safeText(row.created_at || "時間未知", 40)
       ),
       "",
       "只顯示案件識別、分類、狀態及負責情況；不會在隊列中展示成員描述或內部對話。",
