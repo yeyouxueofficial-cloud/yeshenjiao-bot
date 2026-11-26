@@ -31,6 +31,42 @@ function splitMessage(text, limit) {
   return chunks;
 }
 
+
+function deferSlowCommand(interaction, env, ctx, execute) {
+  const applicationId = interaction.application_id || env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
+  if (typeof ctx?.waitUntil !== "function" || !interaction.token || !/^\\d{17,20}$/.test(applicationId || "")) {
+    return execute();
+  }
+  const endpoint = `https://discord.com/api/v10/webhooks/${applicationId}/${encodeURIComponent(interaction.token)}/messages/@original`;
+  const task = (async () => {
+    try {
+      const response = await execute();
+      const payload = await response.json();
+      const { flags: _flags, ...editData } = payload?.data || {};
+      const edited = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...editData, allowed_mentions: { parse: [] } })
+      });
+      if (!edited.ok) throw new Error(`discord_webhook_edit_${edited.status}`);
+    } catch (error) {
+      console.error("deferred_interaction_failed", { name: error?.name || "Error" });
+      try {
+        await fetch(endpoint, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: "操作未能完成，請稍後檢查紀錄；如涉及管理操作，請先確認操作結果，避免重複執行。",
+            allowed_mentions: { parse: [] }
+          })
+        });
+      } catch {}
+    }
+  })();
+  ctx.waitUntil(task);
+  return json({ type: 5, data: { flags: EPHEMERAL } });
+}
+
 async function decryptIdentity(encrypted, env) {
   if (!env.SUGGESTION_IDENTITY_KEY) throw new Error("identity_encryption_not_configured");
   const raw = Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY), c => c.charCodeAt(0));
@@ -87,7 +123,7 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
   return reply(`申請已提交。\n編號：${id}\n可使用 /my-applications 查看進度。`);
 }
 
-export async function handleInteraction(interaction, env) {
+export async function handleInteraction(interaction, env, ctx) {
   if (interaction.type === 1) return json({ type: 1 });
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   if (!env.DISCORD_GUILD_ID || interaction.guild_id !== env.DISCORD_GUILD_ID) return reply("此指令只可在指定伺服器內使用。");
@@ -97,11 +133,11 @@ export async function handleInteraction(interaction, env) {
   const name = interaction.data?.name;
   const o = getOptions(interaction);
 
-  if (name.startsWith("mod-")) return handleModerationCommand(interaction, env, name, o, userId);
+  if (name.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, name, o, userId));
 
   if (name === "ping") return reply("🏓 夜神小助手運作正常。");
 
-  if (name === "message-send") {
+  if (name === "message-send") return deferSlowCommand(interaction, env, ctx, async () => {
     if (!isStaff(interaction, env)) return reply("你沒有權限使用發送訊息功能。");
     const channelId = safeText(o.channel, 20).trim();
     const content = safeText(o.content, 6000).trim();
@@ -141,7 +177,7 @@ export async function handleInteraction(interaction, env) {
     }
     const first = sentMessages[0];
     return embedReply("訊息已發送", `已成功發送至 <#${channelId}>，共 ${sentMessages.length} 則${useEmbed ? " Embed 卡片" : "訊息"}。\n[查看第一則訊息](https://discord.com/channels/${interaction.guild_id}/${channelId}/${first.id})`, 0x57F287);
-  }
+  });
 
   if (name === "help") return embedReply("夜神小助手｜指令使用指南", [
     "**基本功能**",
