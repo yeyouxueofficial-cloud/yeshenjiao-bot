@@ -149,7 +149,7 @@ if (assignedCommands.length !== commands.length - 2 || new Set(assignedCommands)
 const registeredCommands = [
   ...commands.filter(command => ["ping", "help"].includes(command.name)),
   ...commandGroups.map(group => ({
-    type: 2,
+    type: 1,
     name: group.name,
     description: group.description,
     name_localizations: { "zh-TW": group.localizedName },
