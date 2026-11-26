@@ -114,8 +114,8 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
         allowed_mentions: { parse: [] }
       })
     });
-    if (!openingMessage.ok) throw new Error("ticket_opening_message_" + openingMessage.status);
-    return reply("支援案件已建立.\n案件編號：" + ticketId + "\n私人頻道：" + channel.name + "\n工作人員回覆會在此頻道進行。");
+    if (!openingMessage.ok) console.error("support_ticket_opening_message_failed", { status: openingMessage.status, ticketId });
+    return reply("支援案件已建立。\\n案件編號：" + ticketId + "\\n私人頻道：" + channel.name + "\\n工作人員回覆會在此頻道進行。" + (openingMessage.ok ? "" : "\\n\\n提示：開場訊息未能自動發送，你仍可直接在頻道描述問題。"));
   } catch (error) {
     if (channel?.id) {
       try { await discord(env, "/channels/" + channel.id, { method: "DELETE" }); } catch {}
