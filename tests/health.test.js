@@ -7,7 +7,9 @@ test("health endpoint reports missing configuration without exposing secrets", a
   const body = await response.json();
   assert.equal(response.status, 503);
   assert.equal(body.ok, false);
-  assert.ok(body.missing.includes("suggestionIdentityKey"));
+  assert.equal(body.status, "not_configured");
+  assert.equal(Object.hasOwn(body, "missing"), false);
+  assert.equal(JSON.stringify(body).includes("suggestionIdentityKey"), false);
   assert.equal(JSON.stringify(body).includes("DISCORD_APPLICATION_PUBLIC_KEY"), false);
 });
 
@@ -26,7 +28,7 @@ test("health endpoint reports ready only when every required setting is valid", 
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.ok, true);
-  assert.deepEqual(body.missing, []);
+  assert.equal(Object.hasOwn(body, "missing"), false);
 });
 
 test("interactions endpoint rejects oversized requests before signature processing", async () => {
