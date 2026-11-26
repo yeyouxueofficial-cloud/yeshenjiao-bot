@@ -40,7 +40,7 @@ const STAFF_CATEGORY = { name: "🔒｜工作人員專區", channels: [
 
 export async function bootstrapSupportServer({ token, guildId, inviteCode, fetchImpl = fetch, log = () => {} }) {
   if (!token || (!guildId && !inviteCode)) throw new Error("Missing bot token or support server ID");
-  if (guildId && !/^\\d{17,20}$/.test(guildId)) throw new Error("Invalid support server ID");
+  if (guildId && !/^\d{17,20}$/.test(guildId)) throw new Error("Invalid support server ID");
   const request = async (path, options = {}) => {
     const response = await fetchImpl(API + path, {
       ...options,
