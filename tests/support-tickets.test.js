@@ -48,6 +48,14 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
       return {
         sql, args: [],
         bind(...args) { this.args = args; return this; },
+        async first() {
+          if (this.sql.includes("SELECT id, status FROM support_tickets")) return null;
+          if (this.sql.includes("INSERT INTO rate_limits")) {
+            const now = Math.floor(Date.now() / 1000);
+            return { hits: 1, window_started_at: now, expires_at: now + 3600 };
+          }
+          return null;
+        },
         async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
       };
     },
