@@ -1,4 +1,5 @@
 import { json, safeText, makeId } from "./security.js";
+import { discordApiFetch } from "./discord-api.js";
 
 const reply = content => json({ type: 4, data: { content: safeText(content, 1900), flags: 64, allowed_mentions: { parse: [] } } });
 const PERMISSIONS = {
@@ -25,7 +26,7 @@ function auditReason(actorId, reason) {
 }
 async function discordRequest(env, path, options = {}) {
   const { reason, ...fetchOptions } = options;
-  return fetch(API + path, {
+  return discordApiFetch(API + path, {
     ...fetchOptions,
     headers: {
       Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
