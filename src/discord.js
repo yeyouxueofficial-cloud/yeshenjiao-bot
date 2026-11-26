@@ -171,7 +171,9 @@ export async function handleInteraction(interaction, env, ctx) {
       "**工作人員**",
       "內部頻道只對獲授權的工作人員角色開放。",
       "",
-      "目前官方支援中心正分階段啟用；資料及管理功能完成隔離測試後才會開放。"
+      "**目前已開放**：私人支援案件建立、接手、優先級及關閉。\n" +
+      "支援案件按伺服器範圍獨立記錄；主社群的申請、匿名意見及管理指令不會在此伺服器執行。\n" +
+      "尚未列出的管理功能暫未開放，請使用 `/support` 聯絡團隊。"
     ].join("\n"));
     if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority"].includes(name)) return handleSupportTicketCommand(interaction, env, name, o, userId);
     if (name === "support") return embedReply("夜神｜取得支援", [
