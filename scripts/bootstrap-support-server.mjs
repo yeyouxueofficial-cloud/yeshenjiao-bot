@@ -53,8 +53,12 @@ export async function bootstrapSupportServer({ token, inviteCode, fetchImpl = fe
   const inviteResponse = await fetchImpl(`${API}/invites/${encodeURIComponent(inviteCode)}?with_counts=true&with_expiration=true`);
   if (!inviteResponse.ok) throw new Error(`Cannot resolve support invite (${inviteResponse.status})`);
   const invite = await inviteResponse.json();
-  const guildId = invite.guild?.id;
-  if (!/^\\d{17,20}$/.test(guildId || "")) throw new Error("Invite does not resolve to a valid Discord server");
+  let guildId = invite.guild?.id || null;
+  if (!guildId && (invite.channel?.id || invite.channel_id)) {
+    const channel = await request(`/channels/${invite.channel?.id || invite.channel_id}`);
+    guildId = channel.guild_id || null;
+  }
+  if (!/^\\d{17,20}$/.test(guildId || "")) throw new Error("Invite does not expose a server ID or a bot-accessible invite channel; ask the server owner for the Server ID");
   if (invite.guild?.is_unavailable) throw new Error("Support server is temporarily unavailable");
   const guild = await request(`/guilds/${guildId}?with_counts=false`);
   const [channels, roles, botUser] = await Promise.all([
