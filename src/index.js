@@ -3,7 +3,7 @@ import { handleInteraction } from "./discord.js";
 import { handleAdminRequest } from "./admin.js";
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
       const keyBytes = (() => {
@@ -78,7 +78,7 @@ export default {
       }
     }
     try {
-      return await handleInteraction(interaction, env);
+      return await handleInteraction(interaction, env, ctx);
     } catch (error) {
       console.error("interaction_failed", { name: error?.name || "Error" });
       return json({ type: 4, data: { content: "系統暫時出現問題，請稍後再試。", flags: 64 } });
