@@ -11,6 +11,12 @@ test("closed applications do not show review actions and API errors are localize
   assert.match(html, /buttons\.forEach\(x=>\{x\.disabled=true/);
 });
 
+test("case and suggestion status selectors preserve API values and show localized labels", () => {
+  const html = dashboardHtml();
+  assert.equal((html.match(/<option value="'\\+st\\+'"/g) || []).length, 2);
+  assert.match(html, /statusName\\(st\\)/);
+});
+
 test("admin dashboard is served with restrictive security headers", async () => {
   const response = await handleAdminRequest(new Request("https://worker.example/admin"), {});
   assert.equal(response.status, 200);
