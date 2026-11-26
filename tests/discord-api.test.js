@@ -51,3 +51,29 @@ test("Discord API does not retry unsafe writes after a network exception", async
   }), /connection reset/);
   assert.equal(calls, 1);
 });
+
+test("Discord API does not retry before a long Retry-After header expires", async () => {
+  let calls = 0;
+  const response = await discordApiFetch("https://discord.com/api/v10/channels/1", {}, async () => {
+    calls++;
+    return new Response(JSON.stringify({ retry_after: 0.001 }), {
+      status: 429,
+      headers: { "Content-Type": "application/json", "Retry-After": "3" }
+    });
+  });
+  assert.equal(response.status, 429);
+  assert.equal(calls, 1);
+});
+
+test("Discord API does not retry when the JSON retry_after exceeds the bounded wait", async () => {
+  let calls = 0;
+  const response = await discordApiFetch("https://discord.com/api/v10/channels/1", {}, async () => {
+    calls++;
+    return new Response(JSON.stringify({ retry_after: 3 }), {
+      status: 429,
+      headers: { "Content-Type": "application/json" }
+    });
+  });
+  assert.equal(response.status, 429);
+  assert.equal(calls, 1);
+});
