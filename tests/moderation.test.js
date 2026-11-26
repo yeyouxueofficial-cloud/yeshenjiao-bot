@@ -75,6 +75,33 @@ test("voice mute and purge require their matching Discord permissions", async ()
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("warning revocation succeeds using only a warning ID and writes an audit record", async () => {
+  const writes = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async run() {
+          writes.push({ sql: this.sql, args: this.args });
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const response = await handleModerationCommand(
+    { ...base },
+    { ...envBase, DB },
+    "mod-revoke-warn",
+    { warning_id: "warn_123", reason: "經覆核後撤銷" },
+    "11111111111111111"
+  );
+  assert.match(await read(response), /已撤銷警告 warn_123/);
+  assert.equal(writes.length, 2);
+  assert.match(writes[0].sql, /UPDATE moderation_warnings/);
+  assert.match(writes[1].sql, /moderation\.warning_revoked/);
+});
+
 test("warning history accepts a valid Discord user ID", async () => {
   const DB = {
     prepare() {
