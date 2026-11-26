@@ -31,7 +31,7 @@ export default {
       };
       const missing = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
       const configured = missing.length === 0;
-      return json({ ok: configured, status: configured ? "ready" : "not_configured", missing, name: env.BOT_NAME || "夜神", version: env.BOT_VERSION || "v0.1.0" }, configured ? 200 : 503);
+      return json({ ok: configured, status: configured ? "ready" : "not_configured", name: env.BOT_NAME || "夜神", version: env.BOT_VERSION || "v0.1.0" }, configured ? 200 : 503);
     }
     const legal = legalResponse(request);
     if (legal) return legal;
