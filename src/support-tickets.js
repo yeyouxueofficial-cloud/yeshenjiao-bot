@@ -3,6 +3,7 @@ import { discordApiFetch } from "./discord-api.js";
 
 const API = "https://discord.com/api/v10";
 const PERM = { VIEW_CHANNEL: "1024", SEND_MESSAGES: "2048", MANAGE_MESSAGES: "8192", EMBED_LINKS: "16384", ATTACH_FILES: "32768", READ_MESSAGE_HISTORY: "65536" };
+const perm = (...names) => names.reduce((sum, name) => sum | BigInt(PERM[name]), 0n).toString();
 const STAFF_ROLES = ["👑｜伺服器負責人", "🛠️｜開發團隊", "🛡️｜管理員", "🔨｜版主", "🎧｜支援專員"];
 const CATEGORY_NAMES = { general: "一般支援", bug: "錯誤回報", feature: "功能建議" };
 const reply = content => new Response(JSON.stringify({ type: 4, data: { content: safeText(content, 1900), flags: 64, allowed_mentions: { parse: [] } } }), { headers: { "content-type": "application/json; charset=utf-8" } });
@@ -86,8 +87,8 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
     const context = await getSupportContext(env, guildId);
     const overwrites = [
       { id: guildId, type: 0, allow: "0", deny: PERM.VIEW_CHANNEL },
-      { id: userId, type: 1, allow: [PERM.VIEW_CHANNEL, PERM.SEND_MESSAGES, PERM.READ_MESSAGE_HISTORY, PERM.ATTACH_FILES, PERM.EMBED_LINKS].join(","), deny: "0" },
-      ...context.staffRoleIds.map(id => ({ id, type: 0, allow: [PERM.VIEW_CHANNEL, PERM.SEND_MESSAGES, PERM.READ_MESSAGE_HISTORY, PERM.ATTACH_FILES, PERM.EMBED_LINKS, PERM.MANAGE_MESSAGES].join(","), deny: "0" })),
+      { id: userId, type: 1, allow: perm("VIEW_CHANNEL", "SEND_MESSAGES", "READ_MESSAGE_HISTORY", "ATTACH_FILES", "EMBED_LINKS"), deny: "0" },
+      ...context.staffRoleIds.map(id => ({ id, type: 0, allow: perm("VIEW_CHANNEL", "SEND_MESSAGES", "READ_MESSAGE_HISTORY", "ATTACH_FILES", "EMBED_LINKS", "MANAGE_MESSAGES"), deny: "0" })),
       { id: context.botRoleId, type: 0, allow: [PERM.VIEW_CHANNEL, PERM.SEND_MESSAGES, PERM.READ_MESSAGE_HISTORY, PERM.ATTACH_FILES, PERM.EMBED_LINKS, PERM.MANAGE_MESSAGES].join(","), deny: "0" }
     ];
     const created = await discord(env, "/guilds/" + guildId + "/channels", {
@@ -139,14 +140,16 @@ export async function handleSupportTicketCommand(interaction, env, name, options
       "SELECT id, user_id, status FROM support_tickets WHERE guild_id=? AND channel_id=? LIMIT 1"
     ).bind(interaction.guild_id, channelId).first();
     if (!ticket) return reply("目前頻道不是有效的支援案件。");
+    let staffRoleIds = [];
+    try { staffRoleIds = (await getSupportContext(env, interaction.guild_id)).staffRoleIds; } catch {}
     const roles = interaction.member?.roles || [];
-    const isStaff = roles.some(id => env.SUPPORT_STAFF_ROLE_IDS?.split(",").includes(id));
+    const isStaff = roles.some(id => staffRoleIds.includes(id));
     if (!isStaff && ticket.user_id !== userId) return reply("你沒有權限關閉這個案件。");
     if (ticket.status === "closed") return reply("此案件已經關閉。");
     try {
       const lock = await discord(env, "/channels/" + channelId + "/permissions/" + ticket.user_id, {
         method: "PUT",
-        body: JSON.stringify({ type: 1, allow: PERM.VIEW_CHANNEL + "," + PERM.READ_MESSAGE_HISTORY, deny: PERM.SEND_MESSAGES })
+        body: JSON.stringify({ type: 1, allow: perm("VIEW_CHANNEL", "READ_MESSAGE_HISTORY"), deny: PERM.SEND_MESSAGES })
       });
       if (!lock.ok) return reply("無法鎖定案件頻道，請檢查 Bot 的管理頻道權限。");
       await env.DB.batch([
