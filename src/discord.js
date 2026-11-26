@@ -145,7 +145,7 @@ export async function handleInteraction(interaction, env, ctx) {
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   const isPrimaryGuild = Boolean(env.DISCORD_GUILD_ID && interaction.guild_id === env.DISCORD_GUILD_ID);
   const isSupportGuild = Boolean(env.SUPPORT_GUILD_ID && interaction.guild_id === env.SUPPORT_GUILD_ID);
-  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在已啟用的夜神小助手伺服器內使用。");
+  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在指定伺服器內使用（夜神教或官方支援中心）。");
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) {
