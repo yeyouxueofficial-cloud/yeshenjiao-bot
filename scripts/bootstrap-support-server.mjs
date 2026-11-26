@@ -43,6 +43,10 @@ export const STAFF_CATEGORY = { name: "🔒｜工作人員專區", channels: [
   ["📦｜版本發佈", "staff-releases"], ["📈｜營運分析", "staff-analytics"]
 ] };
 
+export const RESTRICTED_STAFF_CATEGORY = { name: "🔐｜管理層專區", channels: [
+  ["🛡️｜管理紀錄", "staff-audit"], ["🚨｜事故應變", "staff-incidents"], ["📈｜營運分析", "staff-analytics"]
+] };
+
 export async function bootstrapSupportServer({ token, guildId, inviteCode, fetchImpl = fetch, log = () => {} }) {
   if (!token || (!guildId && !inviteCode)) throw new Error("Missing bot token or support server ID");
   if (guildId && !/^\d{17,20}$/.test(guildId)) throw new Error("Invalid support server ID");
@@ -109,30 +113,46 @@ export async function bootstrapSupportServer({ token, guildId, inviteCode, fetch
   const everyoneDeny = String(PERMISSIONS.VIEW_CHANNEL);
   const publicRead = bits("VIEW_CHANNEL", "READ_MESSAGE_HISTORY");
   const publicChat = bits("VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "EMBED_LINKS", "ATTACH_FILES");
-  const staffAllow = bits("VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "EMBED_LINKS", "ATTACH_FILES", "MANAGE_MESSAGES");
-  const botAllow = bits("VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "EMBED_LINKS", "ATTACH_FILES", "MANAGE_MESSAGES");
+  const staffAllow = bits("VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "EMBED_LINKS", "ATTACH_FILES");
+  const managementAllow = bits("VIEW_CHANNEL", "READ_MESSAGE_HISTORY", "SEND_MESSAGES", "EMBED_LINKS", "ATTACH_FILES", "MANAGE_MESSAGES");
+  const botAllow = managementAllow;
+  const managementRoles = SUPPORT_ROLES.slice(0, 3).map(spec => roleByName.get(spec.name)).filter(Boolean);
   const overwrite = (id, type, allow, deny = "0") => ({ id, type, allow, deny });
-  const createCategory = async (name, isPrivate) => {
+  const accessRoles = access => access === "management" ? managementRoles : staffRoles;
+  const privateOverwrites = access => [
+    overwrite(guildId, 0, "0", everyoneDeny),
+    ...accessRoles(access).map(role => overwrite(role.id, 0, access === "management" ? managementAllow : staffAllow)),
+    ...(botRole ? [overwrite(botRole.id, 0, botAllow)] : [])
+  ];
+  const createCategory = async (name, isPrivate, access = "staff") => {
     const existing = channels.find(channel => channel.type === 4 && channel.name === name);
-    if (existing) return existing;
-    const permission_overwrites = isPrivate
-      ? [overwrite(guildId, 0, "0", everyoneDeny), ...staffRoles.map(role => overwrite(role.id, 0, staffAllow)), ...(botRole ? [overwrite(botRole.id, 0, botAllow)] : [])]
-      : [];
+    const permission_overwrites = isPrivate ? privateOverwrites(access) : [];
+    if (existing) {
+      if (isPrivate) await request("/channels/" + existing.id, { method: "PATCH", body: JSON.stringify({ permission_overwrites }) });
+      return existing;
+    }
     const category = await request(`/guilds/${guildId}/channels`, { method: "POST", body: JSON.stringify({ name, type: 4, permission_overwrites }) });
     createdChannels.push(name);
     return category;
   };
   const createTextChannel = async (parent, name, mode) => {
     const key = `${parent.id}:${name}`;
-    if (channelsByKey.has(key)) return channelsByKey.get(key);
-    const permission_overwrites = [];
-    if (mode === "private") {
-      permission_overwrites.push(overwrite(guildId, 0, "0", everyoneDeny));
-      staffRoles.forEach(role => permission_overwrites.push(overwrite(role.id, 0, staffAllow)));
-      if (botRole) permission_overwrites.push(overwrite(botRole.id, 0, botAllow));
-    } else {
-      permission_overwrites.push(overwrite(guildId, 0, mode === "read-only" ? publicRead : publicChat, mode === "read-only" ? String(PERMISSIONS.SEND_MESSAGES) : "0"));
-      if (mode === "read-only") staffRoles.forEach(role => permission_overwrites.push(overwrite(role.id, 0, staffAllow)));
+    const permission_overwrites = mode === "private" ? privateOverwrites("staff")
+      : mode === "restricted" ? privateOverwrites("management")
+      : mode === "read-only" ? [
+        overwrite(guildId, 0, publicRead, String(PERMISSIONS.SEND_MESSAGES)),
+        ...staffRoles.map(role => overwrite(role.id, 0, staffAllow)),
+        ...(botRole ? [overwrite(botRole.id, 0, botAllow)] : [])
+      ] : [];
+    const existing = channelsByKey.get(key) || channels.find(channel => channel.type === 0 && channel.name === name);
+    if (existing) {
+      if (mode !== "chat") {
+        await request("/channels/" + existing.id, { method: "PATCH", body: JSON.stringify({ parent_id: parent.id, permission_overwrites }) });
+        const updated = { ...existing, parent_id: parent.id, permission_overwrites };
+        channelsByKey.set(key, updated);
+        return updated;
+      }
+      return existing;
     }
     const channel = await request(`/guilds/${guildId}/channels`, { method: "POST", body: JSON.stringify({ name, type: 0, parent_id: parent.id, permission_overwrites }) });
     channelsByKey.set(key, channel);
@@ -149,6 +169,8 @@ export async function bootstrapSupportServer({ token, guildId, inviteCode, fetch
   }
   const privateCategory = await createCategory(STAFF_CATEGORY.name, true);
   for (const [name] of STAFF_CATEGORY.channels) await createTextChannel(privateCategory, name, "private");
+  const restrictedCategory = await createCategory(RESTRICTED_STAFF_CATEGORY.name, true, "management");
+  for (const [name] of RESTRICTED_STAFF_CATEGORY.channels) await createTextChannel(restrictedCategory, name, "restricted");
 
   // Publish starter content idempotently; existing official posts are preserved.
   const starterPosts = {
