@@ -28,6 +28,10 @@ function getCommandData(interaction) {
   };
 }
 const getUserId = (i) => i.member?.user?.id || i.user?.id || null;
+function hasD1First(env) {
+  if (typeof env.DB?.prepare !== "function") return false;
+  try { return typeof env.DB.prepare("SELECT 1").first === "function"; } catch { return false; }
+}
 
 function isStaff(interaction, env) {
   const allowed = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
@@ -151,7 +155,7 @@ export async function handleInteraction(interaction, env, ctx) {
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) {
-    if (typeof env.DB?.prepare === "function") {
+    if (hasD1First(env)) {
       const limit = await consumeRateLimit(env, "discord-modal", interaction.guild_id + ":" + userId, 10, 60);
       if (!limit.allowed) return reply(`表單提交過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
     }
