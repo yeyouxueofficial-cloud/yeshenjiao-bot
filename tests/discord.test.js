@@ -17,6 +17,7 @@ test("/help responds with a categorized Discord embed", async () => {
   const response = await handleInteraction({ ...base, data: { name: "help", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed" });
   const body = await response.json();
   assert.equal(body.data.flags, 64);
+  assert.equal(body.data.embeds[0].color, 0xFFFFFF);
   assert.match(body.data.embeds[0].title, /快速指令指南/);
   assert.match(body.data.embeds[0].description, /工作人員工具/);
   assert.match(body.data.embeds[0].description, /發送訊息/);
