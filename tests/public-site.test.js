@@ -18,6 +18,7 @@ test("public homepage is accessible without a dashboard session", async () => {
 test("public information pages are independently routable", async () => {
   for (const [path, heading] of [
     ["/features", "一個中心，處理社群日常所需"],
+    ["/enterprise", "商務方案與企業部署"],
     ["/commands", "指令中心"],
     ["/guide", "快速上手，無需複雜設定"],
     ["/security", "權限清晰，資料謹慎處理"],
@@ -56,6 +57,17 @@ test("public status page checks the live health endpoint without exposing intern
   const html = await response.text();
   assert.match(html, /fetch\("\/health"/);
   assert.doesNotMatch(html, /DISCORD_CLIENT_SECRET|SUGGESTION_IDENTITY_KEY|database_id/);
+});
+
+
+test("official brand avatar is served as a separately cacheable same-origin asset", async () => {
+  const response = publicSiteResponse(new Request("https://bot.example/avatar.webp"));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /image\/webp/);
+  assert.match(response.headers.get("cache-control"), /immutable/);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  assert.ok(bytes.length > 10000);
+  assert.deepEqual([...bytes.slice(0, 4)], [0x52, 0x49, 0x46, 0x46]);
 });
 
 test("public SEO endpoints expose a valid sitemap and keep admin paths excluded", async () => {
