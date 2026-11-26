@@ -179,6 +179,41 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
 }
 
 export async function handleSupportTicketCommand(interaction, env, name, options = {}, userId) {
+  if (name === "ticket-queue") {
+    let staffRoleIds = [];
+    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id); } catch {}
+    if (!(interaction.member?.roles || []).some(id => staffRoleIds.includes(id))) {
+      return reply("只有獲授權的支援工作人員可以查看案件隊列。");
+    }
+    const result = await env.DB.prepare(`
+      SELECT id, category, subject, status, priority, assigned_to, created_at
+      FROM support_tickets
+      WHERE guild_id=? AND status IN ('creating','open','in_progress')
+      ORDER BY CASE priority
+        WHEN 'urgent' THEN 4 WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1
+      END DESC, created_at ASC
+      LIMIT 10
+    `).bind(interaction.guild_id).all();
+    const rows = result.results || [];
+    if (!rows.length) return reply("目前沒有待處理或處理中的支援案件。");
+    const categoryLabels = { general: "一般支援", bug: "錯誤回報", feature: "功能建議" };
+    const statusLabels = { creating: "建立中", open: "待處理", in_progress: "處理中" };
+    const priorityLabels = { low: "低", normal: "一般", high: "高", urgent: "緊急" };
+    const safeInline = value => safeText(value, 100).replace(/\\s+/g, " ").replace(/[\\\\*_\x60~|]/g, "\\\\  if (name === "ticket-metrics") {").replace(/</g, "‹").replace(/>/g, "›");
+    return reply([
+      "**官方支援案件隊列｜優先級排序**",
+      ...rows.map((row, index) =>
+        (index + 1) + ". **" + (priorityLabels[row.priority] || "一般") + "** · " +
+        (categoryLabels[row.category] || "其他") + " · " + (statusLabels[row.status] || row.status) +
+        (row.assigned_to ? " · 已接手" : " · 尚未接手") +
+        "\\n案件：" + safeInline(row.id) + " · " + safeInline(row.subject) +
+        "\\n建立：" + safeInline(row.created_at || "時間未知")
+      ),
+      "",
+      "只顯示案件識別、分類、狀態及負責情況；不會在隊列中展示成員描述或內部對話。",
+      "目前最多顯示 10 宗；完整內容只可在相應私人案件頻道查看。"
+    ].join("\\n"));
+  }
   if (name === "ticket-metrics") {
     let staffRoleIds = [];
     try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id); } catch {}
