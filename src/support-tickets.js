@@ -154,6 +154,45 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
 }
 
 export async function handleSupportTicketCommand(interaction, env, name, options = {}, userId) {
+  if (name === "ticket-metrics") {
+    let staffRoleIds = [];
+    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id); } catch {}
+    if (!(interaction.member?.roles || []).some(id => staffRoleIds.includes(id))) {
+      return reply("只有獲授權的支援工作人員可以查看案件統計。");
+    }
+    const row = await env.DB.prepare(`
+      SELECT
+        COUNT(*) AS total,
+        COALESCE(SUM(CASE WHEN status IN ('creating','open') THEN 1 ELSE 0 END), 0) AS open_count,
+        COALESCE(SUM(CASE WHEN status='in_progress' THEN 1 ELSE 0 END), 0) AS in_progress_count,
+        COALESCE(SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END), 0) AS closed_count,
+        COALESCE(SUM(CASE WHEN status='failed' THEN 1 ELSE 0 END), 0) AS failed_count,
+        COALESCE(SUM(CASE WHEN status IN ('creating','open','in_progress') AND first_claimed_at IS NULL THEN 1 ELSE 0 END), 0) AS unclaimed_count,
+        AVG(CASE WHEN first_claimed_at IS NOT NULL THEN (julianday(first_claimed_at)-julianday(created_at))*86400 END) AS avg_claim_seconds,
+        AVG(CASE WHEN closed_at IS NOT NULL THEN (julianday(closed_at)-julianday(created_at))*86400 END) AS avg_close_seconds
+      FROM support_tickets
+      WHERE guild_id=?
+    `).bind(interaction.guild_id).first();
+    const duration = value => {
+      const seconds = Number(value);
+      if (!Number.isFinite(seconds) || seconds < 0) return "尚無足夠資料";
+      if (seconds < 60) return Math.round(seconds) + " 秒";
+      if (seconds < 3600) return Math.round(seconds / 60) + " 分鐘";
+      if (seconds < 86400) return (seconds / 3600).toFixed(1) + " 小時";
+      return (seconds / 86400).toFixed(1) + " 日";
+    };
+    return reply([
+      "**官方支援案件營運統計**",
+      "總案件：" + Number(row?.total || 0),
+      "待處理：" + Number(row?.open_count || 0) + "｜處理中：" + Number(row?.in_progress_count || 0),
+      "已關閉：" + Number(row?.closed_count || 0) + "｜建立失敗：" + Number(row?.failed_count || 0),
+      "尚未接手：" + Number(row?.unclaimed_count || 0),
+      "平均首次接手時間：" + duration(row?.avg_claim_seconds),
+      "平均結案時間：" + duration(row?.avg_close_seconds),
+      "",
+      "統計只涵蓋官方支援伺服器，不包含個別案件內容或成員身份資料。"
+    ].join("\\n"));
+  }
   if (name === "ticket-open") {
     const category = options.category;
     if (!Object.hasOwn(CATEGORY_NAMES, category)) return reply("請選擇有效的案件類別。");
