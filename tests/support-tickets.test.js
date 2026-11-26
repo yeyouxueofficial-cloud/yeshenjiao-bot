@@ -141,11 +141,14 @@ test("staff can change ticket priority and audit the transition", async () => {
     throw new Error("Unexpected request " + path);
   };
   const statements = [];
-  const DB = { prepare(sql) { return {
-    sql, args: [], bind(...args) { this.args = args; return this; },
-    async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; },
-    async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
-  }; } };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [], bind(...args) { this.args = args; return this; },
+      async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; },
+      async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+    }; },
+    async batch(items) { for (const item of items) statements.push({ sql: item.sql, args: item.args }); }
+  };
   try {
     const response = await handleSupportTicketCommand({
       ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
