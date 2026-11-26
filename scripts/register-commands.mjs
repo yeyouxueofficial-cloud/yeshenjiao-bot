@@ -15,6 +15,7 @@ const str = (name, description, required = true, max_length = 1500) => ({ name, 
 const memberOption = { name: "member", description: "從伺服器成員清單選擇（可留空改用 ID）", type: 6, required: false };
 const userIdOption = { name: "user_id", description: "使用者 Discord ID（可處理伺服器外使用者，依操作限制）", type: 3, required: false, max_length: 20 };
 const userIdsOption = { name: "user_ids", description: "批量 ID：最多 10 位，以逗號或換行分隔", type: 3, required: false, max_length: 220 };
+const confirmOption = { name: "confirm", description: "確認執行批量操作", type: 5, required: false };
 const commands = [
   { name: "ping", description: "檢查夜神小助手是否正常運作" },
   { name: "help", description: "查看夜神小助手的服務指令" },
@@ -23,16 +24,16 @@ const commands = [
     str("content", "長內容會自動分段發送（最多 6,000 字）", true, 6000),
     { name: "embed", description: "是否使用 Embed 卡片格式", type: 5, required: true }
   ] },
-  { name: "mod-warn", description: "向成員發出正式警告（支援批量）", options: [ str("reason", "警告原因", true, 450), memberOption, userIdOption, userIdsOption ] },
+  { name: "mod-warn", description: "向成員發出正式警告（支援批量）", options: [ str("reason", "警告原因", true, 450), memberOption, userIdOption, userIdsOption, confirmOption ] },
   { name: "mod-warnings", description: "查看成員最近十項警告紀錄", options: [ memberOption, userIdOption ] },
   { name: "mod-revoke-warn", description: "撤銷一項仍生效的警告", options: [ str("warning_id", "警告編號", true, 64), str("reason", "撤銷原因", false, 300) ] },
-  { name: "mod-timeout", description: "暫時限制成員發言及互動（最多 28 日，支援批量）", options: [ { name: "minutes", description: "禁言分鐘數（1 至 40320）", type: 4, required: true, min_value: 1, max_value: 40320 }, memberOption, userIdOption, userIdsOption, str("reason", "原因", false, 450) ] },
-  { name: "mod-untimeout", description: "解除成員的 Discord 禁言（支援批量）", options: [ memberOption, userIdOption, userIdsOption, str("reason", "原因", false, 300) ] },
-  { name: "mod-kick", description: "將成員踢出伺服器（支援批量）", options: [ memberOption, userIdOption, userIdsOption, str("reason", "踢出原因", false, 450) ] },
-  { name: "mod-ban", description: "封鎖伺服器成員或伺服器外使用者（支援批量）", options: [ memberOption, userIdOption, userIdsOption, str("reason", "封鎖原因", false, 450), { name: "delete_days", description: "刪除最近訊息天數（0 至 7）", type: 4, required: false, min_value: 0, max_value: 7 } ] },
-  { name: "mod-unban", description: "解除使用者的伺服器封鎖（支援批量）", options: [ { ...userIdOption, required: false }, userIdsOption, str("reason", "解除封鎖原因", false, 300) ] },
-  { name: "mod-voice-mute", description: "對語音頻道成員執行伺服器語音禁言（支援批量）", options: [ memberOption, userIdOption, userIdsOption, str("reason", "原因", false, 300) ] },
-  { name: "mod-voice-unmute", description: "解除成員伺服器語音禁言（支援批量）", options: [ memberOption, userIdOption, userIdsOption, str("reason", "原因", false, 300) ] },
+  { name: "mod-timeout", description: "暫時限制成員發言及互動（最多 28 日，支援批量）", options: [ { name: "minutes", description: "禁言分鐘數（1 至 40320）", type: 4, required: true, min_value: 1, max_value: 40320 }, memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "原因", false, 450) ] },
+  { name: "mod-untimeout", description: "解除成員的 Discord 禁言（支援批量）", options: [ memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "原因", false, 300) ] },
+  { name: "mod-kick", description: "將成員踢出伺服器（支援批量）", options: [ memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "踢出原因", false, 450) ] },
+  { name: "mod-ban", description: "封鎖伺服器成員或伺服器外使用者（支援批量）", options: [ memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "封鎖原因", false, 450), { name: "delete_days", description: "刪除最近訊息天數（0 至 7）", type: 4, required: false, min_value: 0, max_value: 7 } ] },
+  { name: "mod-unban", description: "解除使用者的伺服器封鎖（支援批量）", options: [ { ...userIdOption, required: false }, userIdsOption, confirmOption, str("reason", "解除封鎖原因", false, 300) ] },
+  { name: "mod-voice-mute", description: "對語音頻道成員執行伺服器語音禁言（支援批量）", options: [ memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "原因", false, 300) ] },
+  { name: "mod-voice-unmute", description: "解除成員伺服器語音禁言（支援批量）", options: [ memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "原因", false, 300) ] },
   { name: "mod-purge", description: "清除目前文字頻道最近的訊息（只限 14 日內）", options: [ { name: "amount", description: "清除數量（2 至 100）", type: 4, required: true, min_value: 2, max_value: 100 }, str("reason", "清除原因", false, 300) ] },
   { name: "kb-search", description: "搜尋伺服器知識庫", options: [str("keyword", "搜尋關鍵字", true, 80)] },
   { name: "kb-create", description: "管理員新增知識庫文章", options: [
