@@ -62,3 +62,35 @@ test("timeout enforces the 28-day maximum", async () => {
     assert.match(await read(response), /1 至 40,320 分鐘/);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+test("voice mute and purge require their matching Discord permissions", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("must not call Discord API"); };
+  try {
+    const noPermissions = { ...base, member: { ...base.member, permissions: "0" } };
+    const voice = await handleModerationCommand(noPermissions, envBase, "mod-voice-mute", { user: "12345678901234567" }, "11111111111111111");
+    const purge = await handleModerationCommand(noPermissions, envBase, "mod-purge", { amount: 5 }, "11111111111111111");
+    assert.match(await read(voice), /缺少執行此操作所需/);
+    assert.match(await read(purge), /缺少執行此操作所需/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("warning history accepts a valid Discord user ID", async () => {
+  const DB = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async all() {
+          return { results: [{ id: "warn_123", moderator_id: "11111111111111111", reason: "測試原因", status: "active", created_at: "2026-11-26" }] };
+        }
+      };
+    }
+  };
+  const response = await handleModerationCommand(
+    { ...base }, { ...envBase, DB }, "mod-warnings",
+    { user: "12345678901234567" }, "11111111111111111"
+  );
+  const result = await read(response);
+  assert.match(result, /warn_123/);
+  assert.doesNotMatch(result, /有效的 Discord 使用者 ID/);
+});
