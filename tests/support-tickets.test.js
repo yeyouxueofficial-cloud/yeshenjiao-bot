@@ -63,7 +63,7 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
     }, { ...env, DB }, "member-1");
     const message = (await response.json()).data.content;
     assert.match(message, /支援案件已建立/);
-    assert.match(message, /ticket-channel/);
+    assert.match(message, /ticket-123456/);
     const insert = writes.find(x => x.sql.includes("INSERT INTO support_tickets"));
     assert.ok(insert);
     assert.equal(insert.args[1], interaction.guild_id);
