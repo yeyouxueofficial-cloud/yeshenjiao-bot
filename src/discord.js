@@ -1,5 +1,6 @@
 import { json, safeText, makeId } from "./security.js";
 import { handleModerationCommand } from "./moderation.js";
+import { discordApiFetch } from "./discord-api.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -146,7 +147,7 @@ export async function handleInteraction(interaction, env, ctx) {
     if (!env.DISCORD_BOT_TOKEN) return reply("機器人訊息發送功能尚未完成設定，請聯絡管理員。");
     let channelResponse;
     try {
-      channelResponse = await fetch(`https://discord.com/api/v10/channels/${channelId}`, {
+      channelResponse = await discordApiFetch(`https://discord.com/api/v10/channels/${channelId}`, {
         headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` }
       });
     } catch {
@@ -164,7 +165,7 @@ export async function handleInteraction(interaction, env, ctx) {
         : { content: chunks[index], allowed_mentions: { parse: [] } };
       let sendResponse;
       try {
-        sendResponse = await fetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
+        sendResponse = await discordApiFetch(`https://discord.com/api/v10/channels/${channelId}/messages`, {
           method: "POST",
           headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`, "Content-Type": "application/json" },
           body: JSON.stringify(payload)
