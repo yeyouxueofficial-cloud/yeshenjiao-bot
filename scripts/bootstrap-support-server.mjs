@@ -38,8 +38,9 @@ const STAFF_CATEGORY = { name: "🔒｜工作人員專區", channels: [
   ["💬｜內部討論", "staff-chat"], ["📋｜內部公告", "staff-announcements"]
 ] };
 
-export async function bootstrapSupportServer({ token, inviteCode, fetchImpl = fetch, log = () => {} }) {
-  if (!token || !inviteCode) throw new Error("Missing bot token or support invite code");
+export async function bootstrapSupportServer({ token, guildId, inviteCode, fetchImpl = fetch, log = () => {} }) {
+  if (!token || (!guildId && !inviteCode)) throw new Error("Missing bot token or support server ID");
+  if (guildId && !/^\\d{17,20}$/.test(guildId)) throw new Error("Invalid support server ID");
   const request = async (path, options = {}) => {
     const response = await fetchImpl(API + path, {
       ...options,
@@ -134,7 +135,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const result = await bootstrapSupportServer({
       token: process.env.DISCORD_BOT_TOKEN,
-      inviteCode: process.env.DISCORD_SUPPORT_INVITE_CODE,
+      guildId: process.env.SUPPORT_GUILD_ID,\n      inviteCode: process.env.DISCORD_SUPPORT_INVITE_CODE,
       log: message => console.log(message)
     });
     console.log(JSON.stringify(result, null, 2));
