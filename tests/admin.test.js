@@ -21,8 +21,17 @@ test("admin dashboard is served with restrictive security headers", async () => 
   const response = await handleAdminRequest(new Request("https://worker.example/admin"), {});
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /text\/html/);
-  assert.match(response.headers.get("content-security-policy"), /frame-ancestors 'none'/);
-  assert.match(await response.text(), /使用 Discord 登入/);
+  const policy = response.headers.get("content-security-policy");
+  assert.match(policy, /frame-ancestors 'none'/);
+  assert.match(policy, /object-src 'none'/);
+  assert.doesNotMatch(policy, /unsafe-inline/);
+  const nonce = policy.match(/script-src 'nonce-([^']+)'/)?.[1];
+  assert.ok(nonce);
+  assert.match(policy, new RegExp("style-src 'nonce-" + nonce + "'"));
+  const html = await response.text();
+  assert.match(html, /使用 Discord 登入/);
+  assert.match(html, new RegExp('<script nonce="' + nonce + '">'));
+  assert.match(html, new RegExp('<style nonce="' + nonce + '">'));
 });
 
 test("admin login creates an OAuth state cookie and uses the configured redirect", async () => {
