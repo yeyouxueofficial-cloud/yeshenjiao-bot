@@ -121,3 +121,64 @@ test("warning history accepts a valid Discord user ID", async () => {
   assert.match(result, /warn_123/);
   assert.doesNotMatch(result, /有效的 Discord 使用者 ID/);
 });
+
+
+test("member picker value is accepted as the selected member ID", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const path = String(url);
+    calls.push({ path, method: init.method || "GET" });
+    if (path.endsWith("/guilds/guild-allowed")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
+    if (path.endsWith("/roles")) return new Response(JSON.stringify([{ id: "mod-role", position: 2 }, { id: "target-role", position: 1 }, { id: "bot-role", position: 3 }]), { status: 200 });
+    if (path.endsWith("/members/12345678901234567")) return new Response(JSON.stringify({ roles: ["target-role"] }), { status: 200 });
+    if (path.endsWith("/members/bot-user")) return new Response(JSON.stringify({ roles: ["bot-role"] }), { status: 200 });
+    if (path.endsWith("/bans/12345678901234567")) return new Response(null, { status: 204 });
+    throw new Error("Unexpected URL " + path);
+  };
+  const writes = [];
+  const DB = { prepare(sql) { return { sql, args: [], bind(...args) { this.args = args; return this; }, async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; } }; } };
+  try {
+    const response = await handleModerationCommand({ ...base }, { ...envBase, DB }, "mod-ban", { member: "12345678901234567", reason: "測試" }, "11111111111111111");
+    assert.match(await read(response), /已封鎖成員/);
+    assert.ok(calls.some(call => call.path.endsWith("/bans/12345678901234567")));
+    assert.equal(writes.length, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("batch ban supports IDs for users outside the guild and records each result", async () => {
+  const originalFetch = globalThis.fetch;
+  const banTargets = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const path = String(url);
+    if (path.endsWith("/guilds/guild-allowed")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
+    if (path.endsWith("/roles")) return new Response(JSON.stringify([{ id: "mod-role", position: 2 }, { id: "bot-role", position: 3 }]), { status: 200 });
+    if (path.endsWith("/members/bot-user")) return new Response(JSON.stringify({ roles: ["bot-role"] }), { status: 200 });
+    if (/\/members\/\d+$/.test(path)) return new Response(JSON.stringify({ message: "Unknown Member" }), { status: 404 });
+    if (path.includes("/bans/")) { banTargets.push(path.split("/bans/")[1]); return new Response(null, { status: 204 }); }
+    throw new Error("Unexpected URL " + path);
+  };
+  const writes = [];
+  const DB = { prepare(sql) { return { sql, args: [], bind(...args) { this.args = args; return this; }, async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; } }; } };
+  try {
+    const response = await handleModerationCommand({ ...base }, { ...envBase, DB }, "mod-ban", {
+      user_ids: "12345678901234567, 22345678901234567", reason: "批量測試"
+    }, "11111111111111111");
+    const result = await read(response);
+    assert.match(result, /成功 2／2 位/);
+    assert.deepEqual(banTargets.sort(), ["12345678901234567", "22345678901234567"]);
+    assert.equal(writes.length, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("batch moderation rejects malformed IDs and more than ten targets before API calls", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("should not call Discord API"); };
+  try {
+    const malformed = await handleModerationCommand({ ...base }, envBase, "mod-kick", { user_ids: "not-an-id" }, "11111111111111111");
+    assert.match(await read(malformed), /ID 格式不正確/);
+    const tooMany = Array.from({ length: 11 }, (_, i) => String(12345678901234000 + i)).join(",");
+    const response = await handleModerationCommand({ ...base }, envBase, "mod-kick", { user_ids: tooMany }, "11111111111111111");
+    assert.match(await read(response), /最多可批量處理 10 位/);
+  } finally { globalThis.fetch = originalFetch; }
+});
