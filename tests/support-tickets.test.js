@@ -103,11 +103,16 @@ test("staff can claim an unassigned ticket and the action is audited", async () 
     throw new Error("Unexpected request " + path);
   };
   const statements = [];
-  const DB = { prepare(sql) { return {
-    sql, args: [], bind(...args) { this.args = args; return this; },
-    async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; },
-    async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
-  }; } };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [], bind(...args) { this.args = args; return this; },
+      async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; }
+    }; },
+    async batch(items) {
+      for (const item of items) statements.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
   try {
     const response = await handleSupportTicketCommand({
       ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
@@ -117,6 +122,7 @@ test("staff can claim an unassigned ticket and the action is audited", async () 
     assert.match(statements[0].sql, /first_claimed_at=COALESCE/);
     assert.equal(statements[0].args[0], "staff-1");
     assert.match(statements[1].sql, /'claimed'/);
+    assert.match(statements[1].sql, /WHERE changes\(\) > 0/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -237,7 +243,10 @@ test("staff can change ticket priority and audit the transition", async () => {
       async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; },
       async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
     }; },
-    async batch(items) { for (const item of items) statements.push({ sql: item.sql, args: item.args }); }
+    async batch(items) {
+      for (const item of items) statements.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
   };
   try {
     const response = await handleSupportTicketCommand({
@@ -247,5 +256,88 @@ test("staff can change ticket priority and audit the transition", async () => {
     assert.match(statements[0].sql, /SET priority=\?/);
     assert.equal(statements[0].args[0], "urgent");
     assert.match(statements[1].sql, /'priority_changed'/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("claim transition and its audit event are committed only when the conditional update wins", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  const statements = [];
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [], bind(...args) { this.args = args; return this; },
+      async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; }
+    }; },
+    async batch(items) {
+      for (const item of items) statements.push(item.sql);
+      return [{ meta: { changes: 0 } }, { meta: { changes: 0 } }];
+    }
+  };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-claim", {}, "staff-1");
+    assert.match((await response.json()).data.content, /剛剛已由其他工作人員接手或結束/);
+    assert.match(statements[1], /WHERE changes\(\) > 0/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("priority cannot be changed after a concurrent close and does not create a false audit event", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  const statements = [];
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [], bind(...args) { this.args = args; return this; },
+      async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; }
+    }; },
+    async batch(items) {
+      for (const item of items) statements.push(item.sql);
+      return [{ meta: { changes: 0 } }, { meta: { changes: 0 } }];
+    }
+  };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-priority", { priority: "urgent" }, "staff-1");
+    assert.match((await response.json()).data.content, /剛剛已變更/);
+    assert.match(statements[0], /status IN \('open','in_progress'\)/);
+    assert.match(statements[1], /WHERE changes\(\) > 0/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("failed support tickets cannot be closed again or receive a false close audit", async () => {
+  const statements = [];
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [], bind(...args) { this.args = args; return this; },
+      async first() { return { id: "tkt_failed", user_id: "member-1", status: "failed" }; }
+    }; },
+    async batch(items) { statements.push(...items.map(item => item.sql)); return items.map(() => ({ meta: { changes: 1 } })); }
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    if (path.endsWith("/channels")) return Response.json([{ id: "support-category", type: 4, name: "🛟｜支援服務" }]);
+    if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
+    if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
+    throw new Error("The Discord permission endpoint must not be called for a failed ticket.");
+  };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-close", {}, "staff-1");
+    assert.match((await response.json()).data.content, /此案件已結束/);
+    assert.equal(statements.length, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
