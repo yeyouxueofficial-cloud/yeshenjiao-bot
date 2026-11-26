@@ -173,6 +173,53 @@ test("ticket closure records an immutable close timestamp and audit event", asyn
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("support ticket metrics are staff-only, guild-scoped and privacy-preserving", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  let sql = "";
+  let args = [];
+  const DB = { prepare(statement) { sql = statement; return {
+    bind(...values) { args = values; return this; },
+    async first() {
+      return {
+        total: 12, open_count: 3, in_progress_count: 4, closed_count: 5,
+        failed_count: 0, unclaimed_count: 2, avg_claim_seconds: 600, avg_close_seconds: 7200
+      };
+    }
+  }; } };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-metrics", {}, "staff-1");
+    const content = (await response.json()).data.content;
+    assert.match(content, /總案件：12/);
+    assert.match(content, /待處理：3/);
+    assert.match(content, /平均首次接手時間：10 分鐘/);
+    assert.match(content, /平均結案時間：2\.0 小時/);
+    assert.equal(args[0], interaction.guild_id);
+    assert.match(sql, /WHERE guild_id=\?/);
+    assert.doesNotMatch(content, /member-1|staff-1|tkt_123/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("non-staff members cannot access support ticket metrics", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  const DB = { prepare() { throw new Error("metrics query must not run for non-staff"); } };
+  try {
+    const response = await handleSupportTicketCommand(interaction, { ...env, DB }, "ticket-metrics", {}, "member-1");
+    assert.match((await response.json()).data.content, /只有獲授權的支援工作人員/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("staff can change ticket priority and audit the transition", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
