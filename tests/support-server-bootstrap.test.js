@@ -15,6 +15,9 @@ test("official support server has separate public beta and private operations sp
   assert.ok(restrictedNames.includes("📈｜營運分析"));
   assert.ok(restrictedNames.includes("🛡️｜管理紀錄"));
   assert.ok(staffNames.includes("📥｜案件處理"));
+  assert.equal(staffNames.includes("🛡️｜管理紀錄"), false);
+  assert.equal(staffNames.includes("🚨｜事故應變"), false);
+  assert.equal(staffNames.includes("📈｜營運分析"), false);
 });
 
 test("support server structure has unique category and channel names", () => {
