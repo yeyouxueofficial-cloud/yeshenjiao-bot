@@ -82,3 +82,77 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("staff can claim an unassigned ticket and the action is audited", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    if (path.endsWith("/channels")) return Response.json([{ id: "support-category", type: 4, name: "🛟｜支援服務" }]);
+    if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
+    if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
+    throw new Error("Unexpected request " + path);
+  };
+  const statements = [];
+  const DB = { prepare(sql) { return {
+    sql, args: [], bind(...args) { this.args = args; return this; },
+    async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; },
+    async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-claim", {}, "staff-1");
+    assert.match((await response.json()).data.content, /已接手案件/);
+    assert.match(statements[0].sql, /assigned_to IS NULL OR assigned_to=?/);
+    assert.equal(statements[0].args[0], "staff-1");
+    assert.match(statements[1].sql, /'claimed'/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("non-staff members cannot claim tickets", async () => {
+  const DB = { prepare(sql) { return { bind() { return this; }, async first() {
+    return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" };
+  } }; } };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    if (path.endsWith("/channels")) return Response.json([{ id: "support-category", type: 4, name: "🛟｜支援服務" }]);
+    if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
+    if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
+    throw new Error("Unexpected request " + path);
+  };
+  try {
+    const response = await handleSupportTicketCommand(interaction, { ...env, DB }, "ticket-claim", {}, "member-1");
+    assert.match((await response.json()).data.content, /只有獲授權的工作人員/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("staff can change ticket priority and audit the transition", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    if (path.endsWith("/channels")) return Response.json([{ id: "support-category", type: 4, name: "🛟｜支援服務" }]);
+    if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
+    if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
+    throw new Error("Unexpected request " + path);
+  };
+  const statements = [];
+  const DB = { prepare(sql) { return {
+    sql, args: [], bind(...args) { this.args = args; return this; },
+    async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; },
+    async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+  }; } };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-priority", { priority: "urgent" }, "staff-1");
+    assert.match((await response.json()).data.content, /緊急/);
+    assert.match(statements[0].sql, /SET priority=\?/);
+    assert.equal(statements[0].args[0], "urgent");
+    assert.match(statements[1].sql, /'priority_changed'/);
+  } finally { globalThis.fetch = originalFetch; }
+});
