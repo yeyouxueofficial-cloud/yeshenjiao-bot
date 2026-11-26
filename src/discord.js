@@ -6,7 +6,7 @@ import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "./su
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
 const embedReply = (title, description, color = 0x5865F2) => json({ type: 4, data: {
-  embeds: [{ title: safeText(title, 256), description: safeText(description, 4096), color, footer: { text: "夜神小助手" } }],
+  embeds: [{ title: safeText(title, 256), description: safeText(description, 4096), color, footer: { text: "夜神" } }],
   flags: EPHEMERAL, allowed_mentions: { parse: [] }
 } });
 function getCommandData(interaction) {
@@ -160,8 +160,8 @@ export async function handleInteraction(interaction, env, ctx) {
   // The official support server is deliberately isolated from the legacy
   // single-guild data model. Only stateless public commands are enabled here.
   if (isSupportGuild) {
-    if (name === "ping") return reply("🏓 夜神小助手運作正常。");
-    if (name === "help") return embedReply("夜神小助手｜官方支援中心", [
+    if (name === "ping") return reply("🏓 夜神運作正常。");
+    if (name === "help") return embedReply("夜神｜官方支援中心", [
       "**使用者支援**",
       "• 一般問題：前往「🙋｜使用者提問」",
       "• 錯誤回報：前往「🐛｜錯誤回報」",
@@ -174,7 +174,7 @@ export async function handleInteraction(interaction, env, ctx) {
       "目前官方支援中心正分階段啟用；資料及管理功能完成隔離測試後才會開放。"
     ].join("\n"));
     if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority"].includes(name)) return handleSupportTicketCommand(interaction, env, name, o, userId);
-    if (name === "support") return embedReply("夜神小助手｜取得支援", [
+    if (name === "support") return embedReply("夜神｜取得支援", [
       "請先在「🙋｜使用者提問」描述問題。",
       "如遇程式錯誤，請使用「🐛｜錯誤回報」並附上重現步驟。",
       "如有新功能構想，請使用「🧩｜功能建議」。",
@@ -186,7 +186,7 @@ export async function handleInteraction(interaction, env, ctx) {
 
   if (name.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, name, o, userId));
 
-  if (name === "ping") return reply("🏓 夜神小助手運作正常。");
+  if (name === "ping") return reply("🏓 夜神運作正常。");
 
   if (name === "message-send") return deferSlowCommand(interaction, env, ctx, async () => {
     if (!isStaff(interaction, env)) return reply("你沒有權限使用發送訊息功能。");
@@ -211,7 +211,7 @@ export async function handleInteraction(interaction, env, ctx) {
     const sentMessages = [];
     for (let index = 0; index < chunks.length; index++) {
       const payload = useEmbed
-        ? { embeds: [{ description: chunks[index], color: 0x5865F2, footer: { text: `夜神小助手｜第 ${index + 1}/${chunks.length} 部分` } }], allowed_mentions: { parse: [] } }
+        ? { embeds: [{ description: chunks[index], color: 0x5865F2, footer: { text: `夜神｜第 ${index + 1}/${chunks.length} 部分` } }], allowed_mentions: { parse: [] } }
         : { content: chunks[index], allowed_mentions: { parse: [] } };
       let sendResponse;
       try {
@@ -244,7 +244,7 @@ export async function handleInteraction(interaction, env, ctx) {
     return embedReply(title, description, auditSaved ? 0x57F287 : 0xF0B232);
   });
 
-  if (name === "help") return embedReply("夜神小助手｜快速指令指南", [
+  if (name === "help") return embedReply("夜神｜快速指令指南", [
     "**一般成員**",
     "`/申請服務 提交申請`、`/申請服務 我的申請` — 提交及查閱申請",
     "`/服務案件 建立服務案件`、`/服務案件 我的服務案件`、`/服務案件 服務案件詳情`、`/服務案件 回覆服務案件` — 使用服務支援",
@@ -263,7 +263,7 @@ export async function handleInteraction(interaction, env, ctx) {
     "**快速提示**",
     "`/狀態` — 檢查服務；`/幫助` — 重看本指南。",
     "輸入 `/` 後先選擇分類，再選擇所需操作；管理功能會按身分組及 Discord 權限限制。",
-    "完整步驟及欄位說明請參閱夜神小助手使用指南。"
+    "完整步驟及欄位說明請參閱夜神使用指南。"
   ].join("\n"));
 
   if (name === "kb-create") {
