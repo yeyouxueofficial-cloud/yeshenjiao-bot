@@ -177,7 +177,7 @@ test("batch moderation rejects malformed IDs and more than ten targets before AP
   try {
     const malformed = await handleModerationCommand({ ...base }, envBase, "mod-kick", { user_ids: "not-an-id" }, "11111111111111111");
     assert.match(await read(malformed), /ID 格式不正確/);
-    const tooMany = Array.from({ length: 11 }, (_, i) => String(12345678901234000 + i)).join(",");
+    const tooMany = Array.from({ length: 11 }, (_, i) => String(12345678901234000n + BigInt(i))).join(",");
     const response = await handleModerationCommand({ ...base }, envBase, "mod-kick", { user_ids: tooMany }, "11111111111111111");
     assert.match(await read(response), /最多可批量處理 10 位/);
   } finally { globalThis.fetch = originalFetch; }
