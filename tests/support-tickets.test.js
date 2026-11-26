@@ -256,7 +256,7 @@ test("support staff can view a prioritized ticket queue without exposing descrip
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
     const path = new URL(String(url)).pathname;
-    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "Renamed Support Team" }]);
+    if (path.endsWith("/roles")) return Response.json([{ id: "123456789012345678", name: "Renamed Support Team" }]);
     throw new Error("Unexpected request " + path);
   };
   let query = "";
@@ -278,9 +278,11 @@ test("support staff can view a prioritized ticket queue without exposing descrip
   };
   try {
     const response = await handleSupportTicketCommand({
-      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
-    }, { ...env, DB }, "ticket-queue", {}, "staff-1");
-    const content = (await response.json()).data.content;
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["123456789012345678"] }
+    }, { ...env, DB, SUPPORT_STAFF_ROLE_IDS: "123456789012345678" }, "ticket-queue", {}, "staff-1");
+    const payload = await response.json();
+    const content = payload.data.content;
+    assert.deepEqual(payload.data.allowed_mentions, { parse: [] });
     assert.match(content, /案件隊列/);
     assert.match(content, /tkt_urgent/);
     assert.match(content, /tkt_normal/);
@@ -299,12 +301,12 @@ test("non-staff members cannot view the support ticket queue", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
     const path = new URL(String(url)).pathname;
-    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "Renamed Support Team" }]);
+    if (path.endsWith("/roles")) return Response.json([{ id: "123456789012345678", name: "Renamed Support Team" }]);
     throw new Error("Unexpected request " + path);
   };
   const DB = { prepare() { throw new Error("ticket queue query must not run for non-staff"); } };
   try {
-    const response = await handleSupportTicketCommand(interaction, { ...env, DB }, "ticket-queue", {}, "member-1");
+    const response = await handleSupportTicketCommand(interaction, { ...env, DB, SUPPORT_STAFF_ROLE_IDS: "123456789012345678" }, "ticket-queue", {}, "member-1");
     assert.match((await response.json()).data.content, /只有獲授權的支援工作人員/);
   } finally { globalThis.fetch = originalFetch; }
 });
