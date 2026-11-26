@@ -95,9 +95,18 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
 
   const ticketId = makeId("tkt");
   try {
-    await env.DB.prepare(
-      "INSERT INTO support_tickets (id, guild_id, user_id, category, subject, description, status) VALUES (?, ?, ?, ?, ?, ?, 'creating')"
-    ).bind(ticketId, guildId, userId, category, subject, description).run();
+    // Reserve the active-ticket slot in one conditional write. A preceding SELECT alone
+    // is not enough: two concurrent submissions can both observe an empty result.
+    const reservation = await env.DB.prepare(
+      "INSERT INTO support_tickets (id, guild_id, user_id, category, subject, description, status) SELECT ?, ?, ?, ?, ?, ?, 'creating' WHERE NOT EXISTS (SELECT 1 FROM support_tickets WHERE guild_id=? AND user_id=? AND status IN ('creating','open','in_progress'))"
+    ).bind(ticketId, guildId, userId, category, subject, description, guildId, userId).run();
+    if (!reservation?.meta?.changes) {
+      const existing = await env.DB.prepare(
+        "SELECT id, status FROM support_tickets WHERE guild_id=? AND user_id=? AND status IN ('creating','open','in_progress') ORDER BY created_at DESC LIMIT 1"
+      ).bind(guildId, userId).first();
+      if (existing) return reply("你已有尚未結束的支援案件：" + existing.id + "（" + existing.status + "）。請先在原案件繼續對話。");
+      return reply("案件狀態剛剛已變更，請重新提交；如問題持續，請聯絡支援團隊。");
+    }
   } catch (error) {
     const existing = await env.DB.prepare(
       "SELECT id, status FROM support_tickets WHERE guild_id=? AND user_id=? AND status IN ('creating','open','in_progress') ORDER BY created_at DESC LIMIT 1"
