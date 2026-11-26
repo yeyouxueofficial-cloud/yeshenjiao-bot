@@ -59,7 +59,7 @@ openssl rand -base64 32
 
 ## 3. 建議使用 GitHub Actions 部署（免在手機安裝 Wrangler）
 
-本專案已加入手動部署工作流程：GitHub → Actions → **Deploy Alpha** → Run workflow。首次執行前，先在 Repository → Settings → Secrets and variables → Actions 建立以下 Repository secrets：
+本專案已設定 GitHub Actions 自動部署：每次推送至 `main` 分支時，工作流程會先執行依賴安全檢查、完整測試及部署 preflight，全部通過後才部署。亦可在 GitHub → Actions → **Deploy Alpha** → Run workflow 手動重試。首次執行前，先在 Repository → Settings → Secrets and variables → Actions 建立以下 Repository secrets：
 
 - `CLOUDFLARE_API_TOKEN`：Cloudflare API Token。因為這是首次建立獨立 Worker，需 Workers 產品層級 Admin 權限；另需 D1 Edit 以套用遷移，以及 Account Settings Read。資源範圍只選擇夜神教使用的 Cloudflare Account。此 Token 只存於 GitHub Secrets，不要貼到聊天或提交 Git。
 - `CLOUDFLARE_ACCOUNT_ID`：Cloudflare 帳戶 ID（不是 D1 Database ID）。
@@ -67,7 +67,7 @@ openssl rand -base64 32
 - `SUGGESTION_IDENTITY_KEY`：32 bytes base64 身份加密金鑰。在本機 Termux 執行 `openssl rand -base64 32` 產生，直接存入 GitHub Secret；不要傳給任何人。必須保留安全備份，日後不可隨意更換。
 - `DISCORD_BOT_TOKEN`：已有的 Bot Token，直接存入 GitHub Secret；不要傳給我。
 
-工作流程會先執行依賴安全檢查、測試及部署 preflight，然後只對既有 `yeshenjiao_bot` D1 套用遷移、設定 Worker secrets、部署 `yeshenjiao-bot`、註冊 26 個 Guild Slash Commands，最後檢查 `/health`。任何一步失敗都會停止，不會宣稱部署成功。
+工作流程會先執行依賴安全檢查、測試及部署 preflight，然後只對既有 `yeshenjiao_bot` D1 套用遷移、設定 Worker secrets、部署 `yeshenjiao-bot`、註冊全部 Guild Slash Commands，最後檢查 `/health`。任何一步失敗都會停止，不會宣稱部署成功。
 
 首次建立 Worker 需要 Cloudflare Workers Admin 權限；這是建立新 Worker 的限制。部署完成後如需降低權限，可再評估把 Token 換成只對既有 Worker 有效的 Editor 權限。
 
