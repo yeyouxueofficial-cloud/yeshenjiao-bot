@@ -341,3 +341,55 @@ test("failed support tickets cannot be closed again or receive a false close aud
     assert.equal(statements.length, 0);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("concurrent ticket submissions reserve only one active ticket per member", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Discord must not be called after a lost reservation"); };
+  let ticketLookups = 0;
+  const statements = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          if (sql.includes("SELECT id, status FROM support_tickets")) {
+            ticketLookups++;
+            return ticketLookups === 1 ? null : { id: "tkt_existing", status: "open" };
+          }
+          if (sql.includes("INSERT INTO rate_limits")) {
+            const now = Math.floor(Date.now() / 1000);
+            return { hits: 1, window_started_at: now, expires_at: now + 3600 };
+          }
+          return null;
+        },
+        async run() {
+          statements.push({ sql, args: this.args });
+          if (sql.includes("INSERT INTO support_tickets")) return { meta: { changes: 0 } };
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  try {
+    const response = await handleSupportTicketModalSubmit({
+      ...interaction,
+      data: { custom_id: "support-ticket:create:general", components: [
+        { components: [{ custom_id: "subject", value: "需要協助登入" }] },
+        { components: [{ custom_id: "description", value: "登入頁面無法正常載入，請協助檢查。" }] }
+      ] }
+    }, { ...env, DB }, "member-1");
+    assert.match((await response.json()).data.content, /已有尚未結束的支援案件：tkt_existing/);
+    const insert = statements.find(item => item.sql.includes("INSERT INTO support_tickets"));
+    assert.ok(insert);
+    assert.match(insert.sql, /WHERE NOT EXISTS/);
+    assert.equal(insert.args[1], interaction.guild_id);
+    assert.equal(insert.args[2], "member-1");
+    assert.equal(insert.args[6], interaction.guild_id);
+    assert.equal(insert.args[7], "member-1");
+    assert.equal(ticketLookups, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
