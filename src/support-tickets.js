@@ -134,6 +134,35 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     if (!Object.hasOwn(CATEGORY_NAMES, category)) return reply("請選擇有效的案件類別。");
     return modal(category);
   }
+  if (name === "ticket-claim" || name === "ticket-priority") {
+    const channelId = interaction.channel_id;
+    if (!channelId) return reply("請在支援案件私人頻道內使用此指令。");
+    const ticket = await env.DB.prepare(
+      "SELECT id, status, assigned_to, priority FROM support_tickets WHERE guild_id=? AND channel_id=? LIMIT 1"
+    ).bind(interaction.guild_id, channelId).first();
+    if (!ticket) return reply("目前頻道不是有效的支援案件。");
+    let staffRoleIds = [];
+    try { staffRoleIds = (await getSupportContext(env, interaction.guild_id)).staffRoleIds; } catch {}
+    const roles = interaction.member?.roles || [];
+    if (!roles.some(id => staffRoleIds.includes(id))) return reply("只有獲授權的工作人員可以執行此操作。");
+    if (ticket.status === "closed" || ticket.status === "failed") return reply("此案件已結束，不能再修改。");
+    if (name === "ticket-claim") {
+      if (ticket.assigned_to && ticket.assigned_to !== userId) return reply("此案件已由另一位工作人員接手。");
+      await env.DB.batch([
+        env.DB.prepare("UPDATE support_tickets SET assigned_to=?, status='in_progress', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=?").bind(userId, ticket.id, interaction.guild_id),
+        env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'claimed', ?)").bind(makeId("sta"), interaction.guild_id, ticket.id, userId, JSON.stringify({ previousAssignee: ticket.assigned_to }))
+      ]);
+      return reply("你已接手案件 " + ticket.id + "。案件狀態已更新為處理中。");
+    }
+    const priority = options.priority;
+    if (!["low", "normal", "high", "urgent"].includes(priority)) return reply("請選擇有效的案件優先級。");
+    await env.DB.batch([
+      env.DB.prepare("UPDATE support_tickets SET priority=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=?").bind(priority, ticket.id, interaction.guild_id),
+      env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'priority_changed', ?)").bind(makeId("sta"), interaction.guild_id, ticket.id, userId, JSON.stringify({ from: ticket.priority || "normal", to: priority }))
+    ]);
+    const labels = { low: "低", normal: "一般", high: "高", urgent: "緊急" };
+    return reply("案件 " + ticket.id + " 的優先級已更新為：" + labels[priority] + "。");
+  }
   if (name === "ticket-close") {
     const channelId = interaction.channel_id;
     if (!channelId) return reply("請在支援案件私人頻道內使用此指令。");
