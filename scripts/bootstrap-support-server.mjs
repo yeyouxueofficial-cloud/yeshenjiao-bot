@@ -16,7 +16,7 @@ export const SUPPORT_ROLES = [
 ];
 
 const STAFF_ROLE_NAMES = SUPPORT_ROLES.slice(0, 5).map(role => role.name);
-const PUBLIC_CATEGORIES = [
+export const PUBLIC_CATEGORIES = [
   { name: "📌｜開始使用", channels: [
     ["👋｜歡迎", "welcome"], ["📜｜伺服器規則", "rules"], ["📢｜官方公告", "announcements"],
     ["🧾｜更新日誌", "changelog"], ["📡｜服務狀態", "status"]
@@ -36,7 +36,7 @@ const PUBLIC_CATEGORIES = [
     ["🧪｜測試招募", "beta-testing"], ["📝｜測試回饋", "beta-feedback"]
   ] }
 ];
-const STAFF_CATEGORY = { name: "🔒｜工作人員專區", channels: [
+export const STAFF_CATEGORY = { name: "🔒｜工作人員專區", channels: [
   ["📥｜案件處理", "staff-tickets"], ["🛡️｜管理紀錄", "staff-audit"],
   ["💬｜內部討論", "staff-chat"], ["📋｜內部公告", "staff-announcements"],
   ["🚨｜事故應變", "staff-incidents"], ["✅｜品質驗收", "staff-qa"],
