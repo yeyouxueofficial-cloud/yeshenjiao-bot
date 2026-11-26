@@ -31,7 +31,7 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
     const path = new URL(String(url)).pathname;
     if (path.endsWith("/roles")) return Response.json([
       { id: "staff-role", name: "🎧｜支援專員" },
-      { id: "bot-role", name: "夜神小助手" }
+      { id: "bot-role", name: "夜神" }
     ]);
     if (path.endsWith("/channels") && (options.method || "GET") === "GET") return Response.json([
       { id: "support-category", type: 4, name: "🛟｜支援服務" }
@@ -88,7 +88,7 @@ test("staff can claim an unassigned ticket and the action is audited", async () 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
     const path = new URL(String(url)).pathname;
-    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }, { id: "bot-role", name: "夜神小助手" }]);
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }, { id: "bot-role", name: "夜神" }]);
     if (path.endsWith("/channels")) return Response.json([{ id: "support-category", type: 4, name: "🛟｜支援服務" }]);
     if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
     if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
