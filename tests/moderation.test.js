@@ -162,7 +162,7 @@ test("batch ban supports IDs for users outside the guild and records each result
   const DB = { prepare(sql) { return { sql, args: [], bind(...args) { this.args = args; return this; }, async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; } }; } };
   try {
     const response = await handleModerationCommand({ ...base }, { ...envBase, DB }, "mod-ban", {
-      user_ids: "12345678901234567, 22345678901234567", reason: "批量測試"
+      user_ids: "12345678901234567, 22345678901234567", confirm: true, reason: "批量測試"
     }, "11111111111111111");
     const result = await read(response);
     assert.match(result, /成功 2／2 位/);
@@ -208,5 +208,21 @@ test("batch timeout applies the selected duration independently to each member",
     assert.equal(timedOut.length, 2);
     assert.ok(timedOut.every(item => typeof item.body.communication_disabled_until === "string"));
     assert.equal(writes.length, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("batch moderation previews targets and requires explicit confirmation", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("must not call Discord API before confirmation"); };
+  try {
+    const response = await handleModerationCommand({ ...base }, envBase, "mod-kick", {
+      user_ids: "12345678901234567,22345678901234567"
+    }, "11111111111111111");
+    const result = await read(response);
+    assert.match(result, /即將對 2 位使用者執行批量操作/);
+    assert.match(result, /確認批量操作/);
+    assert.match(result, /12345678901234567/);
+    assert.match(result, /22345678901234567/);
   } finally { globalThis.fetch = originalFetch; }
 });
