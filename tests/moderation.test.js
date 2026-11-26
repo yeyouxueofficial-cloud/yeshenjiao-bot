@@ -182,3 +182,31 @@ test("batch moderation rejects malformed IDs and more than ten targets before AP
     assert.match(await read(response), /最多可批量處理 10 位/);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("batch timeout applies the selected duration independently to each member", async () => {
+  const originalFetch = globalThis.fetch;
+  const timedOut = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const path = String(url);
+    if (path.endsWith("/guilds/guild-allowed")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
+    if (path.endsWith("/roles")) return new Response(JSON.stringify([{ id: "mod-role", position: 2 }, { id: "target-role", position: 1 }, { id: "bot-role", position: 3 }]), { status: 200 });
+    if (path.endsWith("/members/bot-user")) return new Response(JSON.stringify({ roles: ["bot-role"] }), { status: 200 });
+    if (/\/members\/\d+$/.test(path)) {
+      if (init.method === "PATCH") timedOut.push({ id: path.split("/members/")[1], body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ roles: ["target-role"] }), { status: 200 });
+    }
+    throw new Error("Unexpected URL " + path);
+  };
+  const writes = [];
+  const DB = { prepare(sql) { return { sql, args: [], bind(...args) { this.args = args; return this; }, async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; } }; } };
+  try {
+    const response = await handleModerationCommand({ ...base }, { ...envBase, DB }, "mod-timeout", {
+      user_ids: "12345678901234567\n22345678901234567", minutes: 60, reason: "批量禁言測試"
+    }, "11111111111111111");
+    assert.match(await read(response), /成功 2／2 位/);
+    assert.equal(timedOut.length, 2);
+    assert.ok(timedOut.every(item => typeof item.body.communication_disabled_until === "string"));
+    assert.equal(writes.length, 2);
+  } finally { globalThis.fetch = originalFetch; }
+});
