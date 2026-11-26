@@ -16,7 +16,16 @@ const commands = [
       { name: "Feature request", value: "feature", name_localizations: { "zh-TW": "功能建議" } }
     ] }
   ] },
-  { name: "ticket-close", description: "Close the current support ticket", name_localizations: { "zh-TW": "關閉案件" }, description_localizations: { "zh-TW": "關閉目前的私人支援案件" } }
+  { name: "ticket-close", description: "Close the current support ticket", name_localizations: { "zh-TW": "關閉案件" }, description_localizations: { "zh-TW": "關閉目前的私人支援案件" } },
+  { name: "ticket-claim", description: "Claim the current support ticket", name_localizations: { "zh-TW": "接手案件" }, description_localizations: { "zh-TW": "由你接手目前的支援案件" } },
+  { name: "ticket-priority", description: "Set the priority of the current support ticket", name_localizations: { "zh-TW": "案件優先級" }, description_localizations: { "zh-TW": "設定目前支援案件的優先級" }, options: [
+    { name: "priority", description: "Ticket priority", type: 3, required: true, choices: [
+      { name: "Low", value: "low", name_localizations: { "zh-TW": "低" } },
+      { name: "Normal", value: "normal", name_localizations: { "zh-TW": "一般" } },
+      { name: "High", value: "high", name_localizations: { "zh-TW": "高" } },
+      { name: "Urgent", value: "urgent", name_localizations: { "zh-TW": "緊急" } }
+    ] }
+  ] }
 ];
 const response = await fetch("https://discord.com/api/v10/applications/" + appId + "/guilds/" + guildId + "/commands", {
   method: "PUT",
