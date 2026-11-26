@@ -577,10 +577,9 @@ test("grouped service-case creation writes the case, public opening message, and
   assert.equal(batches[0].length, 3);
   assert.match(batches[0][0].sql, /INSERT INTO service_cases/);
   assert.ok(batches[0][1].sql.includes("VALUES (?, ?, ?, ?, 0)"));
-  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, NULL, 'received')"));
+  assert.match(batches[0][2].sql, /INSERT INTO audit_logs/);
   assert.equal(batches[0][0].args[1], "member-1");
   assert.equal(batches[0][1].args.length, 4);
-  assert.match(batches[0][1].sql, /VALUES \\(\\?, \\?, \\?, \\?, 0\\)/);
 });
 
 test("grouped anonymous suggestion creation encrypts identity and never writes it to general audit logs", async () => {
@@ -613,6 +612,6 @@ test("grouped anonymous suggestion creation encrypts identity and never writes i
   assert.match(batches[0][2].sql, /INSERT INTO suggestion_events/);
   assert.equal(batches[0][1].args[1].includes("member-1"), false);
   assert.equal(batches[0][2].args.length, 2);
-  assert.match(batches[0][2].sql, /VALUES \\(\\?, \\?, NULL, 'received'\\)/);
+  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, NULL, 'received')"));
   assert.equal(batches[0].some(x => /audit_logs/.test(x.sql)), false);
 });
