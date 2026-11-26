@@ -216,10 +216,11 @@ async function api(request, env, url) {
 export async function handleAdminRequest(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/admin" && request.method === "GET") {
-    return new Response(dashboardHtml(), { status: 200, headers: {
+    const nonce = randomToken(18);
+    return new Response(dashboardHtml(nonce), { status: 200, headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`,
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "X-Frame-Options": "DENY"
