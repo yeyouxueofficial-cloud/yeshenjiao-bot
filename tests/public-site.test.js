@@ -112,3 +112,21 @@ test("inner public pages do not nest main landmarks", async () => {
   assert.equal((html.match(/<main\b/g) || []).length, 1);
   assert.match(html, /<div class="page-main">/);
 });
+
+
+test("public pages expose route-specific SEO descriptions and noindex unknown paths", async () => {
+  const home = await publicSiteResponse(new Request("https://bot.example/"));
+  const homeHtml = await home.text();
+  assert.match(homeHtml, /<meta name="description" content="夜神是一套為官方支援社群打造的 Discord 管理與成員服務平台。"\/>?/);
+  assert.match(homeHtml, /<meta property="og:site_name" content="夜神 YESHEN">/);
+  assert.match(homeHtml, /<meta name="robots" content="index, follow">/);
+
+  const features = await publicSiteResponse(new Request("https://bot.example/features"));
+  const featureHtml = await features.text();
+  assert.match(featureHtml, /<meta name="description" content="從成員服務、申請審核到伺服器管理，把分散工作流程整理成清晰、可追蹤的系統。"\/>?/);
+  assert.match(featureHtml, /<meta property="og:description" content="從成員服務、申請審核到伺服器管理/);
+
+  const missing = await publicSiteResponse(new Request("https://bot.example/not-a-real-page"));
+  assert.equal(missing.status, 404);
+  assert.match(await missing.text(), /<meta name="robots" content="noindex, nofollow">/);
+});
