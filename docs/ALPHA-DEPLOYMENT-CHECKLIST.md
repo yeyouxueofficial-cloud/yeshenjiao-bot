@@ -61,7 +61,7 @@ openssl rand -base64 32
 
 本專案已設定 GitHub Actions 自動部署：每次推送至 `main` 分支時，工作流程會先執行依賴安全檢查、完整測試及部署 preflight，全部通過後才部署。亦可在 GitHub → Actions → **Deploy Alpha** → Run workflow 手動重試。首次執行前，先在 Repository → Settings → Secrets and variables → Actions 建立以下 Repository secrets：
 
-- `CLOUDFLARE_API_TOKEN`：Cloudflare API Token。因為這是首次建立獨立 Worker，需 Workers 產品層級 Admin 權限；另需 D1 Edit 以套用遷移，以及 Account Settings Read。資源範圍只選擇夜神教使用的 Cloudflare Account。此 Token 只存於 GitHub Secrets，不要貼到聊天或提交 Git。
+- `CLOUDFLARE_API_TOKEN`：Cloudflare API Token。因為這是首次建立獨立 Worker，需 Workers 產品層級 Admin 權限；另需 D1 Edit 以套用遷移，以及 Account Settings Read。資源範圍只選擇主社群使用的 Cloudflare Account。此 Token 只存於 GitHub Secrets，不要貼到聊天或提交 Git。
 - `CLOUDFLARE_ACCOUNT_ID`：Cloudflare 帳戶 ID（不是 D1 Database ID）。
 - `DISCORD_CLIENT_SECRET`：Discord Developer Portal → OAuth2 的 Client Secret。
 - `SUGGESTION_IDENTITY_KEY`：32 bytes base64 身份加密金鑰。在本機 Termux 執行 `openssl rand -base64 32` 產生，直接存入 GitHub Secret；不要傳給任何人。必須保留安全備份，日後不可隨意更換。
