@@ -220,7 +220,7 @@ test("batch moderation previews targets and requires explicit confirmation", asy
       user_ids: "12345678901234567,22345678901234567"
     }, "11111111111111111");
     const result = await read(response);
-    assert.match(result, /即將對 2 位使用者執行批量操作/);
+    assert.match(result, /即將對 2 位使用者執行「踢出」/);
     assert.match(result, /確認批量操作/);
     assert.match(result, /12345678901234567/);
     assert.match(result, /22345678901234567/);
