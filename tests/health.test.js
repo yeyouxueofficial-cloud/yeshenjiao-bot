@@ -17,7 +17,7 @@ test("health endpoint reports ready only when every required setting is valid", 
   const key = Buffer.alloc(32, 3).toString("base64");
   const env = {
     DB: { prepare() { return { async first() { return { ok: 1 }; } }; } }, DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
-    DISCORD_GUILD_ID: "12345678901234567",
+    DISCORD_GUILD_ID: "12345678901234567", SUPPORT_GUILD_ID: "52345678901234567",
     ADMIN_ROLE_IDS: "22345678901234567",
     IDENTITY_DISCLOSURE_ROLE_IDS: "32345678901234567",
     SUGGESTION_IDENTITY_KEY: key,
