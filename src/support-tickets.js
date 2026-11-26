@@ -148,10 +148,13 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     if (ticket.status === "closed" || ticket.status === "failed") return reply("此案件已結束，不能再修改。");
     if (name === "ticket-claim") {
       if (ticket.assigned_to && ticket.assigned_to !== userId) return reply("此案件已由另一位工作人員接手。");
-      await env.DB.batch([
-        env.DB.prepare("UPDATE support_tickets SET assigned_to=?, status='in_progress', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=?").bind(userId, ticket.id, interaction.guild_id),
-        env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'claimed', ?)").bind(makeId("sta"), interaction.guild_id, ticket.id, userId, JSON.stringify({ previousAssignee: ticket.assigned_to }))
-      ]);
+      const claimed = await env.DB.prepare(
+        "UPDATE support_tickets SET assigned_to=?, status='in_progress', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status IN ('open','in_progress') AND (assigned_to IS NULL OR assigned_to=?)"
+      ).bind(userId, ticket.id, interaction.guild_id, userId).run();
+      if (!claimed.meta?.changes) return reply("此案件剛剛已由其他工作人員接手，請重新查看案件狀態。");
+      await env.DB.prepare(
+        "INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'claimed', ?)"
+      ).bind(makeId("sta"), interaction.guild_id, ticket.id, userId, JSON.stringify({ previousAssignee: ticket.assigned_to })).run();
       return reply("你已接手案件 " + ticket.id + "。案件狀態已更新為處理中。");
     }
     const priority = options.priority;
