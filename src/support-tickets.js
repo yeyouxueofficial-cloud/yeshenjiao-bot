@@ -7,6 +7,31 @@ const PERM = { VIEW_CHANNEL: "1024", SEND_MESSAGES: "2048", MANAGE_MESSAGES: "81
 const perm = (...names) => names.reduce((sum, name) => sum | BigInt(PERM[name]), 0n).toString();
 const STAFF_ROLES = ["👑｜伺服器負責人", "🛠️｜開發團隊", "🛡️｜管理員", "🔨｜版主", "🎧｜支援專員"];
 const CATEGORY_NAMES = { general: "一般支援", bug: "錯誤回報", feature: "功能建議" };
+
+function configuredDiscordIds(value, settingName) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return null;
+  const values = raw.split(",").map(value => value.trim()).filter(Boolean);
+  if (!values.length || values.some(value => !/^\d{17,20}$/.test(value))) {
+    throw new Error(settingName + "_invalid");
+  }
+  return new Set(values);
+}
+function resolveStaffRoleIds(roles, env) {
+  const configured = configuredDiscordIds(env.SUPPORT_STAFF_ROLE_IDS, "support_staff_role_ids");
+  if (!configured) return roles.filter(role => STAFF_ROLES.includes(role.name)).map(role => role.id);
+  const matched = roles.filter(role => configured.has(role.id));
+  if (matched.length !== configured.size) throw new Error("support_staff_role_ids_unavailable");
+  return matched.map(role => role.id);
+}
+function resolveSupportCategory(channels, env) {
+  const configuredId = String(env.SUPPORT_CATEGORY_ID ?? "").trim();
+  if (!configuredId) return channels.find(channel => channel.type === 4 && channel.name === "🛟｜支援服務");
+  if (!/^\d{17,20}$/.test(configuredId)) throw new Error("support_category_id_invalid");
+  const category = channels.find(channel => channel.type === 4 && channel.id === configuredId);
+  if (!category) throw new Error("support_category_id_unavailable");
+  return category;
+}
 const reply = content => new Response(JSON.stringify({ type: 4, data: { content: safeText(content, 1900), flags: 64, allowed_mentions: { parse: [] } } }), { headers: { "content-type": "application/json; charset=utf-8" } });
 const modal = category => new Response(JSON.stringify({
   type: 9,
@@ -35,7 +60,7 @@ async function getStaffRoleIds(env, guildId) {
   const response = await discord(env, "/guilds/" + guildId + "/roles");
   if (!response.ok) throw new Error("support_roles_unavailable");
   const roles = await response.json();
-  return roles.filter(role => STAFF_ROLES.includes(role.name)).map(role => role.id);
+  return resolveStaffRoleIds(roles, env);
 }
 async function getSupportContext(env, guildId) {
   const [rolesResponse, channelsResponse, meResponse] = await Promise.all([
@@ -50,8 +75,8 @@ async function getSupportContext(env, guildId) {
   const member = await memberResponse.json();
   const botRoleIds = new Set(member.roles || []);
   const botRole = roles.find(role => botRoleIds.has(role.id));
-  const staffRoleIds = roles.filter(role => STAFF_ROLES.includes(role.name)).map(role => role.id);
-  const category = channels.find(channel => channel.type === 4 && channel.name === "🛟｜支援服務");
+  const staffRoleIds = resolveStaffRoleIds(roles, env);
+  const category = resolveSupportCategory(channels, env);
   if (!category) throw new Error("support_category_missing");
   if (!botRole) throw new Error("bot_role_missing");
   return { category, staffRoleIds, botRoleId: botRole.id };
