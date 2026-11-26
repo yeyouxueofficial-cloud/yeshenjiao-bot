@@ -22,6 +22,7 @@ export default {
         database: databaseReady,
         discordPublicKey: /^[0-9a-f]{64}$/i.test(env.DISCORD_APPLICATION_PUBLIC_KEY || ""),
         guildId: /^\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
+        supportGuildId: /^\d{17,20}$/.test(env.SUPPORT_GUILD_ID || ""),
         adminRoles: adminRoles.length > 0,
         identityDisclosureRoles: disclosureRoles.length > 0,
         suggestionIdentityKey: keyBytes.byteLength === 32,
