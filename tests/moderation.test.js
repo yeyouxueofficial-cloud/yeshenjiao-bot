@@ -202,7 +202,7 @@ test("batch timeout applies the selected duration independently to each member",
   const DB = { prepare(sql) { return { sql, args: [], bind(...args) { this.args = args; return this; }, async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; } }; } };
   try {
     const response = await handleModerationCommand({ ...base }, { ...envBase, DB }, "mod-timeout", {
-      user_ids: "12345678901234567\n22345678901234567", minutes: 60, reason: "批量禁言測試"
+      user_ids: "12345678901234567\n22345678901234567", minutes: 60, confirm: true, reason: "批量禁言測試"
     }, "11111111111111111");
     assert.match(await read(response), /成功 2／2 位/);
     assert.equal(timedOut.length, 2);
