@@ -6,7 +6,7 @@ import { consumeRateLimit } from "./rate-limits.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
-const embedReply = (title, description, color = 0x5865F2) => json({ type: 4, data: {
+const embedReply = (title, description, color = 0xFFFFFF) => json({ type: 4, data: {
   embeds: [{ title: safeText(title, 256), description: safeText(description, 4096), color, footer: { text: "夜神" } }],
   flags: EPHEMERAL, allowed_mentions: { parse: [] }
 } });
