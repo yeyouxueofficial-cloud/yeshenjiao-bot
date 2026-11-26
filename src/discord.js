@@ -2,6 +2,7 @@ import { json, safeText, makeId } from "./security.js";
 import { handleModerationCommand } from "./moderation.js";
 import { discordApiFetch } from "./discord-api.js";
 import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "./support-tickets.js";
+import { consumeRateLimit } from "./rate-limits.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -156,6 +157,10 @@ export async function handleInteraction(interaction, env, ctx) {
   const command = getCommandData(interaction);
   const name = command.name;
   const o = command.options;
+  if (interaction.type === 2 && env.DB && !["ping", "help"].includes(name)) {
+    const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
+    if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
+  }
 
   // The official support server is deliberately isolated from the legacy
   // single-guild data model. Only stateless public commands are enabled here.
