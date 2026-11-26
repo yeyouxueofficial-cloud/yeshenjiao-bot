@@ -625,3 +625,12 @@ test("ordinary commands are rate limited per guild member without storing raw id
   const response = await handleInteraction({ ...base, data: { name: "unknown-command", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
   assert.match(await read(response), /操作過於頻繁/);
 });
+
+test("modal submissions are rate limited before application or ticket processing", async () => {
+  const DB = { prepare(sql) {
+    assert.match(sql, /INSERT INTO rate_limits/);
+    return { bind() { return this; }, async first() { return { hits: 11, window_started_at: Math.floor(Date.now() / 1000), expires_at: Math.floor(Date.now() / 1000) + 60 }; } };
+  } };
+  const response = await handleInteraction({ ...base, type: 5, data: { custom_id: "apply:general", components: [] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  assert.match(await read(response), /表單提交過於頻繁/);
+});
