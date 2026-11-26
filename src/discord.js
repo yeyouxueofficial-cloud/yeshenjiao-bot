@@ -34,7 +34,7 @@ function splitMessage(text, limit) {
 
 function deferSlowCommand(interaction, env, ctx, execute) {
   const applicationId = interaction.application_id || env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
-  if (typeof ctx?.waitUntil !== "function" || !interaction.token || !/^\\d{17,20}$/.test(applicationId || "")) {
+  if (typeof ctx?.waitUntil !== "function" || !interaction.token || !/^\d{17,20}$/.test(applicationId || "")) {
     return execute();
   }
   const endpoint = `https://discord.com/api/v10/webhooks/${applicationId}/${encodeURIComponent(interaction.token)}/messages/@original`;
