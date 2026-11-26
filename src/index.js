@@ -2,6 +2,7 @@ import { verifyDiscordRequest, json } from "./security.js";
 import { handleInteraction } from "./discord.js";
 import { handleAdminRequest } from "./admin.js";
 import { publicSiteResponse } from "./public-site.js";
+import { legalResponse } from "./legal.js";
 
 export default {
   async fetch(request, env, ctx) {
@@ -32,6 +33,8 @@ export default {
       const configured = missing.length === 0;
       return json({ ok: configured, status: configured ? "ready" : "not_configured", missing, name: env.BOT_NAME || "夜神小助手", version: env.BOT_VERSION || "v0.1.0" }, configured ? 200 : 503);
     }
+    const legal = legalResponse(request);
+    if (legal) return legal;
     const publicResponse = publicSiteResponse(request);
     if (publicResponse) return publicResponse;
     const adminResponse = await handleAdminRequest(request, env);
