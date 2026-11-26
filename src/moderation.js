@@ -36,7 +36,7 @@ async function discordRequest(env, path, options = {}) {
     }
   });
 }
-async function checkTargetHierarchy(interaction, env, targetId) {
+async function checkTargetHierarchy(interaction, env, targetId, allowExternal = false) {
   const guildId = interaction.guild_id;
   if (!/^\d{17,20}$/.test(targetId)) return "目標使用者 ID 格式無效。";
   if (targetId === interaction.member?.user?.id) return "不能對自己執行這項管理操作。";
@@ -48,8 +48,10 @@ async function checkTargetHierarchy(interaction, env, targetId) {
     discordRequest(env, `/guilds/${guildId}/members/${targetId}`),
     discordRequest(env, `/guilds/${guildId}/members/${botId}`)
   ]);
-  if (!guildRes.ok || !rolesRes.ok || !targetRes.ok || !botRes.ok) return "無法確認成員及身分組階級；請確認 Bot 可查看伺服器成員及身分組。";
-  const [guild, roles, target, bot] = await Promise.all([guildRes.json(), rolesRes.json(), targetRes.json(), botRes.json()]);
+  if (!guildRes.ok || !rolesRes.ok || !botRes.ok || (!targetRes.ok && !(allowExternal && targetRes.status === 404))) return "無法確認成員及身分組階級；請確認 Bot 可查看伺服器成員及身分組。";
+  const [guild, roles, bot] = await Promise.all([guildRes.json(), rolesRes.json(), botRes.json()]);
+  const target = targetRes.ok ? await targetRes.json() : null;
+  if (!target && allowExternal) return null;
   if (guild.owner_id === targetId) return "不能對伺服器擁有者執行管理操作。";
   const roleMap = new Map(roles.map(role => [role.id, Number(role.position || 0)]));
   const topPosition = member => Math.max(0, ...(member.roles || []).map(id => roleMap.get(id) || 0));
@@ -73,19 +75,19 @@ function permissionFor(name) {
   return 0n;
 }
 
-export async function handleModerationCommand(interaction, env, name, options, actorId) {
+async function executeModerationForTarget(interaction, env, name, options, actorId) {
   if (!authorized(interaction, env)) return reply("你沒有 Moderation 管理權限。");
   const required = permissionFor(name);
   if (required && !hasPermission(interaction, required)) return reply("你的 Discord 帳戶缺少執行此操作所需的伺服器權限。");
   if (!env.DISCORD_BOT_TOKEN || !env.DB) return reply("管理功能尚未完成設定，請聯絡管理員。");
 
-  const targetId = safeText(options.user, 20).trim();
+  const targetId = safeText(options.user || options.user_id || options.member || "", 20).trim();
   const reason = safeText(options.reason || "", 450).trim();
   if (name === "mod-timeout" && (!Number.isInteger(Number(options.minutes)) || Number(options.minutes) < 1 || Number(options.minutes) > 40320)) return reply("禁言時間必須為 1 至 40,320 分鐘（最多 28 日）。");
   const reasonHeader = auditReason(actorId, reason);
   const needsTarget = !["mod-unban", "mod-warnings", "mod-revoke-warn", "mod-purge"].includes(name);
   if (needsTarget) {
-    const hierarchyError = await checkTargetHierarchy(interaction, env, targetId);
+    const hierarchyError = await checkTargetHierarchy(interaction, env, targetId, name === "mod-ban");
     if (hierarchyError) return reply(hierarchyError);
   }
 
@@ -193,4 +195,38 @@ export async function handleModerationCommand(interaction, env, name, options, a
   }
   const labels = { "mod-timeout": "已禁言", "mod-untimeout": "已解除禁言", "mod-voice-mute": "已執行語音禁言", "mod-voice-unmute": "已解除語音禁言", "mod-purge": "已清除訊息", "mod-kick": "已踢出成員", "mod-ban": "已封鎖成員", "mod-unban": "已解除封鎖" };
   return reply(name === "mod-purge" ? `已清除 ${Number(options.amount)} 則近期訊息。\n原因：${reason || "未提供"}` : `${labels[name]}：<@${targetId}>\n原因：${reason || "未提供"}`);
+}
+
+
+const BATCH_TARGET_COMMANDS = new Set([
+  "mod-warn", "mod-timeout", "mod-untimeout", "mod-voice-mute",
+  "mod-voice-unmute", "mod-kick", "mod-ban", "mod-unban"
+]);
+
+function collectTargetIds(options = {}) {
+  const values = [options.member, options.user, options.user_id, ...String(options.user_ids || "").split(/[\\s,;]+/)];
+  const ids = [...new Set(values.map(value => String(value || "").trim()).filter(Boolean))];
+  if (ids.some(id => !/^\\d{17,20}$/.test(id))) return { error: "使用者 ID 格式不正確。請輸入 17 至 20 位 Discord ID，並以逗號或換行分隔多個 ID。" };
+  if (ids.length > 10) return { error: "每次最多可批量處理 10 位成員，避免大量誤操作。" };
+  return { ids };
+}
+
+export async function handleModerationCommand(interaction, env, name, options, actorId) {
+  if (!BATCH_TARGET_COMMANDS.has(name)) return executeModerationForTarget(interaction, env, name, options, actorId);
+  const { ids, error } = collectTargetIds(options);
+  if (error) return reply(error);
+  if (!ids.length) return reply("請使用「選擇成員」、輸入單一使用者 ID，或填寫批量 ID。");
+  if (ids.length === 1) return executeModerationForTarget(interaction, env, name, { ...options, user: ids[0] }, actorId);
+  const results = [];
+  for (const user of ids) {
+    try {
+      const response = await executeModerationForTarget(interaction, env, name, { ...options, user }, actorId);
+      const payload = await response.json();
+      const content = payload?.data?.content || "操作結果不明。";
+      const success = /^(已記錄警告|已禁言|已解除禁言|已執行語音禁言|已解除語音禁言|已踢出成員|已封鎖成員|已解除封鎖)/.test(content);
+      results.push(`${success ? "✓" : "✗"} <@${user}>：${content.split("\\n")[0].replace(/<@!?\\d+>/g, "").trim()}`);
+    } catch { results.push(`✗ <@${user}>：操作失敗，請稍後檢查紀錄。`); }
+  }
+  const succeeded = results.filter(line => line.startsWith("✓")).length;
+  return reply(`批量操作完成：成功 ${succeeded}／${ids.length} 位\\n\\n${results.join("\\n")}\\n\\n每位成員均已獨立檢查權限及階級；失敗項目不影響其他成員。`);
 }
