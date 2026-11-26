@@ -2,9 +2,15 @@ name: Deploy Alpha
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
+
+concurrency:
+  group: yeshenjiao-bot-alpha-deploy
+  cancel-in-progress: false
 
 jobs:
   deploy:
