@@ -1,5 +1,6 @@
 import { makeId, safeText } from "./security.js";
 import { discordApiFetch } from "./discord-api.js";
+import { consumeRateLimit } from "./rate-limits.js";
 
 const API = "https://discord.com/api/v10";
 const PERM = { VIEW_CHANNEL: "1024", SEND_MESSAGES: "2048", MANAGE_MESSAGES: "8192", EMBED_LINKS: "16384", ATTACH_FILES: "32768", READ_MESSAGE_HISTORY: "65536" };
@@ -74,6 +75,24 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
   const description = safeText(values.description, 1800).trim();
   if (subject.length < 3 || description.length < 10) return reply("資料不足，請重新填寫案件主旨及描述。");
   const guildId = interaction.guild_id;
+  let activeTicket;
+  try {
+    activeTicket = await env.DB.prepare(
+      "SELECT id, status FROM support_tickets WHERE guild_id=? AND user_id=? AND status IN ('creating','open','in_progress') ORDER BY created_at DESC LIMIT 1"
+    ).bind(guildId, userId).first();
+  } catch {
+    return reply("支援系統目前繁忙，請稍後再試。");
+  }
+  if (activeTicket) return reply("你已有尚未結束的支援案件：" + activeTicket.id + "（" + activeTicket.status + "）。請先在原案件繼續對話。");
+
+  try {
+    const limit = await consumeRateLimit(env, "support-ticket-create", guildId + ":" + userId, 3, 3600);
+    if (!limit.allowed) return reply("你建立案件的次數已達暫時上限，約 " + limit.retryAfter + " 秒後可再試。");
+  } catch (error) {
+    console.error("support_ticket_rate_limit_failed", { name: error?.name || "Error" });
+    return reply("支援系統目前繁忙，請稍後再試。");
+  }
+
   const ticketId = makeId("tkt");
   try {
     await env.DB.prepare(
