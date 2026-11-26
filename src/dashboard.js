@@ -1,4 +1,4 @@
-export function dashboardHtml() {
+export function dashboardHtml(nonce = "") {
   return `<!doctype html>
 <html lang="zh-Hant">
 <head>
@@ -6,7 +6,7 @@ export function dashboardHtml() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>夜神小助手｜管理中心</title>
-<style>
+<style nonce="${nonce}">
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light dark;--line:color-mix(in srgb,CanvasText 18%,transparent);--panel:color-mix(in srgb,Canvas 94%,CanvasText 6%);--accent:#6477e8}
 *{box-sizing:border-box}body{margin:0;background:Canvas;color:CanvasText}header{position:sticky;top:0;background:Canvas;border-bottom:1px solid var(--line);padding:14px max(18px,calc((100vw - 1100px)/2));display:flex;align-items:center;justify-content:space-between;z-index:2}main{max-width:1100px;margin:24px auto;padding:0 18px}h1{font-size:22px;margin:0}h2{font-size:18px;margin:24px 0 12px}.muted{opacity:.7;font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.stat{font-size:28px;font-weight:700}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button,button{border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:transparent;color:inherit;cursor:pointer}.tabs button.active,button.primary{background:var(--accent);color:white;border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}input,textarea,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:Canvas;color:CanvasText;margin:4px 0 10px}textarea{min-height:90px;resize:vertical}label{font-size:13px;display:block}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.item{border-top:1px solid var(--line);padding:14px 0}.item:first-child{border-top:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.danger{color:#d66}.hidden{display:none!important}.error{color:#d66}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 8px;font-size:12px}.login{max-width:440px;margin:12vh auto;text-align:center}.login p{line-height:1.6}.section{display:none}.section.active{display:block}.item pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 
@@ -42,7 +42,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 <p id="globalError" class="error"></p>
 </section>
 </main>
-<script>
+<script nonce="${nonce}">
 const $=id=>document.getElementById(id);
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const statusLabels={pending:"待處理",reviewing:"審核中",needs_info:"等待補件",approved:"已批准",rejected:"已拒絕",withdrawn:"已撤回",open:"待處理",in_progress:"處理中",waiting_member:"等待成員回覆",resolved:"已解決",closed:"已關閉",received:"已收到",planned:"計劃處理",declined:"不予採納",completed:"已完成",published:"已發布",draft:"草稿",archived:"已封存"};
