@@ -11,12 +11,12 @@
 ## 2. 初步診斷
 
 1. 檢查 GitHub Actions 最新 CI / Deploy Alpha 結果。
-2. 檢查 Worker /health 是否回應 ready。
+2. 檢查 Worker /health 是否回應 ready；健康檢查會核對必要設定、D1 連線及核心資料表遷移狀態。
 3. 檢查 Discord Developer / API 是否有權限、限流或服務錯誤。
 4. 檢查 D1 migration 是否成功及資料庫連線是否可用。
 5. 檢查 Cloudflare Worker Logs / Observability，避免在公開頻道複製秘密或完整個人資料。
 
-健康檢查只代表核心設定及資料庫探測通過，不等同所有 Discord 功能都正常。
+健康檢查只代表核心設定、必要 D1 schema 及資料庫探測通過，不等同所有 Discord 功能都正常。\n\n若 GitHub Actions 工作在任何步驟開始前失敗，先檢查 job 是否有 runner_id、runner_name 及 steps。若 runner_id 為 0、runner_name 空白且 steps 為空，代表尚未分派執行器；應檢查 GitHub Actions 使用額度、帳戶／Repository Actions 政策及 GitHub Status。此類情況沒有程式測試日誌，不應直接推斷為程式碼錯誤，也不得把未部署變更標示為正式完成。
 
 ## 3. 部署與回退
 
