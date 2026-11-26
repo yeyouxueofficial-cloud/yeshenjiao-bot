@@ -1,0 +1,84 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "../src/support-tickets.js";
+
+const env = { DISCORD_BOT_TOKEN: "test-token" };
+const interaction = {
+  guild_id: "1575467272695451788",
+  channel_id: "channel-1",
+  member: { user: { id: "member-1" }, roles: [] }
+};
+
+test("/ticket-open returns a category-specific modal", async () => {
+  const response = await handleSupportTicketCommand(interaction, env, "ticket-open", { category: "bug" }, "member-1");
+  const body = await response.json();
+  assert.equal(body.type, 9);
+  assert.equal(body.data.custom_id, "support-ticket:create:bug");
+  assert.match(body.data.title, /錯誤回報/);
+  assert.equal(body.data.components.length, 2);
+});
+
+test("invalid ticket categories are rejected before opening a modal", async () => {
+  const response = await handleSupportTicketCommand(interaction, env, "ticket-open", { category: "other" }, "member-1");
+  assert.match((await response.json()).data.content, /有效的案件類別/);
+});
+
+test("ticket modal creates a private channel, persists its guild-scoped record and posts the opening embed", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  globalThis.fetch = async (url, options = {}) => {
+    requests.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null });
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([
+      { id: "staff-role", name: "🎧｜支援專員" },
+      { id: "bot-role", name: "夜神小助手" }
+    ]);
+    if (path.endsWith("/channels") && (options.method || "GET") === "GET") return Response.json([
+      { id: "support-category", type: 4, name: "🛟｜支援服務" }
+    ]);
+    if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
+    if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
+    if (path.endsWith("/channels") && options.method === "POST") return Response.json({ id: "ticket-channel", name: "ticket-123456" });
+    if (path.endsWith("/messages") && options.method === "POST") return Response.json({ id: "message-1" });
+    throw new Error("Unexpected Discord request: " + options.method + " " + url);
+  };
+  const writes = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+      };
+    },
+    async batch(items) { for (const item of items) writes.push({ sql: item.sql, args: item.args }); }
+  };
+  try {
+    const response = await handleSupportTicketModalSubmit({
+      ...interaction,
+      data: { custom_id: "support-ticket:create:bug", components: [
+        { components: [{ custom_id: "subject", value: "登入功能出錯" }] },
+        { components: [{ custom_id: "description", value: "登入時畫面持續顯示錯誤，無法進入帳戶。" }] }
+      ] }
+    }, { ...env, DB }, "member-1");
+    const message = (await response.json()).data.content;
+    assert.match(message, /支援案件已建立/);
+    assert.match(message, /ticket-channel/);
+    const insert = writes.find(x => x.sql.includes("INSERT INTO support_tickets"));
+    assert.ok(insert);
+    assert.equal(insert.args[1], interaction.guild_id);
+    assert.equal(insert.args[2], "member-1");
+    assert.equal(insert.args[3], "bug");
+    const createChannel = requests.find(x => x.method === "POST" && x.url.endsWith("/channels"));
+    assert.ok(createChannel);
+    assert.equal(createChannel.body.parent_id, "support-category");
+    const everyone = createChannel.body.permission_overwrites.find(x => x.id === interaction.guild_id);
+    const member = createChannel.body.permission_overwrites.find(x => x.id === "member-1");
+    assert.equal(everyone.deny, "1024");
+    assert.equal(member.allow.includes(","), false);
+    assert.ok(BigInt(member.allow) & 1024n);
+    assert.ok(requests.some(x => x.method === "POST" && x.url.endsWith("/messages")));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
