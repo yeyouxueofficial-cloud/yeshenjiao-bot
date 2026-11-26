@@ -185,15 +185,7 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     if (!(interaction.member?.roles || []).some(id => staffRoleIds.includes(id))) {
       return reply("只有獲授權的支援工作人員可以查看案件隊列。");
     }
-    const result = await env.DB.prepare(\`
-      SELECT id, category, subject, status, priority, assigned_to, created_at
-      FROM support_tickets
-      WHERE guild_id=? AND status IN ('creating','open','in_progress')
-      ORDER BY CASE priority
-        WHEN 'urgent' THEN 4 WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1
-      END DESC, created_at ASC
-      LIMIT 10
-    \`).bind(interaction.guild_id).all();
+    const result = await env.DB.prepare("SELECT id, category, subject, status, priority, assigned_to, created_at FROM support_tickets WHERE guild_id=? AND status IN ('creating','open','in_progress') ORDER BY CASE priority WHEN 'urgent' THEN 4 WHEN 'high' THEN 3 WHEN 'normal' THEN 2 ELSE 1 END DESC, created_at ASC LIMIT 10").bind(interaction.guild_id).all();
     const rows = result.results || [];
     if (!rows.length) return reply("目前沒有待處理或處理中的支援案件。");
     const categoryLabels = { general: "一般支援", bug: "錯誤回報", feature: "功能建議" };
@@ -202,7 +194,7 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     const safeInline = value => safeText(value, 100)
       .replace(/\s+/g, " ")
       .replaceAll("*", "").replaceAll("_", "").replaceAll("~", "")
-      .replaceAll("|", "").replaceAll("\`", "")
+      .replaceAll("|", "").replaceAll(String.fromCharCode(96), "")
       .replaceAll("[", "").replaceAll("]", "")
       .replaceAll("(", "").replaceAll(")", "")
       .replaceAll("<", "‹").replaceAll(">", "›");
