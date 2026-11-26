@@ -24,7 +24,7 @@ test("public information pages are independently routable", async () => {
     ["/status", "服務狀態"],
     ["/updates", "更新日誌"],
     ["/faq", "常見問題"],
-    ["/about", "關於夜神小助手"],
+    ["/about", "關於夜神"],
     ["/support", "支援與聯絡"]
   ]) {
     const response = publicSiteResponse(new Request("https://bot.example" + path));
