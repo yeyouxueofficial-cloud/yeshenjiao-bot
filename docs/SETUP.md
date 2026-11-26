@@ -42,15 +42,19 @@
 - 更新指令定義後，必須重新執行 GitHub Actions 的 Alpha 部署工作流程，讓 Discord 重新註冊伺服器指令。
 - 完整操作說明請參閱 [夜神小助手使用指南](./USER-GUIDE.md)。
 
-## 已加入的指令流程
-- `/suggest`、`/suggest-status`：匿名提交及查閱自己的意見狀態；提交者 Discord ID 以 AES-256-GCM 加密後存放於獨立身份表，只有提交者本人可核對自己的紀錄，普通意見內容及一般稽核紀錄不包含提交者 ID。
-- `/suggest-queue`、`/suggest-update`：指定工作人員查看意見內容、更新狀態及公開回覆；一般工作人員無法解密身份。 `/suggest-disclose` 僅開放給獨立設定的最高權限角色，必須填寫至少 20 字理由，成功披露會寫入獨立稽核表。
-- `/case-create`、`/case-view`、`/case-reply`、`/my-cases`：建立、查看詳情與公開對話、追加訊息及查看自己的服務案件。
-- `/case-queue`、`/case-update`、`/case-staff-view`：工作人員查看待處理案件、更新狀態、分別留下公開回覆／內部備註，以及查閱完整案件紀錄。
-- `/form-create`、`/form-edit`、`/form-toggle`：由指定工作人員建立、編輯及開關申請表；可自訂 1 至 5 個文字／段落欄位，例如 `姓名:short;申請原因:paragraph`。
-- `/apply`、`/my-applications`：成員透過 Discord Modal 填寫 1 至 5 個自訂欄位並查看自己的申請。
-- `/application-queue`、`/application-view`、`/application-review`：由指定角色查看待處理申請、執行審核並留下事件紀錄；審核說明會顯示給申請人。
-- `/kb-search`：搜尋已發布知識庫文章並按可見身分組過濾；`/kb-create` 可設定可見身分組 ID，`/kb-edit` 可修改文章及可見身分組，`/kb-archive` 可封存文章。
+## 指令分類及路由
+
+Discord 指令已整合為六個分類入口，避免在輸入 `/` 時一次顯示數十個平級項目：
+
+- `/申請服務`：提交申請、查詢自己的申請、建立／編輯／切換申請表，以及工作人員審核。
+- `/服務案件`：建立、查詢及回覆自己的案件；工作人員可查看完整案件、列表及更新狀態。
+- `/匿名意見`：匿名提交、查詢狀態；工作人員可更新意見，最高權限角色可按理由披露身份。
+- `/知識庫`：搜尋文章及管理文章。
+- `/伺服器管理`：警告、禁言、語音禁言、踢出、封鎖及清除訊息。
+- `/工作人員工具`：向伺服器文字／公告頻道發送一般訊息或 Embed。
+- `/狀態`、`/幫助`：保留為最外層快速入口。
+
+所有分類內的子指令均保留原有後端識別名稱及權限檢查；路由層會解析 Discord 的巢狀 Slash Command payload。新增或改動指令後，須由 CI 測試及 Alpha 部署工作流程重新註冊。
 
 ## 安全界線
 - 不使用 Message Content Intent。
@@ -59,7 +63,7 @@
 - 所有互動均限制於 `DISCORD_GUILD_ID` 指定伺服器；工作人員管理指令由後端檢查 `ADMIN_ROLE_IDS`，未設定名單時一律拒絕。
 
 ## 目前驗收狀態
-本專案已部署至獨立 Worker，並已套用 D1 migrations。最近一次部署工作流程成功完成依賴安全審核、自動化測試、部署 preflight、資料庫遷移、Worker 部署、26 個 Slash Commands 註冊及健康檢查。
+本專案已部署至獨立 Worker，並已套用 D1 migrations。最近一次部署工作流程成功完成依賴安全審核、自動化測試、部署 preflight、資料庫遷移、Worker 部署、分類式 Slash Commands 註冊及健康檢查。
 
 已完成實際 Discord 驗收：`/ping`、`/help`、知識庫建立／搜尋／權限限制／封存，以及申請表建立、提交、查詢、工作人員檢視、批准和申請人查看審核結果。
 
