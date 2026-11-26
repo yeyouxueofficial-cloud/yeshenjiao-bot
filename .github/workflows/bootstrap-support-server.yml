@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "scripts/bootstrap-support-server.mjs"
+      - "scripts/register-support-commands.mjs"
       - ".github/workflows/bootstrap-support-server.yml"
 
 permissions:
@@ -32,3 +33,9 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           SUPPORT_GUILD_ID: "1575467272695451788"
         run: node scripts/bootstrap-support-server.mjs
+      - name: Register isolated support server commands
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_APPLICATION_ID: "1144986449779896390"
+          SUPPORT_GUILD_ID: "1575467272695451788"
+        run: node scripts/register-support-commands.mjs
