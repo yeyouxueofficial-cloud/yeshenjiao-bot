@@ -241,3 +241,77 @@ test("deployment preflight reports placeholders and malformed role IDs", () => {
   assert.ok(errors.includes("IDENTITY_DISCLOSURE_ROLE_IDS"));
   assert.ok(errors.includes("SUGGESTION_IDENTITY_KEY"));
 });
+
+function adminWriteDb({ exists = true, firstChanges = 1 } = {}) {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+          if (sql.includes("SELECT id FROM service_cases")) return exists ? { id: "case-1" } : null;
+          return null;
+        }
+      };
+    },
+    async batch(items) {
+      calls.push(...items.map(item => ({ sql: item.sql, args: item.args })));
+      return items.map((item, index) => ({ meta: { changes: index === 0 ? firstChanges : (firstChanges ? 1 : 0) } }));
+    }
+  };
+  return { DB, calls };
+}
+
+const adminPost = (path, body) => new Request("https://worker.example" + path, {
+  method: "POST",
+  headers: {
+    Cookie: "ys_admin_session=valid-session",
+    Origin: "https://worker.example",
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify(body)
+});
+
+test("application review claims status transition atomically and gates event/audit writes", async () => {
+  const { DB, calls } = adminWriteDb();
+  const response = await handleAdminRequest(adminPost("/api/admin/applications/review", {
+    application_id: "app_1", status: "approved", note: "通過"
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 200);
+  assert.match(calls[0].sql, /status NOT IN \('approved','rejected','withdrawn'\)/);
+  assert.match(calls[1].sql, /SELECT .* WHERE changes\(\) > 0/);
+  assert.match(calls[2].sql, /SELECT .* WHERE changes\(\) > 0/);
+});
+
+test("concurrent application review returns closed without adding another event", async () => {
+  const { DB, calls } = adminWriteDb({ firstChanges: 0 });
+  const response = await handleAdminRequest(adminPost("/api/admin/applications/review", {
+    application_id: "app_1", status: "approved", note: ""
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 404);
+  assert.equal(calls.length, 3);
+  assert.match(calls[1].sql, /WHERE changes\(\) > 0/);
+  assert.match(calls[2].sql, /WHERE changes\(\) > 0/);
+});
+
+test("suggestion update returns not-found and gates event/audit writes when no row changes", async () => {
+  const { DB, calls } = adminWriteDb({ firstChanges: 0 });
+  const response = await handleAdminRequest(adminPost("/api/admin/suggestions/update", {
+    suggestion_id: "suggestion_missing", status: "reviewing", public_reply: ""
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 404);
+  assert.equal(calls.length, 3);
+  assert.match(calls[1].sql, /WHERE changes\(\) > 0/);
+  assert.match(calls[2].sql, /WHERE changes\(\) > 0/);
+});
+
+test("case update does not append messages or audit when the case vanished before update", async () => {
+  const { DB, calls } = adminWriteDb({ exists: false });
+  const response = await handleAdminRequest(adminPost("/api/admin/cases/update", {
+    case_id: "case_missing", status: "closed", reply: "回覆", internal_note: "內部"
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 404);
+  assert.equal(calls.length, 0);
+});
