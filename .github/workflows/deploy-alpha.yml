@@ -115,19 +115,22 @@ jobs:
       - name: Verify public website and dashboard separation
         run: |
           base="https://yeshenjiao-bot.yeyouxue.workers.dev"
-          homepage="$(curl --fail --silent --show-error "$base/")"
+          get() {
+            curl --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 30 --fail --silent --show-error "$1"
+          }
+          homepage="$(get "$base/")"
           echo "$homepage" | grep -q "讓社群管理"
           if echo "$homepage" | grep -q "工作人員登入"; then
             echo "::error::Public homepage unexpectedly shows the dashboard login."
             exit 1
           fi
           for path in features commands guide updates status security faq about support; do
-            curl --fail --silent --show-error "$base/$path" >/dev/null
+            get "$base/$path" >/dev/null
           done
-          curl --fail --silent --show-error "$base/robots.txt" | grep -q "Sitemap:"
-          curl --fail --silent --show-error "$base/sitemap.xml" | grep -q "<urlset"
-          admin="$(curl --fail --silent --show-error "$base/admin")"
+          get "$base/robots.txt" | grep -q "Sitemap:"
+          get "$base/sitemap.xml" | grep -q "<urlset"
+          admin="$(get "$base/admin")"
           echo "$admin" | grep -q "工作人員登入"
-          api_status="$(curl --silent --output /dev/null --write-out "%{http_code}" "$base/api/admin/me")"
+          api_status="$(curl --retry 5 --retry-all-errors --retry-delay 2 --connect-timeout 10 --max-time 30 --silent --output /dev/null --write-out "%{http_code}" "$base/api/admin/me")"
           test "$api_status" = "401"
           echo "Public pages, sitemap, robots and protected dashboard checks passed."
