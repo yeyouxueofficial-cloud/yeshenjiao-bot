@@ -24,10 +24,10 @@ const commands = [
     str("content", "長內容會自動分段發送（最多 6,000 字）", true, 6000),
     { name: "embed", description: "是否使用 Embed 卡片格式", type: 5, required: true }
   ] },
-  { name: "mod-warn", description: "向成員發出正式警告（支援批量）", options: [ memberOption, userIdOption, userIdsOption, str("reason", "警告原因（必須填寫）", false, 450), confirmOption ] },
+  { name: "mod-warn", description: "向成員發出正式警告（支援批量）", options: [ str("reason", "警告原因", true, 450), memberOption, userIdOption, userIdsOption, confirmOption ] },
   { name: "mod-warnings", description: "查看成員最近十項警告紀錄", options: [ memberOption, userIdOption ] },
   { name: "mod-revoke-warn", description: "撤銷一項仍生效的警告", options: [ str("warning_id", "警告編號", true, 64), str("reason", "撤銷原因", false, 300) ] },
-  { name: "mod-timeout", description: "暫時限制成員發言及互動（最多 28 日，支援批量）", options: [ memberOption, userIdOption, userIdsOption, { name: "minutes", description: "禁言分鐘數（必須填寫，1 至 40320）", type: 4, required: false, min_value: 1, max_value: 40320 }, str("reason", "原因", false, 450), confirmOption ] },
+  { name: "mod-timeout", description: "暫時限制成員發言及互動（最多 28 日，支援批量）", options: [ { name: "minutes", description: "禁言分鐘數（1 至 40320）", type: 4, required: true, min_value: 1, max_value: 40320 }, memberOption, userIdOption, userIdsOption, str("reason", "原因", false, 450), confirmOption ] },
   { name: "mod-untimeout", description: "解除成員的 Discord 禁言（支援批量）", options: [ memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "原因", false, 300) ] },
   { name: "mod-kick", description: "將成員踢出伺服器（支援批量）", options: [ memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "踢出原因", false, 450) ] },
   { name: "mod-ban", description: "封鎖伺服器成員或伺服器外使用者（支援批量）", options: [ memberOption, userIdOption, userIdsOption, confirmOption, str("reason", "封鎖原因", false, 450), { name: "delete_days", description: "刪除最近訊息天數（0 至 7）", type: 4, required: false, min_value: 0, max_value: 7 } ] },
