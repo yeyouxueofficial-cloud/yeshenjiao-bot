@@ -151,6 +151,10 @@ export async function handleInteraction(interaction, env, ctx) {
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) {
+    if (typeof env.DB?.prepare === "function") {
+      const limit = await consumeRateLimit(env, "discord-modal", interaction.guild_id + ":" + userId, 10, 60);
+      if (!limit.allowed) return reply(`表單提交過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
+    }
     if (isSupportGuild) return handleSupportTicketModalSubmit(interaction, env, userId);
     return handleApplicationModalSubmit(interaction, env, userId);
   }
