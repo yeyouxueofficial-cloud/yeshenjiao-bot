@@ -43,3 +43,19 @@ test("all grouped command categories have Traditional Chinese localizations", ()
   assert.match(commands, /name_localizations: \{ "zh-TW": group\.localizedName \}/);
   assert.match(commands, /description_localizations: \{ "zh-TW": group\.description \}/);
 });
+
+
+test("moderation commands provide a Discord member picker and bounded batch ID input", () => {
+  assert.match(commands, /const memberOption = \{ name: "member"[^\n]*type: 6, required: false \}/);
+  assert.match(commands, /const userIdOption = \{ name: "user_id"[^\n]*type: 3, required: false/);
+  assert.match(commands, /const userIdsOption = \{ name: "user_ids"[^\n]*最多 10 位/);
+  for (const name of ["mod-warn", "mod-timeout", "mod-untimeout", "mod-kick", "mod-ban", "mod-voice-mute", "mod-voice-unmute"]) {
+    const index = commands.indexOf('name: "' + name + '"');
+    assert.ok(index >= 0, "Missing " + name);
+    const end = commands.indexOf("},", index);
+    const definition = commands.slice(index, end > index ? end : index + 1200);
+    assert.match(definition, /memberOption/);
+    assert.match(definition, /userIdsOption/);
+  }
+  assert.match(commands, /伺服器外使用者/);
+});
