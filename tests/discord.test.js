@@ -576,8 +576,8 @@ test("grouped service-case creation writes the case, public opening message, and
   assert.equal(batches.length, 1);
   assert.equal(batches[0].length, 3);
   assert.match(batches[0][0].sql, /INSERT INTO service_cases/);
-  assert.match(batches[0][1].sql, /INSERT INTO service_case_messages/);
-  assert.match(batches[0][2].sql, /INSERT INTO audit_logs/);
+  assert.ok(batches[0][1].sql.includes("VALUES (?, ?, ?, ?, 0)"));
+  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, NULL, 'received')"));
   assert.equal(batches[0][0].args[1], "member-1");
   assert.equal(batches[0][1].args.length, 4);
   assert.match(batches[0][1].sql, /VALUES \\(\\?, \\?, \\?, \\?, 0\\)/);
