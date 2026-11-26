@@ -63,7 +63,7 @@ export async function bootstrapSupportServer({ token, inviteCode, fetchImpl = fe
     request("/users/@me")
   ]);
   const botMember = await request(`/guilds/${guildId}/members/${botUser.id}`);
-  const botRole = roles.find(role => role.name === botUser.username) || roles.find(role => role.id === botMember.user.id);
+  const botRole = roles.find(role => (botMember.roles || []).includes(role.id));
   if (!botRole) log("Bot integration role will inherit server permissions; check private-channel visibility after setup.");
 
   const roleByName = new Map(roles.map(role => [role.name, role]));
