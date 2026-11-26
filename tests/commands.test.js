@@ -5,9 +5,9 @@ import { readFile } from "node:fs/promises";
 const commands = await readFile(new URL("../scripts/register-commands.mjs", import.meta.url), "utf8");
 const discord = await readFile(new URL("../src/discord.js", import.meta.url), "utf8");
 
-test("all slash commands and options have Traditional Chinese localizations", () => {
+test("slash commands localize names and descriptions with Discord-safe option identifiers", () => {
   assert.match(commands, /command\.name_localizations = \{ "zh-TW": localizedName \}/);
-  assert.match(commands, /option\.name_localizations = \{ "zh-TW": optionName \}/);
+  assert.doesNotMatch(commands, /option\.name_localizations/);
   assert.match(commands, /command\.description_localizations = \{ "zh-TW": command\.description \}/);
   assert.match(commands, /option\.description_localizations = \{ "zh-TW": option\.description \}/);
   for (const name of [
