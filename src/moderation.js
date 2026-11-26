@@ -198,6 +198,8 @@ async function executeModerationForTarget(interaction, env, name, options, actor
 }
 
 
+const BATCH_ACTION_LABELS = { "mod-warn": "警告", "mod-timeout": "禁言", "mod-untimeout": "解除禁言", "mod-voice-mute": "語音禁言", "mod-voice-unmute": "解除語音禁言", "mod-kick": "踢出", "mod-ban": "封鎖", "mod-unban": "解除封鎖" };
+
 const BATCH_TARGET_COMMANDS = new Set([
   "mod-warn", "mod-timeout", "mod-untimeout", "mod-voice-mute",
   "mod-voice-unmute", "mod-kick", "mod-ban", "mod-unban"
@@ -217,7 +219,7 @@ export async function handleModerationCommand(interaction, env, name, options, a
   if (error) return reply(error);
   if (!ids.length) return reply("請使用「選擇成員」、輸入單一使用者 ID，或填寫批量 ID。");
   if (ids.length === 1) return executeModerationForTarget(interaction, env, name, { ...options, user: ids[0] }, actorId);
-  if (options.confirm !== true) return reply(`即將對 ${ids.length} 位使用者執行批量操作：\n${ids.map(id => `• ${id}`).join("\n")}\n\n如確認無誤，請重新執行並將「確認批量操作」設為「是」。`);
+  if (options.confirm !== true) return reply(`即將對 ${ids.length} 位使用者執行「${BATCH_ACTION_LABELS[name]}」：\n${ids.map(id => `• ${id}`).join("\n")}\n\n如確認無誤，請重新執行並將「確認批量操作」設為「是」。`);
   const results = [];
   for (const user of ids) {
     try {
@@ -229,5 +231,5 @@ export async function handleModerationCommand(interaction, env, name, options, a
     } catch { results.push(`✗ <@${user}>：操作失敗，請稍後檢查紀錄。`); }
   }
   const succeeded = results.filter(line => line.startsWith("✓")).length;
-  return reply(`批量操作完成：成功 ${succeeded}／${ids.length} 位\n\n${results.join("\n")}\n\n每位成員均已獨立檢查權限及階級；失敗項目不影響其他成員。`);
+  return reply(`批量${BATCH_ACTION_LABELS[name]}完成：成功 ${succeeded}／${ids.length} 位\n\n${results.join("\n")}\n\n每位成員均已獨立檢查權限及階級；失敗項目不影響其他成員。`);
 }
