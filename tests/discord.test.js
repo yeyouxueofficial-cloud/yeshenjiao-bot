@@ -18,7 +18,7 @@ test("/help responds with a categorized Discord embed", async () => {
   const body = await response.json();
   assert.equal(body.data.flags, 64);
   assert.match(body.data.embeds[0].title, /指令使用指南/);
-  assert.match(body.data.embeds[0].description, /伺服器訊息/);
+  assert.match(body.data.embeds[0].description, /工作人員工具/);
   assert.match(body.data.embeds[0].description, /發送訊息/);
 });
 
@@ -525,4 +525,31 @@ test("Discord knowledge and form management writes are atomic with their audit r
     assert.ok(writes[1].sql.includes("INSERT INTO audit_logs"), item.name + " should write an audit row");
     assert.ok(writes[1].sql.includes(item.action), item.name + " should record the matching audit action");
   }
+});
+
+test("grouped knowledge command resolves its nested subcommand and options", async () => {
+  const DB = {
+    prepare() {
+      return {
+        bind() { return this; },
+        async all() { return { results: [] }; }
+      };
+    }
+  };
+  const response = await handleInteraction({
+    ...base,
+    data: {
+      name: "knowledge",
+      options: [{
+        type: 2,
+        name: "knowledge",
+        options: [{
+          type: 1,
+          name: "kb-search",
+          options: [{ type: 3, name: "keyword", value: "指南" }]
+        }]
+      }]
+    }
+  }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  assert.match(await read(response), /找不到你有權查看/);
 });
