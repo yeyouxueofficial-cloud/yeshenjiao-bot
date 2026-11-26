@@ -21,7 +21,11 @@ test("public information pages are independently routable", async () => {
     ["/commands", "指令中心"],
     ["/guide", "快速上手，無需複雜設定"],
     ["/security", "權限清晰，資料謹慎處理"],
-    ["/status", "服務狀態"]
+    ["/status", "服務狀態"],
+    ["/updates", "更新日誌"],
+    ["/faq", "常見問題"],
+    ["/about", "關於夜神小助手"],
+    ["/support", "支援與聯絡"]
   ]) {
     const response = publicSiteResponse(new Request("https://bot.example" + path));
     assert.equal(response.status, 200, path);
@@ -52,4 +56,21 @@ test("public status page checks the live health endpoint without exposing intern
   const html = await response.text();
   assert.match(html, /fetch\("\/health"/);
   assert.doesNotMatch(html, /DISCORD_CLIENT_SECRET|SUGGESTION_IDENTITY_KEY|database_id/);
+});
+
+test("public SEO endpoints expose a valid sitemap and keep admin paths excluded", async () => {
+  const robots = await publicSiteResponse(new Request("https://bot.example/robots.txt")).text();
+  assert.match(robots, /Disallow: \/admin/);
+  assert.match(robots, /Sitemap: https:\/\/bot\.example\/sitemap\.xml/);
+  const sitemap = await publicSiteResponse(new Request("https://bot.example/sitemap.xml")).text();
+  assert.match(sitemap, /^<\?xml version="1.0"/);
+  assert.match(sitemap, /<urlset[^>]+>/);
+  assert.match(sitemap, /https:\/\/bot\.example\/updates/);
+  assert.match(sitemap, /<\/urlset>$/);
+});
+
+test("unknown public paths return a real 404 response", async () => {
+  const response = await publicSiteResponse(new Request("https://bot.example/this-page-does-not-exist"));
+  assert.equal(response.status, 404);
+  assert.match(await response.text(), /找不到這個頁面/);
 });
