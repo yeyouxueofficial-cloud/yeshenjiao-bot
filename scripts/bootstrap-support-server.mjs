@@ -137,7 +137,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const result = await bootstrapSupportServer({
       token: process.env.DISCORD_BOT_TOKEN,
-      guildId: process.env.SUPPORT_GUILD_ID,\n      inviteCode: process.env.DISCORD_SUPPORT_INVITE_CODE,
+      guildId: process.env.SUPPORT_GUILD_ID,
+      inviteCode: process.env.DISCORD_SUPPORT_INVITE_CODE,
       log: message => console.log(message)
     });
     console.log(JSON.stringify(result, null, 2));
