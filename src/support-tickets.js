@@ -30,6 +30,12 @@ async function discord(env, path, options = {}) {
     }
   });
 }
+async function getStaffRoleIds(env, guildId) {
+  const response = await discord(env, "/guilds/" + guildId + "/roles");
+  if (!response.ok) throw new Error("support_roles_unavailable");
+  const roles = await response.json();
+  return roles.filter(role => STAFF_ROLES.includes(role.name)).map(role => role.id);
+}
 async function getSupportContext(env, guildId) {
   const [rolesResponse, channelsResponse, meResponse] = await Promise.all([
     discord(env, "/guilds/" + guildId + "/roles"),
@@ -142,7 +148,7 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     ).bind(interaction.guild_id, channelId).first();
     if (!ticket) return reply("目前頻道不是有效的支援案件。");
     let staffRoleIds = [];
-    try { staffRoleIds = (await getSupportContext(env, interaction.guild_id)).staffRoleIds; } catch {}
+    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id); } catch {}
     const roles = interaction.member?.roles || [];
     if (!roles.some(id => staffRoleIds.includes(id))) return reply("只有獲授權的工作人員可以執行此操作。");
     if (ticket.status === "closed" || ticket.status === "failed") return reply("此案件已結束，不能再修改。");
