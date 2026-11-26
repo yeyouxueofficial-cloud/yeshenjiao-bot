@@ -138,6 +138,40 @@ test("non-staff members cannot claim tickets", async () => {
   } finally { globalThis.fetch = originalFetch; }
 });
 
+
+test("ticket closure records an immutable close timestamp and audit event", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }, { id: "bot-role", name: "夜神" }]);
+    if (path.endsWith("/channels")) return Response.json([{ id: "support-category", type: 4, name: "🛟｜支援服務" }]);
+    if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
+    if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
+    if (path.includes("/permissions/")) return new Response(null, { status: 204 });
+    throw new Error("Unexpected request " + options.method + " " + path);
+  };
+  const statements = [];
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [], bind(...args) { this.args = args; return this; },
+      async first() { return { id: "tkt_123", user_id: "member-1", status: "in_progress" }; }
+    }; },
+    async batch(items) {
+      for (const item of items) statements.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-close", {}, "staff-1");
+    assert.match((await response.json()).data.content, /支援案件已關閉/);
+    assert.match(statements[0].sql, /closed_at=COALESCE/);
+    assert.match(statements[0].sql, /status='closed'/);
+    assert.match(statements[1].sql, /'closed'/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("staff can change ticket priority and audit the transition", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
