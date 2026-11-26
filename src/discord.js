@@ -8,7 +8,23 @@ const embedReply = (title, description, color = 0x5865F2) => json({ type: 4, dat
   embeds: [{ title: safeText(title, 256), description: safeText(description, 4096), color, footer: { text: "夜神小助手" } }],
   flags: EPHEMERAL, allowed_mentions: { parse: [] }
 } });
-const getOptions = (i) => Object.fromEntries((i.data?.options || []).map(x => [x.name, x.value]));
+function getCommandData(interaction) {
+  const rootOptions = interaction.data?.options || [];
+  const group = rootOptions.find(option => option.type === 2);
+  if (group) {
+    const subcommand = (group.options || []).find(option => option.type === 1);
+    return {
+      name: subcommand?.name || null,
+      options: Object.fromEntries((subcommand?.options || []).map(option => [option.name, option.value]))
+    };
+  }
+  const subcommand = rootOptions.find(option => option.type === 1);
+  const options = subcommand?.options || rootOptions;
+  return {
+    name: subcommand?.name || interaction.data?.name,
+    options: Object.fromEntries(options.map(option => [option.name, option.value]))
+  };
+}
 const getUserId = (i) => i.member?.user?.id || i.user?.id || null;
 
 function isStaff(interaction, env) {
