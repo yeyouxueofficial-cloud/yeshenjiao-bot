@@ -217,6 +217,7 @@ export async function handleModerationCommand(interaction, env, name, options, a
   if (error) return reply(error);
   if (!ids.length) return reply("請使用「選擇成員」、輸入單一使用者 ID，或填寫批量 ID。");
   if (ids.length === 1) return executeModerationForTarget(interaction, env, name, { ...options, user: ids[0] }, actorId);
+  if (options.confirm !== true) return reply(`即將對 ${ids.length} 位使用者執行批量操作：\\n${ids.map(id => `• ${id}`).join("\\n")}\\n\\n如確認無誤，請重新執行並將「確認批量操作」設為「是」。`);
   const results = [];
   for (const user of ids) {
     try {
