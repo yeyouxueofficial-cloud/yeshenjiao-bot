@@ -8,9 +8,13 @@ test("public homepage is accessible without a dashboard session", async () => {
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /讓社群管理/);
+  assert.match(html, /rel="canonical"/);
+  assert.match(html, /og:title/);
   assert.match(html, /功能總覽/);
   assert.match(html, /管理中心/);
   assert.match(html, /常見問題/);
+  assert.match(html, /官方支援社群打造的 Discord 管理/);
+  assert.doesNotMatch(html, /為夜神教打造/);
   assert.match(html, /href="\/admin"/);
   assert.doesNotMatch(html, /工作人員登入/);
 });
@@ -41,6 +45,8 @@ test("public pages use a per-response nonce CSP without unsafe-inline", async ()
   const nonce = csp.match(/script-src 'nonce-([^']+)'/)?.[1];
   assert.ok(nonce);
   assert.match(csp, /style-src 'nonce-/);
+  assert.equal(response.headers.get('Strict-Transport-Security'), 'max-age=15552000; includeSubDomains');
+  assert.equal(response.headers.get('Cross-Origin-Opener-Policy'), 'same-origin');
   assert.doesNotMatch(csp, /unsafe-inline/);
   assert.match(html, new RegExp('<script nonce="' + nonce + '">'));
   assert.match(html, new RegExp('<style nonce="' + nonce + '">'));
