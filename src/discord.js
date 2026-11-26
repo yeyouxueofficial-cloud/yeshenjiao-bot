@@ -147,8 +147,9 @@ export async function handleInteraction(interaction, env, ctx) {
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) return handleApplicationModalSubmit(interaction, env, userId);
-  const name = interaction.data?.name;
-  const o = getOptions(interaction);
+  const command = getCommandData(interaction);
+  const name = command.name;
+  const o = command.options;
 
   if (name.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, name, o, userId));
 
