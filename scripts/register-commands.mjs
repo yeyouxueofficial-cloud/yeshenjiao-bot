@@ -17,8 +17,8 @@ const userIdOption = { name: "user_id", description: "使用者 Discord ID（可
 const userIdsOption = { name: "user_ids", description: "批量 ID：最多 10 位，以逗號或換行分隔", type: 3, required: false, max_length: 220 };
 const confirmOption = { name: "confirm", description: "確認執行批量操作", type: 5, required: false };
 const commands = [
-  { name: "ping", description: "檢查夜神小助手是否正常運作" },
-  { name: "help", description: "查看夜神小助手的服務指令" },
+  { name: "ping", description: "檢查夜神是否正常運作" },
+  { name: "help", description: "查看夜神的服務指令" },
   { name: "message-send", description: "工作人員向指定頻道發送一般訊息或 Embed", options: [
     { name: "channel", description: "發送目標文字頻道", type: 7, required: true, channel_types: [0, 5] },
     str("content", "長內容會自動分段發送（最多 6,000 字）", true, 6000),
