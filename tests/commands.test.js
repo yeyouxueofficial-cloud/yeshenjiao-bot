@@ -24,3 +24,22 @@ test("help response shows the localized command names", () => {
     assert.ok(discord.includes(label), "Missing localized help label: " + label);
   }
 });
+
+test("slash commands are grouped into concise service categories", () => {
+  for (const group of [
+    'name: "applications", localizedName: "申請服務"',
+    'name: "cases", localizedName: "服務案件"',
+    'name: "feedback", localizedName: "匿名意見"',
+    'name: "knowledge", localizedName: "知識庫"',
+    'name: "moderation", localizedName: "伺服器管理"',
+    'name: "staff-tools", localizedName: "工作人員工具"'
+  ]) assert.ok(commands.includes(group), "Missing command group: " + group);
+  assert.match(commands, /type: 2,[\s\S]*options: group\.commands\.map\(name => \(\{ type: 1,/);
+  assert.match(commands, /registeredCommands/);
+  assert.match(commands, /Every non-basic command must appear exactly once|every non-basic command must appear exactly once/i);
+});
+
+test("all grouped command categories have Traditional Chinese localizations", () => {
+  assert.match(commands, /name_localizations: \{ "zh-TW": group\.localizedName \}/);
+  assert.match(commands, /description_localizations: \{ "zh-TW": group\.description \}/);
+});
