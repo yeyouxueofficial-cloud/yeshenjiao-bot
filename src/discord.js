@@ -176,7 +176,21 @@ export async function handleInteraction(interaction, env, ctx) {
       sentMessages.push(await sendResponse.json());
     }
     const first = sentMessages[0];
-    return embedReply("訊息已發送", `已成功發送至 <#${channelId}>，共 ${sentMessages.length} 則${useEmbed ? " Embed 卡片" : "訊息"}。\n[查看第一則訊息](https://discord.com/channels/${interaction.guild_id}/${channelId}/${first.id})`, 0x57F287);
+    let auditSaved = false;
+    try {
+      await env.DB.prepare(
+        "INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'message.sent', 'channel', ?, ?)"
+      ).bind(
+        makeId("aud"), userId, channelId,
+        JSON.stringify({ messageIds: sentMessages.map(message => message.id), count: sentMessages.length, embed: useEmbed })
+      ).run();
+      auditSaved = true;
+    } catch (error) {
+      console.error("message_send_audit_failed", { name: error?.name || "Error" });
+    }
+    const title = auditSaved ? "訊息已發送" : "訊息已發送（稽核紀錄待補）";
+    const description = `已成功發送至 <#${channelId}>，共 ${sentMessages.length} 則${useEmbed ? " Embed 卡片" : "訊息"}。\n[查看第一則訊息](https://discord.com/channels/${interaction.guild_id}/${channelId}/${first.id})${auditSaved ? "" : "\n\n⚠️ 稽核紀錄未能寫入，請通知管理員檢查。"}`;
+    return embedReply(title, description, auditSaved ? 0x57F287 : 0xF0B232);
   });
 
   if (name === "help") return embedReply("夜神小助手｜指令使用指南", [
