@@ -9,6 +9,8 @@
 - [ ] 已確認目標 Discord Guild ID
 - [ ] 已確認一般管理身分組 ID（`ADMIN_ROLE_IDS`）
 - [ ] 已確認最高權限身份披露身分組 ID（`IDENTITY_DISCLOSURE_ROLE_IDS`）
+- [ ] 已確認官方支援中心工作人員身分組 ID（建議設定 `SUPPORT_STAFF_ROLE_IDS`）
+- [ ] 已確認支援案件分類頻道 ID（建議設定 `SUPPORT_CATEGORY_ID`）
 - [ ] 已確認 Cloudflare 帳戶可部署 Worker，並可存取既有獨立 D1
 
 ## 1. 確認 Worker 網域及既有獨立 D1
@@ -41,6 +43,8 @@ Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables
 - `IDENTITY_DISCLOSURE_ROLE_IDS`（多個最高權限身分組以逗號分隔）
 - `DISCORD_CLIENT_ID`（必須與 `DISCORD_APPLICATION_ID` 相同）
 - `DASHBOARD_REDIRECT_URI`（`https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`）
+- `SUPPORT_STAFF_ROLE_IDS`（官方支援中心工作人員身分組 ID，以逗號分隔；留空才會沿用舊名稱後備辨識）
+- `SUPPORT_CATEGORY_ID`（官方支援中心案件分類頻道 ID；留空才會沿用舊分類名稱後備辨識）
 
 Worker secrets（逐一執行並按提示輸入，不要把值貼進 GitHub）：
 
@@ -117,6 +121,8 @@ npm run commands:register
 - [ ] `/狀態` 能正常回覆
 - [ ] 非指定伺服器的互動會被拒絕
 - [ ] 一般成員無法執行工作人員指令
+- [ ] 修改工作人員角色顯示名稱後，ID 設定仍能正確授權；錯誤／不存在的 ID 必須拒絕操作
+- [ ] 修改支援分類顯示名稱後，ID 設定仍能正確建立案件；錯誤／不存在的 ID 必須停止開單
 - [ ] 一般管理員無法使用 `/suggest-disclose`
 - [ ] 成員可建立申請、案件及匿名意見
 - [ ] 成員只能查閱自己的申請、案件及匿名意見狀態
