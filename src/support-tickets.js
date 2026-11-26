@@ -89,7 +89,7 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
       { id: guildId, type: 0, allow: "0", deny: PERM.VIEW_CHANNEL },
       { id: userId, type: 1, allow: perm("VIEW_CHANNEL", "SEND_MESSAGES", "READ_MESSAGE_HISTORY", "ATTACH_FILES", "EMBED_LINKS"), deny: "0" },
       ...context.staffRoleIds.map(id => ({ id, type: 0, allow: perm("VIEW_CHANNEL", "SEND_MESSAGES", "READ_MESSAGE_HISTORY", "ATTACH_FILES", "EMBED_LINKS", "MANAGE_MESSAGES"), deny: "0" })),
-      { id: context.botRoleId, type: 0, allow: [PERM.VIEW_CHANNEL, PERM.SEND_MESSAGES, PERM.READ_MESSAGE_HISTORY, PERM.ATTACH_FILES, PERM.EMBED_LINKS, PERM.MANAGE_MESSAGES].join(","), deny: "0" }
+      { id: context.botRoleId, type: 0, allow: perm("VIEW_CHANNEL", "SEND_MESSAGES", "READ_MESSAGE_HISTORY", "ATTACH_FILES", "EMBED_LINKS", "MANAGE_MESSAGES"), deny: "0" }
     ];
     const created = await discord(env, "/guilds/" + guildId + "/channels", {
       method: "POST",
@@ -107,14 +107,15 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
       env.DB.prepare("UPDATE support_tickets SET channel_id=?, status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status='creating'").bind(channel.id, ticketId, guildId),
       env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'created', ?)").bind(makeId("sta"), guildId, ticketId, userId, JSON.stringify({ channelId: channel.id, category }))
     ]);
-    await discord(env, "/channels/" + channel.id + "/messages", {
+    const openingMessage = await discord(env, "/channels/" + channel.id + "/messages", {
       method: "POST",
       body: JSON.stringify({
         embeds: [{ title: "支援案件已建立", description: "**案件編號：** " + ticketId + "\n**類別：** " + CATEGORY_NAMES[category] + "\n**主旨：** " + subject + "\n\n" + description + "\n\n請在此私人頻道補充資料，工作人員會跟進。", color: 0x5865F2, footer: { text: "夜神小助手｜官方支援中心" } }],
         allowed_mentions: { parse: [] }
       })
     });
-    return reply("支援案件已建立。\n案件編號：" + ticketId + "\n私人頻道：" + channel.name + "\n工作人員回覆會在此頻道進行。");
+    if (!openingMessage.ok) throw new Error("ticket_opening_message_" + openingMessage.status);
+    return reply("支援案件已建立.\n案件編號：" + ticketId + "\n私人頻道：" + channel.name + "\n工作人員回覆會在此頻道進行。");
   } catch (error) {
     if (channel?.id) {
       try { await discord(env, "/channels/" + channel.id, { method: "DELETE" }); } catch {}
