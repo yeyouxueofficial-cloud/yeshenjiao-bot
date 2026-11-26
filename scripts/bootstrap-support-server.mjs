@@ -37,10 +37,10 @@ export const PUBLIC_CATEGORIES = [
   ] }
 ];
 export const STAFF_CATEGORY = { name: "🔒｜工作人員專區", channels: [
-  ["📥｜案件處理", "staff-tickets"], ["🛡️｜管理紀錄", "staff-audit"],
+  ["📥｜案件處理", "staff-tickets"],
   ["💬｜內部討論", "staff-chat"], ["📋｜內部公告", "staff-announcements"],
-  ["🚨｜事故應變", "staff-incidents"], ["✅｜品質驗收", "staff-qa"],
-  ["📦｜版本發佈", "staff-releases"], ["📈｜營運分析", "staff-analytics"]
+  ["✅｜品質驗收", "staff-qa"],
+  ["📦｜版本發佈", "staff-releases"]
 ] };
 
 export const RESTRICTED_STAFF_CATEGORY = { name: "🔐｜管理層專區", channels: [
