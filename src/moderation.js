@@ -204,9 +204,9 @@ const BATCH_TARGET_COMMANDS = new Set([
 ]);
 
 function collectTargetIds(options = {}) {
-  const values = [options.member, options.user, options.user_id, ...String(options.user_ids || "").split(/[\\s,;]+/)];
+  const values = [options.member, options.user, options.user_id, ...String(options.user_ids || "").split(/[\s,;]+/)];
   const ids = [...new Set(values.map(value => String(value || "").trim()).filter(Boolean))];
-  if (ids.some(id => !/^\\d{17,20}$/.test(id))) return { error: "使用者 ID 格式不正確。請輸入 17 至 20 位 Discord ID，並以逗號或換行分隔多個 ID。" };
+  if (ids.some(id => !/^\d{17,20}$/.test(id))) return { error: "使用者 ID 格式不正確。請輸入 17 至 20 位 Discord ID，並以逗號或換行分隔多個 ID。" };
   if (ids.length > 10) return { error: "每次最多可批量處理 10 位成員，避免大量誤操作。" };
   return { ids };
 }
@@ -224,9 +224,9 @@ export async function handleModerationCommand(interaction, env, name, options, a
       const payload = await response.json();
       const content = payload?.data?.content || "操作結果不明。";
       const success = /^(已記錄警告|已禁言|已解除禁言|已執行語音禁言|已解除語音禁言|已踢出成員|已封鎖成員|已解除封鎖)/.test(content);
-      results.push(`${success ? "✓" : "✗"} <@${user}>：${content.split("\\n")[0].replace(/<@!?\\d+>/g, "").trim()}`);
+      results.push(`${success ? "✓" : "✗"} <@${user}>：${content.split("\n")[0].replace(/<@!?\d+>/g, "").trim()}`);
     } catch { results.push(`✗ <@${user}>：操作失敗，請稍後檢查紀錄。`); }
   }
   const succeeded = results.filter(line => line.startsWith("✓")).length;
-  return reply(`批量操作完成：成功 ${succeeded}／${ids.length} 位\\n\\n${results.join("\\n")}\\n\\n每位成員均已獨立檢查權限及階級；失敗項目不影響其他成員。`);
+  return reply(`批量操作完成：成功 ${succeeded}／${ids.length} 位\n\n${results.join("\n")}\n\n每位成員均已獨立檢查權限及階級；失敗項目不影響其他成員。`);
 }
