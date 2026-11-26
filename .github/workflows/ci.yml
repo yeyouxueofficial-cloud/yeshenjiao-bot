@@ -19,6 +19,7 @@ jobs:
       - run: node --check src/index.js
       - run: node --check src/discord.js
       - run: node --check src/security.js
+      - run: node --check src/moderation.js
       - run: node --check src/preflight.js
       - run: node --check scripts/preflight.mjs
       - run: node --check src/admin.js
