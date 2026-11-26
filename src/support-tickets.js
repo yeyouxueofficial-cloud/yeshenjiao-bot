@@ -1,0 +1,163 @@
+import { makeId, safeText } from "./security.js";
+import { discordApiFetch } from "./discord-api.js";
+
+const API = "https://discord.com/api/v10";
+const PERM = { VIEW_CHANNEL: "1024", SEND_MESSAGES: "2048", MANAGE_MESSAGES: "8192", EMBED_LINKS: "16384", ATTACH_FILES: "32768", READ_MESSAGE_HISTORY: "65536" };
+const STAFF_ROLES = ["👑｜伺服器負責人", "🛠️｜開發團隊", "🛡️｜管理員", "🔨｜版主", "🎧｜支援專員"];
+const CATEGORY_NAMES = { general: "一般支援", bug: "錯誤回報", feature: "功能建議" };
+const reply = content => new Response(JSON.stringify({ type: 4, data: { content: safeText(content, 1900), flags: 64, allowed_mentions: { parse: [] } } }), { headers: { "content-type": "application/json; charset=utf-8" } });
+const modal = category => new Response(JSON.stringify({
+  type: 9,
+  data: {
+    custom_id: "support-ticket:create:" + category,
+    title: "建立" + CATEGORY_NAMES[category] + "案件",
+    components: [
+      { type: 1, components: [{ type: 4, custom_id: "subject", label: "問題主旨", style: 1, min_length: 3, max_length: 80, required: true }] },
+      { type: 1, components: [{ type: 4, custom_id: "description", label: "請詳細描述你的問題", style: 2, min_length: 10, max_length: 1800, required: true }] }
+    ]
+  }
+}), { headers: { "content-type": "application/json; charset=utf-8" } });
+
+async function discord(env, path, options = {}) {
+  if (!env.DISCORD_BOT_TOKEN) throw new Error("bot_token_missing");
+  return discordApiFetch(API + path, {
+    ...options,
+    headers: {
+      Authorization: "Bot " + env.DISCORD_BOT_TOKEN,
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+}
+async function getSupportContext(env, guildId) {
+  const [rolesResponse, channelsResponse, meResponse] = await Promise.all([
+    discord(env, "/guilds/" + guildId + "/roles"),
+    discord(env, "/guilds/" + guildId + "/channels"),
+    discord(env, "/users/@me")
+  ]);
+  if (!rolesResponse.ok || !channelsResponse.ok || !meResponse.ok) throw new Error("support_context_unavailable");
+  const [roles, channels, me] = await Promise.all([rolesResponse.json(), channelsResponse.json(), meResponse.json()]);
+  const memberResponse = await discord(env, "/guilds/" + guildId + "/members/" + me.id);
+  if (!memberResponse.ok) throw new Error("bot_member_unavailable");
+  const member = await memberResponse.json();
+  const botRoleIds = new Set(member.roles || []);
+  const botRole = roles.find(role => botRoleIds.has(role.id));
+  const staffRoleIds = roles.filter(role => STAFF_ROLES.includes(role.name)).map(role => role.id);
+  const category = channels.find(channel => channel.type === 4 && channel.name === "🛟｜支援服務");
+  if (!category) throw new Error("support_category_missing");
+  if (!botRole) throw new Error("bot_role_missing");
+  return { category, staffRoleIds, botRoleId: botRole.id };
+}
+
+function modalValues(interaction) {
+  const values = {};
+  for (const row of interaction.data?.components || []) {
+    for (const component of row.components || []) values[component.custom_id] = component.value;
+  }
+  return values;
+}
+
+export async function handleSupportTicketModalSubmit(interaction, env, userId) {
+  const customId = safeText(interaction.data?.custom_id, 120);
+  const match = /^support-ticket:create:(general|bug|feature)$/.exec(customId);
+  if (!match) return reply("無法識別支援表單，請重新使用 /ticket-open。");
+  const category = match[1];
+  const values = modalValues(interaction);
+  const subject = safeText(values.subject, 80).trim();
+  const description = safeText(values.description, 1800).trim();
+  if (subject.length < 3 || description.length < 10) return reply("資料不足，請重新填寫案件主旨及描述。");
+  const guildId = interaction.guild_id;
+  const ticketId = makeId("tkt");
+  try {
+    await env.DB.prepare(
+      "INSERT INTO support_tickets (id, guild_id, user_id, category, subject, description, status) VALUES (?, ?, ?, ?, ?, ?, 'creating')"
+    ).bind(ticketId, guildId, userId, category, subject, description).run();
+  } catch (error) {
+    const existing = await env.DB.prepare(
+      "SELECT id, status FROM support_tickets WHERE guild_id=? AND user_id=? AND status IN ('creating','open','in_progress') ORDER BY created_at DESC LIMIT 1"
+    ).bind(guildId, userId).first();
+    if (existing) return reply("你已有尚未結束的支援案件：" + existing.id + "（" + existing.status + "）。請先在原案件繼續對話。");
+    console.error("support_ticket_reservation_failed", { name: error?.name || "Error" });
+    return reply("暫時無法建立案件，請稍後再試。");
+  }
+
+  let channel = null;
+  try {
+    const context = await getSupportContext(env, guildId);
+    const overwrites = [
+      { id: guildId, type: 0, allow: "0", deny: PERM.VIEW_CHANNEL },
+      { id: userId, type: 1, allow: [PERM.VIEW_CHANNEL, PERM.SEND_MESSAGES, PERM.READ_MESSAGE_HISTORY, PERM.ATTACH_FILES, PERM.EMBED_LINKS].join(","), deny: "0" },
+      ...context.staffRoleIds.map(id => ({ id, type: 0, allow: [PERM.VIEW_CHANNEL, PERM.SEND_MESSAGES, PERM.READ_MESSAGE_HISTORY, PERM.ATTACH_FILES, PERM.EMBED_LINKS, PERM.MANAGE_MESSAGES].join(","), deny: "0" })),
+      { id: context.botRoleId, type: 0, allow: [PERM.VIEW_CHANNEL, PERM.SEND_MESSAGES, PERM.READ_MESSAGE_HISTORY, PERM.ATTACH_FILES, PERM.EMBED_LINKS, PERM.MANAGE_MESSAGES].join(","), deny: "0" }
+    ];
+    const created = await discord(env, "/guilds/" + guildId + "/channels", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "ticket-" + ticketId.slice(-6).toLowerCase(),
+        type: 0,
+        parent_id: context.category.id,
+        topic: "夜神小助手支援案件｜" + ticketId + "｜申請人 " + userId,
+        permission_overwrites: overwrites
+      })
+    });
+    if (!created.ok) throw new Error("ticket_channel_create_" + created.status);
+    channel = await created.json();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE support_tickets SET channel_id=?, status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status='creating'").bind(channel.id, ticketId, guildId),
+      env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'created', ?)").bind(makeId("sta"), guildId, ticketId, userId, JSON.stringify({ channelId: channel.id, category }))
+    ]);
+    await discord(env, "/channels/" + channel.id + "/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        embeds: [{ title: "支援案件已建立", description: "**案件編號：** " + ticketId + "\n**類別：** " + CATEGORY_NAMES[category] + "\n**主旨：** " + subject + "\n\n" + description + "\n\n請在此私人頻道補充資料，工作人員會跟進。", color: 0x5865F2, footer: { text: "夜神小助手｜官方支援中心" } }],
+        allowed_mentions: { parse: [] }
+      })
+    });
+    return reply("支援案件已建立。\n案件編號：" + ticketId + "\n私人頻道：" + channel.name + "\n工作人員回覆會在此頻道進行。");
+  } catch (error) {
+    if (channel?.id) {
+      try { await discord(env, "/channels/" + channel.id, { method: "DELETE" }); } catch {}
+    }
+    try {
+      await env.DB.prepare("UPDATE support_tickets SET status='failed', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status='creating'").bind(ticketId, guildId).run();
+    } catch {}
+    console.error("support_ticket_create_failed", { name: error?.name || "Error" });
+    return reply("案件建立未能完成，系統已清理未完成的私人頻道；請稍後重試或在使用者提問頻道聯絡我們。");
+  }
+}
+
+export async function handleSupportTicketCommand(interaction, env, name, options = {}, userId) {
+  if (name === "ticket-open") {
+    const category = options.category;
+    if (!Object.hasOwn(CATEGORY_NAMES, category)) return reply("請選擇有效的案件類別。");
+    return modal(category);
+  }
+  if (name === "ticket-close") {
+    const channelId = interaction.channel_id;
+    if (!channelId) return reply("請在支援案件私人頻道內使用此指令。");
+    const ticket = await env.DB.prepare(
+      "SELECT id, user_id, status FROM support_tickets WHERE guild_id=? AND channel_id=? LIMIT 1"
+    ).bind(interaction.guild_id, channelId).first();
+    if (!ticket) return reply("目前頻道不是有效的支援案件。");
+    const roles = interaction.member?.roles || [];
+    const isStaff = roles.some(id => env.SUPPORT_STAFF_ROLE_IDS?.split(",").includes(id));
+    if (!isStaff && ticket.user_id !== userId) return reply("你沒有權限關閉這個案件。");
+    if (ticket.status === "closed") return reply("此案件已經關閉。");
+    try {
+      const lock = await discord(env, "/channels/" + channelId + "/permissions/" + ticket.user_id, {
+        method: "PUT",
+        body: JSON.stringify({ type: 1, allow: PERM.VIEW_CHANNEL + "," + PERM.READ_MESSAGE_HISTORY, deny: PERM.SEND_MESSAGES })
+      });
+      if (!lock.ok) return reply("無法鎖定案件頻道，請檢查 Bot 的管理頻道權限。");
+      await env.DB.batch([
+        env.DB.prepare("UPDATE support_tickets SET status='closed', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=?").bind(ticket.id, interaction.guild_id),
+        env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action) VALUES (?, ?, ?, ?, 'closed')").bind(makeId("sta"), interaction.guild_id, ticket.id, userId)
+      ]);
+      return reply("支援案件已關閉：" + ticket.id);
+    } catch (error) {
+      console.error("support_ticket_close_failed", { name: error?.name || "Error" });
+      return reply("關閉案件時發生問題，請稍後重試。");
+    }
+  }
+  return reply("不支援的支援案件指令。");
+}
