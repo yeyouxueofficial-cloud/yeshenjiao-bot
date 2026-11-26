@@ -324,3 +324,43 @@ test("case update does not append messages or audit when the case vanished befor
   assert.equal(response.status, 404);
   assert.equal(calls.length, 0);
 });
+
+
+test("OAuth callback converts Discord network timeouts into a safe redirect and clears state", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("simulated Discord network timeout"); };
+  try {
+    const response = await handleAdminRequest(new Request("https://worker.example/auth/callback?state=state-timeout&code=code-timeout", {
+      headers: { Cookie: "ys_oauth_state=state-timeout" }
+    }), {
+      DISCORD_CLIENT_ID: "client", DISCORD_CLIENT_SECRET: "secret",
+      DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
+      DISCORD_GUILD_ID: "22345678901234567", DB: {}, ADMIN_ROLE_IDS: "12345678901234567"
+    });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/admin?error=oauth_exchange");
+    assert.match(response.headers.get("set-cookie"), /ys_oauth_state=.*Max-Age=0/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("OAuth callback rejects malformed token payloads without calling user endpoints", async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return new Response("{not-json", { status: 200 }); };
+  try {
+    const response = await handleAdminRequest(new Request("https://worker.example/auth/callback?state=state-bad&code=code-bad", {
+      headers: { Cookie: "ys_oauth_state=state-bad" }
+    }), {
+      DISCORD_CLIENT_ID: "client", DISCORD_CLIENT_SECRET: "secret",
+      DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
+      DISCORD_GUILD_ID: "22345678901234567", DB: {}, ADMIN_ROLE_IDS: "12345678901234567"
+    });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/admin?error=oauth_exchange");
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
