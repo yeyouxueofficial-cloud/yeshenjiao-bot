@@ -173,7 +173,7 @@ export async function handleInteraction(interaction, env, ctx) {
       "",
       "目前官方支援中心正分階段啟用；資料及管理功能完成隔離測試後才會開放。"
     ].join("\n"));
-    if (name === "ticket-open" || name === "ticket-close") return handleSupportTicketCommand(interaction, env, name, o, userId);
+    if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority"].includes(name)) return handleSupportTicketCommand(interaction, env, name, o, userId);
     if (name === "support") return embedReply("夜神小助手｜取得支援", [
       "請先在「🙋｜使用者提問」描述問題。",
       "如遇程式錯誤，請使用「🐛｜錯誤回報」並附上重現步驟。",
