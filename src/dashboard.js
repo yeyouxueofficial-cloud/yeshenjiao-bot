@@ -13,7 +13,12 @@ export function dashboardHtml(nonce = "") {
 .section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.section-head h2{margin:12px 0}.section-head input{max-width:320px;margin:0}
 .tabs{position:sticky;top:65px;background:Canvas;padding:10px 0;z-index:1;overflow-x:auto;flex-wrap:nowrap}.tabs button{white-space:nowrap}
 .item{min-width:0}.item pre{overflow-wrap:anywhere}.panel{min-width:0}
-button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:2px}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.login-link:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:2px}
+.login-link{display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border:1px solid CanvasText;border-radius:9px;background:CanvasText;color:Canvas;text-decoration:none;font-weight:650}
+.tabs [role="tab"]{position:relative}
+.tabs [role="tab"][aria-selected="true"]{font-weight:700;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.tabs [role="tab"]:focus-visible{outline-offset:4px}
+[role="tabpanel"]:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:3px}
 .filter-empty{padding:14px 0;opacity:.7}
 @media(max-width:640px){header{padding:12px 14px;gap:10px}header h1{font-size:18px}main{margin:14px auto;padding:0 12px}.panel{padding:12px;border-radius:11px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{font-size:23px}.tabs{top:58px;margin:10px 0}.tabs button{padding:8px 10px;font-size:13px}.section-head{align-items:stretch}.section-head input{max-width:none;width:100%}.item .row{grid-template-columns:1fr}.actions button{flex:1 1 auto}}
 :root[data-theme="light"]{color-scheme:light}:root[data-theme="dark"]{color-scheme:dark}
@@ -22,23 +27,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 <body>
 <header><div><h1>夜神</h1><div class="muted">官方支援社群・管理中心</div></div><div class="actions"><span id="who" class="muted"></span><button id="themeToggle" type="button" aria-label="切換主題">切換主題</button><button id="logout" class="hidden">登出</button></div></header>
 <main>
-<section id="login" class="panel login"><h2>工作人員登入</h2><p>使用 Discord 帳戶登入。只有已設定管理身分組的伺服器成員可以進入管理中心。</p><a href="/auth/login"><button class="primary">使用 Discord 登入</button></a><p id="loginError" class="error"></p></section>
+<section id="login" class="panel login"><h2>工作人員登入</h2><p>使用 Discord 帳戶登入。只有已設定管理身分組的伺服器成員可以進入管理中心。</p><a class="login-link" href="/auth/login">使用 Discord 登入</a><p id="loginError" class="error"></p></section>
 <section id="app" class="hidden">
 <div class="toolbar"><div><strong>管理總覽</strong><div class="muted">管理操作會記錄於稽核紀錄</div></div><button id="refresh">重新整理</button></div>
 <div id="overview" class="grid"></div>
-<nav class="tabs">
-<button data-tab="applications" class="active">申請審核</button><button data-tab="cases">成員服務</button><button data-tab="suggestions">匿名意見</button><button data-tab="knowledge">知識庫</button><button data-tab="audit">操作紀錄</button>
+<nav class="tabs" role="tablist" aria-label="管理功能" aria-orientation="horizontal">
+<button id="tab-applications" type="button" role="tab" aria-controls="applications" aria-selected="true" tabindex="0" data-tab="applications" class="active">申請審核</button><button id="tab-cases" type="button" role="tab" aria-controls="cases" aria-selected="false" tabindex="-1" data-tab="cases">成員服務</button><button id="tab-suggestions" type="button" role="tab" aria-controls="suggestions" aria-selected="false" tabindex="-1" data-tab="suggestions">匿名意見</button><button id="tab-knowledge" type="button" role="tab" aria-controls="knowledge" aria-selected="false" tabindex="-1" data-tab="knowledge">知識庫</button><button id="tab-audit" type="button" role="tab" aria-controls="audit" aria-selected="false" tabindex="-1" data-tab="audit">操作紀錄</button>
 </nav>
-<section id="applications" class="section active"><div class="section-head"><h2>申請紀錄</h2><input id="applicationSearch" type="search" placeholder="搜尋申請編號、申請人或內容" aria-label="搜尋申請紀錄"></div><div class="muted">顯示最近 50 筆紀錄；搜尋範圍為目前載入的資料。</div><div id="applicationList" class="panel">載入中…</div><div id="applicationPager" class="actions"></div></section>
-<section id="cases" class="section"><div class="section-head"><h2>服務案件</h2><input id="caseSearch" type="search" placeholder="搜尋案件編號、主旨、會員或內容" aria-label="搜尋服務案件"></div><div class="muted">顯示最近更新的 50 筆案件；搜尋範圍為目前載入的資料。</div><div id="caseList" class="panel">載入中…</div><div id="casePager" class="actions"></div></section>
-<section id="suggestions" class="section"><div class="section-head"><h2>匿名意見</h2><input id="suggestionSearch" type="search" placeholder="搜尋意見編號、分類或內容" aria-label="搜尋匿名意見"></div><div class="muted">顯示最近 50 筆意見；不會顯示提交者身份。</div><div id="suggestionList" class="panel">載入中…</div><div id="suggestionPager" class="actions"></div></section>
-<section id="knowledge" class="section">
+<section id="applications" class="section active" role="tabpanel" aria-labelledby="tab-applications" aria-hidden="false" tabindex="0"><div class="section-head"><h2>申請紀錄</h2><input id="applicationSearch" type="search" placeholder="搜尋申請編號、申請人或內容" aria-label="搜尋申請紀錄"></div><div class="muted">顯示最近 50 筆紀錄；搜尋範圍為目前載入的資料。</div><div id="applicationList" class="panel">載入中…</div><div id="applicationPager" class="actions"></div></section>
+<section id="cases" class="section" role="tabpanel" aria-labelledby="tab-cases" aria-hidden="true" tabindex="0"><div class="section-head"><h2>服務案件</h2><input id="caseSearch" type="search" placeholder="搜尋案件編號、主旨、會員或內容" aria-label="搜尋服務案件"></div><div class="muted">顯示最近更新的 50 筆案件；搜尋範圍為目前載入的資料。</div><div id="caseList" class="panel">載入中…</div><div id="casePager" class="actions"></div></section>
+<section id="suggestions" class="section" role="tabpanel" aria-labelledby="tab-suggestions" aria-hidden="true" tabindex="0"><div class="section-head"><h2>匿名意見</h2><input id="suggestionSearch" type="search" placeholder="搜尋意見編號、分類或內容" aria-label="搜尋匿名意見"></div><div class="muted">顯示最近 50 筆意見；不會顯示提交者身份。</div><div id="suggestionList" class="panel">載入中…</div><div id="suggestionPager" class="actions"></div></section>
+<section id="knowledge" class="section" role="tabpanel" aria-labelledby="tab-knowledge" aria-hidden="true" tabindex="0">
 <h2>建立／編輯知識庫文章</h2><form id="knowledgeForm" class="panel">
 <input type="hidden" id="articleId"><div class="row"><label>分類<input id="kbCategory" maxlength="40" required></label><label>標題<input id="kbTitle" maxlength="100" required></label></div>
 <label>內容<textarea id="kbBody" maxlength="5000" required></textarea></label><label>可見身分組 ID（逗號分隔；留空代表所有成員）<input id="kbRoles" placeholder="例如 12345678901234567, 22345678901234567"></label>
 <div class="actions"><button class="primary" type="submit">儲存文章</button><button type="button" id="kbClear">清空</button></div><p id="kbMessage" class="muted"></p>
 </form><div class="section-head"><h2>文章列表</h2><input id="knowledgeSearch" type="search" placeholder="搜尋文章標題、分類或內容" aria-label="搜尋知識庫文章"></div><div class="muted">每頁顯示 50 篇，支援分頁；搜尋範圍為目前頁面。</div><div id="knowledgeList" class="panel">載入中…</div><div id="knowledgePager" class="actions"></div></section>
-<section id="audit" class="section"><div class="section-head"><h2>操作紀錄</h2><input id="auditSearch" type="search" placeholder="搜尋操作者、動作或紀錄編號" aria-label="搜尋操作紀錄"></div><div class="muted">按時間倒序顯示管理操作，可分頁查看；不包含匿名提交者身份資料。</div><div id="auditList" class="panel">載入中…</div><div id="auditPager" class="actions"></div></section>
+<section id="audit" class="section" role="tabpanel" aria-labelledby="tab-audit" aria-hidden="true" tabindex="0"><div class="section-head"><h2>操作紀錄</h2><input id="auditSearch" type="search" placeholder="搜尋操作者、動作或紀錄編號" aria-label="搜尋操作紀錄"></div><div class="muted">按時間倒序顯示管理操作，可分頁查看；不包含匿名提交者身份資料。</div><div id="auditList" class="panel">載入中…</div><div id="auditPager" class="actions"></div></section>
 <p id="globalError" class="error"></p>
 </section>
 </main>
@@ -84,8 +89,37 @@ const API_ERRORS={not_found_or_closed:"此申請已結案或不存在，無法�
 async function api(path,options={}){const response=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});if(response.status===401){showLogin("登入已失效，請重新登入。");throw new Error("登入已失效");}const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(API_ERRORS[data.error]||"操作未能完成，請稍後重試。");return data;}
 function showLogin(error=""){ $("login").classList.remove("hidden");$("app").classList.add("hidden");$("logout").classList.add("hidden");$("loginError").textContent=error;}
 function showApp(user){$("login").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("who").textContent="Discord："+user.user_id;}
-function setTab(name){document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));document.querySelectorAll(".section").forEach(s=>s.classList.toggle("active",s.id===name));}
-document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
+function setTab(name,moveFocus=false){
+  const tabs=[...document.querySelectorAll('[role="tab"][data-tab]')];
+  const selected=tabs.find(tab=>tab.dataset.tab===name);
+  if(!selected)return;
+  tabs.forEach(tab=>{
+    const active=tab===selected;
+    tab.classList.toggle("active",active);
+    tab.setAttribute("aria-selected",String(active));
+    tab.tabIndex=active?0:-1;
+  });
+  document.querySelectorAll('[role="tabpanel"]').forEach(panel=>{
+    const active=panel.id===name;
+    panel.classList.toggle("active",active);
+    panel.setAttribute("aria-hidden",String(!active));
+  });
+  if(moveFocus)selected.focus();
+}
+const dashboardTabs=[...document.querySelectorAll('[role="tab"][data-tab]')];
+dashboardTabs.forEach((tab,index)=>{
+  tab.addEventListener("click",()=>setTab(tab.dataset.tab));
+  tab.addEventListener("keydown",event=>{
+    let next=index;
+    if(event.key==="ArrowRight")next=(index+1)%dashboardTabs.length;
+    else if(event.key==="ArrowLeft")next=(index-1+dashboardTabs.length)%dashboardTabs.length;
+    else if(event.key==="Home")next=0;
+    else if(event.key==="End")next=dashboardTabs.length-1;
+    else return;
+    event.preventDefault();
+    setTab(dashboardTabs[next].dataset.tab,true);
+  });
+});
 async function loadOverview(){const d=await api("/api/admin/overview");$("overview").innerHTML=[["待處理申請",d.applications],["未結案服務",d.cases],["待處理意見",d.suggestions],["已發布文章",d.articles]].map(([k,v])=>'<div class="panel"><div class="muted">'+k+'</div><div class="stat">'+esc(v)+'</div></div>').join("");}
 async function loadApplications(page=1){const d=await api("/api/admin/applications?page="+page);$("applicationList").innerHTML=d.items.length?d.items.map(x=>{let answers={};try{answers=JSON.parse(x.answers_json||"{}")}catch{}const text=Object.values(answers).map(a=>(a.label||"欄位")+"："+(a.value||"")).join("\\n");const terminal=["approved","rejected","withdrawn"].includes(x.status);const actions=terminal?'<p class="muted">此申請已結案，不能再次審核。</p>':'<label>審核說明<input id="note-'+esc(x.id)+'" maxlength="500" value="'+esc(x.review_note||"")+'"></label><div class="actions">'+["reviewing","needs_info","approved","rejected"].map(st=>'<button data-review="'+esc(x.id)+'" data-status="'+st+'">'+({reviewing:"開始審核",needs_info:"要求補件",approved:"批准",rejected:"拒絕"}[st])+'</button>').join("")+'</div>';return '<article class="item"><div class="toolbar"><strong>'+esc(x.form_key)+' · '+esc(x.id)+'</strong><span class="pill">'+esc(statusName(x.status))+'</span></div><div class="muted">申請人 '+esc(x.applicant_id)+' · '+esc(x.created_at)+'</div><pre>'+esc(text)+'</pre>'+actions+'</article>'}).join(""):"暫無申請紀錄";renderPager("applicationPager",d,loadApplications);$("applicationList").querySelectorAll("[data-review]").forEach(b=>b.onclick=async()=>{const buttons=[...$("applicationList").querySelectorAll('[data-review="'+b.dataset.review+'"]')];buttons.forEach(x=>{x.disabled=true;x.textContent="處理中…";});$("globalError").textContent="";try{await api("/api/admin/applications/review",{method:"POST",body:JSON.stringify({application_id:b.dataset.review,status:b.dataset.status,note:$("note-"+b.dataset.review).value})});await loadApplications(page);await loadOverview();}catch(e){$("globalError").textContent=e.message;await loadApplications(page).catch(()=>{});}});}
 async function loadCases(page=1){const d=await api("/api/admin/cases?page="+page);$("caseList").innerHTML=d.items.length?d.items.map(x=>'<article class="item"><strong>'+esc(x.subject)+' · '+esc(x.id)+'</strong><div class="muted">'+esc(x.category)+' · '+esc(x.member_id)+' · '+esc(statusName(x.status))+'</div><pre>'+esc(x.description)+'</pre><div class="row"><label>狀態<select id="case-status-'+esc(x.id)+'">'+["open","in_progress","waiting_member","resolved","closed"].map(st=>'<option value="'+st+'" '+(st===x.status?"selected":"")+'>'+statusName(st)+'</option>').join("")+'</select></label><label>公開回覆<input id="case-reply-'+esc(x.id)+'" maxlength="1000"></label><label>內部備註<input id="case-note-'+esc(x.id)+'" maxlength="1000"></label></div><div class="actions"><button data-case="'+esc(x.id)+'">儲存處理</button><button type="button" data-case-messages="'+esc(x.id)+'">查看完整對話／內部備註</button></div><div id="case-messages-'+esc(x.id)+'" class="muted" hidden></div></article>').join(""):"暫無服務案件";renderPager("casePager",d,loadCases);$("caseList").querySelectorAll("[data-case]").forEach(b=>b.onclick=async()=>{const id=b.dataset.case;try{await api("/api/admin/cases/update",{method:"POST",body:JSON.stringify({case_id:id,status:$("case-status-"+id).value,reply:$("case-reply-"+id).value,internal_note:$("case-note-"+id).value})});await loadCases();await loadOverview();}catch(e){$("globalError").textContent=e.message;}});$("caseList").querySelectorAll("[data-case-messages]").forEach(b=>b.onclick=async()=>{const id=b.dataset.caseMessages,panel=$("case-messages-"+id);try{if(!panel.hidden){panel.hidden=true;return;}const d=await api("/api/admin/cases/messages?case_id="+encodeURIComponent(id));panel.innerHTML=d.items.length?d.items.map(m=>'<div class="panel"><strong>'+(m.internal?"內部備註":"公開訊息")+'</strong><div class="muted">'+esc(m.author_id)+' · '+esc(m.created_at)+'</div><pre>'+esc(m.body)+'</pre></div>').join(""):"暫無對話紀錄";panel.hidden=false;}catch(e){$("globalError").textContent=e.message;}});}
