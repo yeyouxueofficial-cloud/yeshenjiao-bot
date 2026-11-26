@@ -13,7 +13,7 @@ database_id = "c847f0ca-908e-4636-bed3-d95b174176af"
 migrations_dir = "migrations"
 
 [vars]
-BOT_NAME = "夜神小助手"
+BOT_NAME = "夜神"
 BOT_VERSION = "v0.1.0"
 DISCORD_CLIENT_ID = "1144986449779896390"
 DISCORD_APPLICATION_PUBLIC_KEY = "6295a76896b946b04b114d76212bc2897da7b9edb5eeb230ae85ba569add24f0"
