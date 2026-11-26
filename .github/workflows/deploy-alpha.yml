@@ -93,6 +93,12 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npx wrangler deploy
 
+      - name: Bootstrap the official support server (additive and idempotent)
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          SUPPORT_GUILD_ID: "1575467272695451788"
+        run: node scripts/bootstrap-support-server.mjs
+
       - name: Register guild slash commands
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
