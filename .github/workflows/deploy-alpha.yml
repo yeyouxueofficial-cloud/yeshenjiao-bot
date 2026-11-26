@@ -111,3 +111,23 @@ jobs:
           done
           echo "::error::Worker health check failed after deployment."
           exit 1
+
+      - name: Verify public website and dashboard separation
+        run: |
+          base="https://yeshenjiao-bot.yeyouxue.workers.dev"
+          homepage="$(curl --fail --silent --show-error "$base/")"
+          echo "$homepage" | grep -q "讓社群管理"
+          if echo "$homepage" | grep -q "工作人員登入"; then
+            echo "::error::Public homepage unexpectedly shows the dashboard login."
+            exit 1
+          fi
+          for path in features commands guide updates status security faq about support; do
+            curl --fail --silent --show-error "$base/$path" >/dev/null
+          done
+          curl --fail --silent --show-error "$base/robots.txt" | grep -q "Sitemap:"
+          curl --fail --silent --show-error "$base/sitemap.xml" | grep -q "<urlset"
+          admin="$(curl --fail --silent --show-error "$base/admin")"
+          echo "$admin" | grep -q "工作人員登入"
+          api_status="$(curl --silent --output /dev/null --write-out "%{http_code}" "$base/api/admin/me")"
+          test "$api_status" = "401"
+          echo "Public pages, sitemap, robots and protected dashboard checks passed."
