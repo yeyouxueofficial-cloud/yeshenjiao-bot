@@ -364,3 +364,27 @@ test("OAuth callback rejects malformed token payloads without calling user endpo
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("dashboard login uses one accessible link instead of nested interactive controls", () => {
+  const html = dashboardHtml();
+  assert.match(html, /<a class="login-link" href="\/auth\/login">使用 Discord 登入<\/a>/);
+  assert.doesNotMatch(html, /<a[^>]*>\s*<button/);
+  assert.match(html, /\.login-link:focus-visible/);
+});
+
+test("dashboard tabs expose selected state and labelled tab panels", () => {
+  const html = dashboardHtml();
+  assert.match(html, /role="tablist" aria-label="管理功能" aria-orientation="horizontal"/);
+  for (const name of ["applications", "cases", "suggestions", "knowledge", "audit"]) {
+    assert.match(html, new RegExp('id="tab-' + name + '"[^>]*role="tab"[^>]*aria-controls="' + name + '"'));
+    assert.match(html, new RegExp('id="' + name + '"[^>]*role="tabpanel"[^>]*aria-labelledby="tab-' + name + '"'));
+  }
+  assert.match(html, /tab\.setAttribute\("aria-selected",String\(active\)\)/);
+  assert.match(html, /tab\.tabIndex=active\?0:-1/);
+  assert.match(html, /event\.key==="ArrowRight"/);
+  assert.match(html, /event\.key==="ArrowLeft"/);
+  assert.match(html, /event\.key==="Home"/);
+  assert.match(html, /event\.key==="End"/);
+  assert.match(html, /setTab\(dashboardTabs\[next\]\.dataset\.tab,true\)/);
+});
