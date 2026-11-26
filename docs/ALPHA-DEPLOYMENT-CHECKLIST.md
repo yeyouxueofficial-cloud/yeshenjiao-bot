@@ -110,7 +110,7 @@ https://discord.com/oauth2/authorize?client_id=<DISCORD_APPLICATION_ID>&scope=bo
 npm run commands:register
 ```
 
-成功後應註冊 26 個 Guild Slash Commands。
+成功後應註冊全部 Guild Slash Commands。
 
 ## 6. Alpha 驗收
 
