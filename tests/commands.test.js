@@ -49,11 +49,13 @@ test("moderation commands provide a Discord member picker and bounded batch ID i
   assert.ok(commands.includes('const memberOption = { name: "member", description: "從伺服器成員清單選擇（可留空改用 ID）", type: 6, required: false };'));
   assert.ok(commands.includes('const userIdOption = { name: "user_id"'));
   assert.ok(commands.includes('const userIdsOption = { name: "user_ids"'));
+  assert.ok(commands.includes('const confirmOption = { name: "confirm"'));
   for (const name of ["mod-warn", "mod-timeout", "mod-untimeout", "mod-kick", "mod-ban", "mod-voice-mute", "mod-voice-unmute"]) {
     const line = commands.split(String.fromCharCode(10)).find(item => item.includes('name: "' + name + '"'));
     assert.ok(line, "Missing " + name);
     assert.ok(line.includes("memberOption"), "Missing member picker in " + name);
     assert.ok(line.includes("userIdsOption"), "Missing batch input in " + name);
+    assert.ok(line.includes("confirmOption"), "Missing batch confirmation in " + name);
   }
   assert.ok(commands.includes("伺服器外使用者"));
 });
