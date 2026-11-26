@@ -157,7 +157,7 @@ export async function handleInteraction(interaction, env, ctx) {
   const command = getCommandData(interaction);
   const name = command.name;
   const o = command.options;
-  if (interaction.type === 2 && env.DB && !["ping", "help"].includes(name)) {
+  if (interaction.type === 2 && typeof env.DB?.prepare === "function" && !["ping", "help"].includes(name)) {
     const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
     if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
   }
