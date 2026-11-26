@@ -114,7 +114,7 @@ npm run commands:register
 
 ## 6. Alpha 驗收
 
-- [ ] `/ping` 能正常回覆
+- [ ] `/狀態` 能正常回覆
 - [ ] 非指定伺服器的互動會被拒絕
 - [ ] 一般成員無法執行工作人員指令
 - [ ] 一般管理員無法使用 `/suggest-disclose`
