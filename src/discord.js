@@ -180,7 +180,7 @@ export async function handleInteraction(interaction, env, ctx) {
       "• 錯誤回報：前往「🐛｜錯誤回報」",
       "• 功能建議：前往「🧩｜功能建議」或「📝｜功能請求」",
       "• 服務案件：使用 /ticket-open 建立私人案件，完成後使用 /ticket-close 關閉",
-      "• 工作人員：使用 /ticket-metrics 查看不含個別資料的案件營運統計",
+      "• 工作人員：使用 /ticket-queue 查看優先級案件隊列，使用 /ticket-metrics 查看聚合營運統計",
       "",
       "**工作人員**",
       "內部頻道只對獲授權的工作人員角色開放。",
@@ -189,7 +189,7 @@ export async function handleInteraction(interaction, env, ctx) {
       "支援案件按伺服器範圍獨立記錄；主社群的申請、匿名意見及管理指令不會在此伺服器執行。\n" +
       "尚未列出的管理功能暫未開放，請使用 `/support` 聯絡團隊。"
     ].join("\n"));
-    if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics"].includes(name)) return handleSupportTicketCommand(interaction, env, name, o, userId);
+    if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"].includes(name)) return handleSupportTicketCommand(interaction, env, name, o, userId);
     if (name === "support") return embedReply("夜神｜取得支援", [
       "請先在「🙋｜使用者提問」描述問題。",
       "如遇程式錯誤，請使用「🐛｜錯誤回報」並附上重現步驟。",
