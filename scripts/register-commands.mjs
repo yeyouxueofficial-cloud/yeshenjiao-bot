@@ -132,7 +132,32 @@ for (const command of commands) {
     }
   }
 }
-if (commands.length > 100 || new Set(commands.map(command => command.name)).size !== commands.length) {
+const commandGroups = [
+  { name: "applications", localizedName: "申請服務", description: "提交申請及管理申請表", commands: ["apply", "my-applications", "form-create", "form-edit", "form-toggle", "application-view", "application-queue", "application-review"] },
+  { name: "cases", localizedName: "服務案件", description: "提交、查詢及處理服務案件", commands: ["case-create", "case-view", "case-reply", "my-cases", "case-staff-view", "case-queue", "case-update"] },
+  { name: "feedback", localizedName: "匿名意見", description: "匿名提交意見及工作人員處理", commands: ["suggest", "suggest-status", "suggest-queue", "suggest-update", "suggest-disclose"] },
+  { name: "knowledge", localizedName: "知識庫", description: "搜尋及管理伺服器知識文章", commands: ["kb-search", "kb-create", "kb-edit", "kb-archive"] },
+  { name: "moderation", localizedName: "伺服器管理", description: "警告、禁言及伺服器秩序管理", commands: ["mod-warn", "mod-warnings", "mod-revoke-warn", "mod-timeout", "mod-untimeout", "mod-kick", "mod-ban", "mod-unban", "mod-voice-mute", "mod-voice-unmute", "mod-purge"] },
+  { name: "staff-tools", localizedName: "工作人員工具", description: "工作人員專用訊息及日常工具", commands: ["message-send"] }
+];
+const commandByName = new Map(commands.map(command => [command.name, command]));
+const assignedCommands = commandGroups.flatMap(group => group.commands);
+if (assignedCommands.length !== commands.length - 2 || new Set(assignedCommands).size !== assignedCommands.length ||
+    commands.some(command => !["ping", "help"].includes(command.name) && !assignedCommands.includes(command.name))) {
+  throw new Error("Invalid command groups: every non-basic command must appear exactly once.");
+}
+const registeredCommands = [
+  ...commands.filter(command => ["ping", "help"].includes(command.name)),
+  ...commandGroups.map(group => ({
+    type: 2,
+    name: group.name,
+    description: group.description,
+    name_localizations: { "zh-TW": group.localizedName },
+    description_localizations: { "zh-TW": group.description },
+    options: group.commands.map(name => ({ type: 1, ...commandByName.get(name) }))
+  }))
+];
+if (registeredCommands.length > 100 || new Set(registeredCommands.map(command => command.name)).size !== registeredCommands.length) {
   console.error("Invalid command registry: command count or duplicate names.");
   process.exit(1);
 }
@@ -145,7 +170,7 @@ for (const command of commands) {
 const response = await fetch(`https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`, {
   method: "PUT",
   headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
-  body: JSON.stringify(commands)
+  body: JSON.stringify(registeredCommands)
 });
 if (!response.ok) {
   console.error("Discord command registration failed:", response.status, await response.text());
