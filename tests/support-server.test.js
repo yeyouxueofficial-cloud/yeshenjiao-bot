@@ -25,7 +25,7 @@ test("support server /help only exposes support-centre guidance", async () => {
   assert.equal(body.data.flags, 64);
   assert.match(body.data.embeds[0].title, /官方支援中心/);
   assert.match(body.data.embeds[0].description, /錯誤回報/);
-  assert.match(body.data.embeds[0].description, /資料及管理功能完成隔離測試/);
+  assert.match(body.data.embeds[0].description, /支援案件按伺服器範圍獨立記錄/);
 });
 
 test("support server /support gives safe contact guidance", async () => {
