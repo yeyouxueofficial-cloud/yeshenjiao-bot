@@ -21,14 +21,14 @@
 3. 產生身份加密金鑰：`openssl rand -base64 32`。
 4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
 5. 確認 Worker variables：`DISCORD_APPLICATION_PUBLIC_KEY`、`DISCORD_CLIENT_ID`、`DISCORD_GUILD_ID`、`ADMIN_ROLE_IDS`、`IDENTITY_DISCLOSURE_ROLE_IDS`、`DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。其中 Public Key、Application ID、Guild ID 及兩個角色 ID 已寫入 `wrangler.toml`。
-6. 設定 Worker secrets：`DISCORD_CLIENT_SECRET`、`SUGGESTION_IDENTITY_KEY`。Public Key 不需要設為 Secret；Bot Token 只供註冊指令使用，不需要放入 Worker。可使用 `npx wrangler secret put <SECRET_NAME>` 逐一設定。
+6. 設定 Worker secrets：`DISCORD_CLIENT_SECRET`、`SUGGESTION_IDENTITY_KEY`、`DISCORD_BOT_TOKEN`。Bot Token 供 Worker 執行 Discord 管理及訊息發送 API 使用，亦供註冊指令使用；只可存放於 Cloudflare Worker Secret 及受保護的 GitHub Actions Secret，絕不可寫入程式碼或公開訊息。Public Key 不需要設為 Secret。可使用 `npx wrangler secret put <SECRET_NAME>` 逐一設定。
 7. 執行 `npm run preflight` 確認本機 `.env` 設定完整。
 8. 執行 `npx wrangler deploy`。
 
 ## Discord Developer Portal
 1. 將 Interactions Endpoint URL 設為 Worker 的 `/interactions`。
 2. 在 OAuth2 Redirects 加入 `DASHBOARD_REDIRECT_URI`，並啟用 `identify` 及 `guilds.members.read` scopes。
-3. Bot Token 只供註冊指令使用，不需要存入 Worker。使用本機 `.env` 的 `DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID` 執行 `npm run commands:register`。
+3. Bot Token 需要安全地存放為 Worker Secret，供管理及訊息功能呼叫 Discord API；本機註冊指令則使用 `.env` 中的 `DISCORD_BOT_TOKEN`、`DISCORD_APPLICATION_ID`、`DISCORD_GUILD_ID` 執行 `npm run commands:register`。不要把 `.env` 提交 Git。
 
 ## 網頁管理中心
 - 網址：`https://<worker-domain>/admin`。
