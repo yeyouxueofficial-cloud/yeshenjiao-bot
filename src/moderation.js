@@ -67,6 +67,8 @@ function permissionFor(name) {
   if (name === "mod-kick") return PERMISSIONS.kick;
   if (name === "mod-ban" || name === "mod-unban") return PERMISSIONS.ban;
   if (name === "mod-timeout" || name === "mod-untimeout") return PERMISSIONS.moderateMembers;
+  if (name === "mod-voice-mute" || name === "mod-voice-unmute") return PERMISSIONS.muteMembers;
+  if (name === "mod-purge") return PERMISSIONS.manageMessages;
   return 0n;
 }
 
@@ -99,7 +101,7 @@ export async function handleModerationCommand(interaction, env, name, options, a
   }
 
   if (name === "mod-warnings") {
-    if (!/^\\d{17,20}$/.test(targetId)) return reply("請提供有效的 Discord 使用者 ID。");
+    if (!/^\d{17,20}$/.test(targetId)) return reply("請提供有效的 Discord 使用者 ID。");
     const rows = await env.DB.prepare(
       "SELECT id, moderator_id, reason, status, created_at FROM moderation_warnings WHERE guild_id=? AND user_id=? ORDER BY created_at DESC LIMIT 10"
     ).bind(interaction.guild_id, targetId).all();
