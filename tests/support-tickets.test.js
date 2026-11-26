@@ -114,6 +114,7 @@ test("staff can claim an unassigned ticket and the action is audited", async () 
     }, { ...env, DB }, "ticket-claim", {}, "staff-1");
     assert.match((await response.json()).data.content, /已接手案件/);
     assert.match(statements[0].sql, /assigned_to IS NULL OR assigned_to=?/);
+    assert.match(statements[0].sql, /first_claimed_at=COALESCE/);
     assert.equal(statements[0].args[0], "staff-1");
     assert.match(statements[1].sql, /'claimed'/);
   } finally { globalThis.fetch = originalFetch; }
