@@ -54,6 +54,82 @@ test("staff can send an embed only to a channel in the current guild with mentio
   } finally { globalThis.fetch = originalFetch; }
 });
 
+
+test("slow message-send commands defer immediately and edit the original response after completion", async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  let background;
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    if (String(url).endsWith("/channels/12345678901234567")) {
+      return new Response(JSON.stringify({ id: "12345678901234567", guild_id: "guild-allowed", type: 0 }), { status: 200 });
+    }
+    if (String(url).endsWith("/messages")) return new Response(JSON.stringify({ id: "98765432109876543" }), { status: 200 });
+    if (String(url).includes("/webhooks/12345678901234567/interaction-secret/messages/@original")) {
+      return new Response(JSON.stringify({ id: "98765432109876543" }), { status: 200 });
+    }
+    throw new Error("Unexpected URL " + url);
+  };
+  try {
+    const response = await handleInteraction({
+      ...base,
+      application_id: "12345678901234567",
+      token: "interaction-secret",
+      member: { user: { id: "staff-1" }, roles: ["staff-role"] },
+      data: { name: "message-send", options: [
+        { name: "channel", value: "12345678901234567" },
+        { name: "content", value: "長訊息測試" },
+        { name: "embed", value: false }
+      ] }
+    }, {
+      DISCORD_GUILD_ID: "guild-allowed",
+      ADMIN_ROLE_IDS: "staff-role",
+      DISCORD_BOT_TOKEN: "bot-token"
+    }, { waitUntil(promise) { background = promise; } });
+    assert.deepEqual(await response.json(), { type: 5, data: { flags: 64 } });
+    assert.ok(background, "background task should be registered");
+    await background;
+    const edit = calls.find(x => x.url.includes("/webhooks/"));
+    assert.ok(edit);
+    assert.equal(edit.options.method, "PATCH");
+    const payload = JSON.parse(edit.options.body);
+    assert.match(payload.embeds[0].description, /成功發送/);
+    assert.deepEqual(payload.allowed_mentions, { parse: [] });
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("slow moderation commands also acknowledge first and complete in the background", async () => {
+  const originalFetch = globalThis.fetch;
+  let background;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), options });
+    return new Response(JSON.stringify({}), { status: 200 });
+  };
+  try {
+    const response = await handleInteraction({
+      ...base,
+      application_id: "12345678901234567",
+      token: "moderation-secret",
+      member: { user: { id: "member-1" }, roles: [] },
+      data: { name: "mod-warn", options: [
+        { name: "user", value: "12345678901234567" },
+        { name: "reason", value: "測試" }
+      ] }
+    }, {
+      DISCORD_GUILD_ID: "guild-allowed",
+      ADMIN_ROLE_IDS: "staff-role",
+      DISCORD_BOT_TOKEN: "bot-token",
+      DB: {}
+    }, { waitUntil(promise) { background = promise; } });
+    assert.deepEqual(await response.json(), { type: 5, data: { flags: 64 } });
+    await background;
+    const edit = calls.find(x => x.url.includes("/webhooks/"));
+    assert.ok(edit);
+    assert.match(JSON.parse(edit.options.body).content, /沒有 Moderation 管理權限/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test("message sending refuses channels outside the configured guild", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ id: "12345678901234567", guild_id: "another-guild", type: 0 }), { status: 200 });
