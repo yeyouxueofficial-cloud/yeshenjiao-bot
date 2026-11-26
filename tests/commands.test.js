@@ -20,7 +20,7 @@ test("slash commands localize names and descriptions with Discord-safe option id
 });
 
 test("help response shows the localized command names", () => {
-  for (const label of ["/狀態", "/幫助", "/提交申請", "/我的申請", "/匿名提交意見", "/知識庫搜尋"]) {
+  for (const label of ["/狀態", "/幫助", "/申請服務 提交申請", "/申請服務 我的申請", "/匿名意見 匿名提交意見", "/知識庫 知識庫搜尋"]) {
     assert.ok(discord.includes(label), "Missing localized help label: " + label);
   }
 });
