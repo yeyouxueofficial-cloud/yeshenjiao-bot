@@ -553,3 +553,70 @@ test("grouped knowledge command resolves its nested subcommand and options", asy
   }, { DISCORD_GUILD_ID: "guild-allowed", DB });
   assert.match(await read(response), /找不到你有權查看/);
 });
+
+test("grouped service-case creation writes the case, public opening message, and audit atomically", async () => {
+  const batches = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; }
+      };
+    },
+    async batch(statements) { batches.push(statements.map(x => ({ sql: x.sql, args: x.args }))); }
+  };
+  const response = await handleInteraction({
+    ...base,
+    data: { name: "cases", options: [{
+      type: 2, name: "cases",
+      options: [{ type: 1, name: "case-create", options: [
+        { type: 3, name: "category", value: "網站問題" },
+        { type: 3, name: "subject", value: "登入遇到問題" },
+        { type: 3, name: "description", value: "無法登入管理中心" }
+      ] }]
+    }] }
+  }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  const message = await read(response);
+  assert.match(message, /服務案件已建立/);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].length, 3);
+  assert.match(batches[0][0].sql, /INSERT INTO service_cases/);
+  assert.match(batches[0][1].sql, /INSERT INTO service_case_messages/);
+  assert.match(batches[0][2].sql, /INSERT INTO audit_logs/);
+  assert.equal(batches[0][0].args[1], "member-1");
+  assert.equal(batches[0][1].args[4], 0);
+});
+
+test("grouped anonymous suggestion creation encrypts identity and never writes it to general audit logs", async () => {
+  const batches = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; }
+      };
+    },
+    async batch(statements) { batches.push(statements.map(x => ({ sql: x.sql, args: x.args }))); }
+  };
+  const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+  const response = await handleInteraction({
+    ...base,
+    data: { name: "feedback", options: [{
+      type: 2, name: "feedback",
+      options: [{ type: 1, name: "suggest", options: [
+        { type: 3, name: "category", value: "功能建議" },
+        { type: 3, name: "content", value: "希望新增搜尋功能" }
+      ] }]
+    }] }
+  }, { DISCORD_GUILD_ID: "guild-allowed", DB, SUGGESTION_IDENTITY_KEY: key });
+  const message = await read(response);
+  assert.match(message, /匿名意見已收到/);
+  assert.equal(batches.length, 1);
+  assert.equal(batches[0].length, 3);
+  assert.match(batches[0][0].sql, /INSERT INTO suggestions/);
+  assert.match(batches[0][1].sql, /INSERT INTO suggestion_identity/);
+  assert.match(batches[0][2].sql, /INSERT INTO suggestion_events/);
+  assert.equal(batches[0][1].args[1].includes("member-1"), false);
+  assert.equal(batches[0][2].args[2], null);
+  assert.equal(batches[0].some(x => /audit_logs/.test(x.sql)), false);
+});
