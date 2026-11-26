@@ -143,13 +143,44 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
 export async function handleInteraction(interaction, env, ctx) {
   if (interaction.type === 1) return json({ type: 1 });
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
-  if (!env.DISCORD_GUILD_ID || interaction.guild_id !== env.DISCORD_GUILD_ID) return reply("此指令只可在指定伺服器內使用。");
+  const isPrimaryGuild = Boolean(env.DISCORD_GUILD_ID && interaction.guild_id === env.DISCORD_GUILD_ID);
+  const isSupportGuild = Boolean(env.SUPPORT_GUILD_ID && interaction.guild_id === env.SUPPORT_GUILD_ID);
+  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在已啟用的夜神小助手伺服器內使用。");
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
-  if (interaction.type === 5) return handleApplicationModalSubmit(interaction, env, userId);
+  if (interaction.type === 5) {
+    if (!isPrimaryGuild) return reply("官方支援中心暫未開放表單提交，請使用支援頻道。");
+    return handleApplicationModalSubmit(interaction, env, userId);
+  }
   const command = getCommandData(interaction);
   const name = command.name;
   const o = command.options;
+
+  // The official support server is deliberately isolated from the legacy
+  // single-guild data model. Only stateless public commands are enabled here.
+  if (isSupportGuild) {
+    if (name === "ping") return reply("🏓 夜神小助手運作正常。");
+    if (name === "help") return embedReply("夜神小助手｜官方支援中心", [
+      "**使用者支援**",
+      "• 一般問題：前往「🙋｜使用者提問」",
+      "• 錯誤回報：前往「🐛｜錯誤回報」",
+      "• 功能建議：前往「🧩｜功能建議」或「📝｜功能請求」",
+      "• 服務案件：前往「🎫｜建立支援案件」",
+      "",
+      "**工作人員**",
+      "內部頻道只對獲授權的工作人員角色開放。",
+      "",
+      "目前官方支援中心正分階段啟用；資料及管理功能完成隔離測試後才會開放。"
+    ].join("\n"));
+    if (name === "support") return embedReply("夜神小助手｜取得支援", [
+      "請先在「🙋｜使用者提問」描述問題。",
+      "如遇程式錯誤，請使用「🐛｜錯誤回報」並附上重現步驟。",
+      "如有新功能構想，請使用「🧩｜功能建議」。",
+      "",
+      "請勿在公開頻道張貼密碼、Token 或私人資料。"
+    ].join("\n"));
+    return reply("這項功能尚未在官方支援中心啟用；請使用 /help 查看目前可用功能。");
+  }
 
   if (name.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, name, o, userId));
 
