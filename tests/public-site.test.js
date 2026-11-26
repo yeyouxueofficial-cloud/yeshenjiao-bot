@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import worker from "../src/index.js";
+import { publicSiteResponse } from "../src/public-site.js";
+
+test("public homepage is accessible without a dashboard session", async () => {
+  const response = await worker.fetch(new Request("https://bot.example/"), {});
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /讓社群管理/);
+  assert.match(html, /功能總覽/);
+  assert.match(html, /管理中心/);
+  assert.match(html, /常見問題/);
+  assert.match(html, /href="\/admin"/);
+  assert.doesNotMatch(html, /工作人員登入/);
+});
+
+test("public information pages are independently routable", async () => {
+  for (const [path, heading] of [
+    ["/features", "一個中心，處理社群日常所需"],
+    ["/commands", "指令中心"],
+    ["/guide", "快速上手，無需複雜設定"],
+    ["/security", "權限清晰，資料謹慎處理"],
+    ["/status", "服務狀態"]
+  ]) {
+    const response = publicSiteResponse(new Request("https://bot.example" + path));
+    assert.equal(response.status, 200, path);
+    assert.match(await response.text(), new RegExp(heading));
+  }
+});
+
+test("public pages use a per-response nonce CSP without unsafe-inline", async () => {
+  const response = publicSiteResponse(new Request("https://bot.example/"));
+  const html = await response.text();
+  const csp = response.headers.get("Content-Security-Policy");
+  const nonce = csp.match(/script-src 'nonce-([^']+)'/)?.[1];
+  assert.ok(nonce);
+  assert.match(csp, /style-src 'nonce-/);
+  assert.doesNotMatch(csp, /unsafe-inline/);
+  assert.match(html, new RegExp('<script nonce="' + nonce + '">'));
+  assert.match(html, new RegExp('<style nonce="' + nonce + '">'));
+});
+
+test("dashboard and API routes are not consumed by the public-site router", async () => {
+  assert.equal(publicSiteResponse(new Request("https://bot.example/admin")), null);
+  assert.equal(publicSiteResponse(new Request("https://bot.example/api/admin/me")), null);
+  assert.equal(publicSiteResponse(new Request("https://bot.example/", { method: "POST" })), null);
+});
+
+test("public status page checks the live health endpoint without exposing internal configuration", async () => {
+  const response = publicSiteResponse(new Request("https://bot.example/status"));
+  const html = await response.text();
+  assert.match(html, /fetch\("\/health"/);
+  assert.doesNotMatch(html, /DISCORD_CLIENT_SECRET|SUGGESTION_IDENTITY_KEY|database_id/);
+});
