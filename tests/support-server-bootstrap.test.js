@@ -27,4 +27,6 @@ test("support server structure has unique category and channel names", () => {
 test("support server roles use least-privilege defaults", () => {
   assert.ok(SUPPORT_ROLES.length >= 8);
   assert.ok(SUPPORT_ROLES.every(role => role.permissions === undefined));
+  assert.ok(SUPPORT_ROLES.every(role => Number.isInteger(role.color) && role.color >= 0 && role.color <= 0xFFFFFF));
+  assert.ok(SUPPORT_ROLES.every(role => [0xFFFFFF,0xD9D9D9,0xBFBFBF,0x999999,0x777777,0xB3B3B3,0x8C8C8C,0x666666].includes(role.color)));
 });
