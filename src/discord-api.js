@@ -2,9 +2,20 @@ const RETRYABLE_GET = new Set([500, 502, 503, 504]);
 const MAX_ATTEMPTS = 3;
 const MAX_DELAY_MS = 2000;
 
-function retryDelay(response, attempt) {
-  const header = Number(response.headers.get("Retry-After"));
-  if (Number.isFinite(header) && header > 0) return Math.min(MAX_DELAY_MS, Math.ceil(header * 1000));
+async function retryDelay(response, attempt) {
+  let seconds = Number(response.headers.get("Retry-After"));
+  if (!Number.isFinite(seconds) || seconds <= 0) {
+    try {
+      const body = await response.clone().json();
+      seconds = Number(body?.retry_after);
+    } catch {}
+  }
+  if (Number.isFinite(seconds) && seconds > 0) {
+    const requestedDelay = Math.ceil(seconds * 1000);
+    // Never retry earlier than Discord's requested wait. If the requested
+    // delay exceeds our bounded budget, return the original 429 to the caller.
+    return requestedDelay <= MAX_DELAY_MS ? requestedDelay : null;
+  }
   return Math.min(MAX_DELAY_MS, 250 * (2 ** attempt));
 }
 
@@ -34,9 +45,8 @@ export async function discordApiFetch(url, options = {}, fetchImpl = fetch) {
     }
     const retryable = response.status === 429 || (canRetryServerError && RETRYABLE_GET.has(response.status));
     if (!retryable || attempt === MAX_ATTEMPTS - 1) return response;
-    const delay = response.status === 429
-      ? await retryDelayFromBody(response, attempt)
-      : retryDelay(response, attempt);
+    const delay = await retryDelay(response, attempt);
+    if (delay === null) return response;
     await sleep(delay);
   }
   throw new Error("discord_api_retry_exhausted");
