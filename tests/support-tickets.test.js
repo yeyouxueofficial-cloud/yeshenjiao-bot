@@ -30,11 +30,11 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
     requests.push({ url: String(url), method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null });
     const path = new URL(String(url)).pathname;
     if (path.endsWith("/roles")) return Response.json([
-      { id: "staff-role", name: "🎧｜支援專員" },
+      { id: "123456789012345678", name: "Renamed Support Team" },
       { id: "bot-role", name: "夜神" }
     ]);
     if (path.endsWith("/channels") && (options.method || "GET") === "GET") return Response.json([
-      { id: "support-category", type: 4, name: "🛟｜支援服務" }
+      { id: "223456789012345678", type: 4, name: "renamed-support-category" }
     ]);
     if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
     if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
@@ -68,7 +68,7 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
         { components: [{ custom_id: "subject", value: "登入功能出錯" }] },
         { components: [{ custom_id: "description", value: "登入時畫面持續顯示錯誤，無法進入帳戶。" }] }
       ] }
-    }, { ...env, DB }, "member-1");
+    }, { ...env, DB, SUPPORT_STAFF_ROLE_IDS: "123456789012345678", SUPPORT_CATEGORY_ID: "223456789012345678" }, "member-1");
     const message = (await response.json()).data.content;
     assert.match(message, /支援案件已建立/);
     assert.match(message, /ticket-123456/);
@@ -79,7 +79,8 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
     assert.equal(insert.args[3], "bug");
     const createChannel = requests.find(x => x.method === "POST" && x.url.endsWith("/channels"));
     assert.ok(createChannel);
-    assert.equal(createChannel.body.parent_id, "support-category");
+    assert.equal(createChannel.body.parent_id, "223456789012345678");
+    assert.ok(createChannel.body.permission_overwrites.some(x => x.id === "123456789012345678"));
     const everyone = createChannel.body.permission_overwrites.find(x => x.id === interaction.guild_id);
     const member = createChannel.body.permission_overwrites.find(x => x.id === "member-1");
     assert.equal(everyone.deny, "1024");
@@ -96,7 +97,7 @@ test("staff can claim an unassigned ticket and the action is audited", async () 
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
     const path = new URL(String(url)).pathname;
-    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }, { id: "bot-role", name: "夜神" }]);
+    if (path.endsWith("/roles")) return Response.json([{ id: "123456789012345678", name: "Renamed Support Team" }, { id: "bot-role", name: "夜神" }]);
     if (path.endsWith("/channels")) return Response.json([{ id: "support-category", type: 4, name: "🛟｜支援服務" }]);
     if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
     if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
@@ -110,8 +111,8 @@ test("staff can claim an unassigned ticket and the action is audited", async () 
   }; } };
   try {
     const response = await handleSupportTicketCommand({
-      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
-    }, { ...env, DB }, "ticket-claim", {}, "staff-1");
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["123456789012345678"] }
+    }, { ...env, DB, SUPPORT_STAFF_ROLE_IDS: "123456789012345678" }, "ticket-claim", {}, "staff-1");
     assert.match((await response.json()).data.content, /已接手案件/);
     assert.match(statements[0].sql, /assigned_to IS NULL OR assigned_to=?/);
     assert.match(statements[0].sql, /first_claimed_at=COALESCE/);
