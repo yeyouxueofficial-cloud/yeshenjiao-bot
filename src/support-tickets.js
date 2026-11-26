@@ -103,7 +103,7 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
         name: "ticket-" + ticketId.slice(-6).toLowerCase(),
         type: 0,
         parent_id: context.category.id,
-        topic: "夜神小助手支援案件｜" + ticketId + "｜申請人 " + userId,
+        topic: "夜神支援案件｜" + ticketId + "｜申請人 " + userId,
         permission_overwrites: overwrites
       })
     });
@@ -116,7 +116,7 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
     const openingMessage = await discord(env, "/channels/" + channel.id + "/messages", {
       method: "POST",
       body: JSON.stringify({
-        embeds: [{ title: "支援案件已建立", description: "**案件編號：** " + ticketId + "\n**類別：** " + CATEGORY_NAMES[category] + "\n**主旨：** " + subject + "\n\n" + description + "\n\n請在此私人頻道補充資料，工作人員會跟進。", color: 0x5865F2, footer: { text: "夜神小助手｜官方支援中心" } }],
+        embeds: [{ title: "支援案件已建立", description: "**案件編號：** " + ticketId + "\n**類別：** " + CATEGORY_NAMES[category] + "\n**主旨：** " + subject + "\n\n" + description + "\n\n請在此私人頻道補充資料，工作人員會跟進。", color: 0x5865F2, footer: { text: "夜神｜官方支援中心" } }],
         allowed_mentions: { parse: [] }
       })
     });
