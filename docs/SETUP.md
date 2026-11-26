@@ -20,7 +20,7 @@
 2. 使用已建立的獨立 D1 database `yeshenjiao_bot`；本專案已配置其 Database ID，**不要再次建立資料庫，也不可使用 Staff Hub 的資料庫**。
 3. 產生身份加密金鑰：`openssl rand -base64 32`。
 4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
-5. 確認 Worker variables：`DISCORD_APPLICATION_PUBLIC_KEY`、`DISCORD_CLIENT_ID`、`DISCORD_GUILD_ID`、`ADMIN_ROLE_IDS`、`IDENTITY_DISCLOSURE_ROLE_IDS`、`DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。其中 Public Key、Application ID、Guild ID 及兩個角色 ID 已寫入 `wrangler.toml`。
+5. 確認 Worker variables：`DISCORD_APPLICATION_PUBLIC_KEY`、`DISCORD_CLIENT_ID`、`DISCORD_GUILD_ID`、`ADMIN_ROLE_IDS`、`IDENTITY_DISCLOSURE_ROLE_IDS`、`DASHBOARD_REDIRECT_URI`；支援中心另可設定 `SUPPORT_STAFF_ROLE_IDS`（逗號分隔的工作人員身分組 ID）及 `SUPPORT_CATEGORY_ID`（案件分類 ID）。這兩項不屬秘密，請優先使用 Discord ID 而非顯示名稱；若留空，系統暫時沿用既有的角色／分類名稱辨識方式。（`https://<worker-domain>/auth/callback`）。其中 Public Key、Application ID、Guild ID 及兩個角色 ID 已寫入 `wrangler.toml`。
 6. 設定 Worker secrets：`DISCORD_CLIENT_SECRET`、`SUGGESTION_IDENTITY_KEY`、`DISCORD_BOT_TOKEN`。Bot Token 供 Worker 執行 Discord 管理及訊息發送 API 使用，亦供註冊指令使用；只可存放於 Cloudflare Worker Secret 及受保護的 GitHub Actions Secret，絕不可寫入程式碼或公開訊息。Public Key 不需要設為 Secret。可使用 `npx wrangler secret put <SECRET_NAME>` 逐一設定。
 7. 執行 `npm run preflight` 確認本機 `.env` 設定完整。
 8. 執行 `npx wrangler deploy`。
