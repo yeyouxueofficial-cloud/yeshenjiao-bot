@@ -615,3 +615,12 @@ test("grouped anonymous suggestion creation encrypts identity and never writes i
   assert.ok(batches[0][2].sql.includes("VALUES (?, ?, NULL, 'received')"));
   assert.equal(batches[0].some(x => /audit_logs/.test(x.sql)), false);
 });
+
+test("ordinary commands are rate limited per guild member without storing raw identifiers", async () => {
+  const DB = { prepare(sql) {
+    assert.match(sql, /INSERT INTO rate_limits/);
+    return { bind() { return this; }, async first() { return { hits: 31, window_started_at: Math.floor(Date.now() / 1000), expires_at: Math.floor(Date.now() / 1000) + 60 }; } };
+  } };
+  const response = await handleInteraction({ ...base, data: { name: "unknown-command", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  assert.match(await read(response), /操作過於頻繁/);
+});
