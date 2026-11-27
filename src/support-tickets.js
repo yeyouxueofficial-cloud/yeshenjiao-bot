@@ -137,10 +137,11 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
     });
     if (!created.ok) throw new Error("ticket_channel_create_" + created.status);
     channel = await created.json();
-    await env.DB.batch([
+    const activated = await env.DB.batch([
       env.DB.prepare("UPDATE support_tickets SET channel_id=?, status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status='creating'").bind(channel.id, ticketId, guildId),
-      env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'created', ?)").bind(makeId("sta"), guildId, ticketId, userId, JSON.stringify({ channelId: channel.id, category }))
+      env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() > 0").bind(makeId("sta"), guildId, ticketId, userId, JSON.stringify({ channelId: channel.id, category }))
     ]);
+    if (!activated?.[0]?.meta?.changes) throw new Error("ticket_activation_conflict");
     const openingMessage = await discord(env, "/channels/" + channel.id + "/messages", {
       method: "POST",
       body: JSON.stringify({
