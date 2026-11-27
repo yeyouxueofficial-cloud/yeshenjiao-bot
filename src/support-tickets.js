@@ -156,7 +156,10 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
       try { await discord(env, "/channels/" + channel.id, { method: "DELETE" }); } catch {}
     }
     try {
-      await env.DB.prepare("UPDATE support_tickets SET status='failed', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status='creating'").bind(ticketId, guildId).run();
+      await env.DB.batch([
+        env.DB.prepare("UPDATE support_tickets SET status='failed', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status='creating'").bind(ticketId, guildId),
+        env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) SELECT ?, ?, ?, ?, 'creation_failed', ? WHERE changes() > 0").bind(makeId("sta"), guildId, ticketId, userId, JSON.stringify({ error: error?.name || "Error" }))
+      ]);
     } catch {}
     console.error("support_ticket_create_failed", { name: error?.name || "Error" });
     return reply("案件建立未能完成，系統已清理未完成的私人頻道；請稍後重試或在使用者提問頻道聯絡我們。");
