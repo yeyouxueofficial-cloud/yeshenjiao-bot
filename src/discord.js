@@ -151,11 +151,11 @@ export async function handleInteraction(interaction, env, ctx) {
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   const isPrimaryGuild = Boolean(env.DISCORD_GUILD_ID && interaction.guild_id === env.DISCORD_GUILD_ID);
   const isSupportGuild = Boolean(env.SUPPORT_GUILD_ID && interaction.guild_id === env.SUPPORT_GUILD_ID);
-  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在夜神主社群或官方支援社群內使用。");
+  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在指定伺服器（夜神主社群或官方支援社群）內使用。");
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) {
-    if (hasD1First(env)) {
+    if (isPrimaryGuild && hasD1First(env)) {
       const limit = await consumeRateLimit(env, "discord-modal", interaction.guild_id + ":" + userId, 10, 60);
       if (!limit.allowed) return reply(`表單提交過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
     }
