@@ -131,7 +131,7 @@
 
 ## 9. 網頁管理中心
 
-網址：<https://yeshenjiao-bot.yeshenjiao.workers.dev/admin>
+網址：<https://bot.yeshenstudio.workers.dev/admin>
 
 1. 使用 Discord OAuth 登入。
 2. 只有具備已配置管理身分組的伺服器成員可以進入。
