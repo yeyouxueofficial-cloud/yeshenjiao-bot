@@ -117,3 +117,37 @@ test("D1 deduplication failure produces a visible deferred error instead of a Di
     globalThis.fetch = originalFetch;
   }
 });
+
+test("health reports component readiness without exposing configured secrets", async () => {
+  const key = Buffer.alloc(32, 7).toString("base64");
+  const DB = {
+    prepare(sql) {
+      return {
+        async first() {
+          return String(sql).includes("sqlite_master") ? { count: 17 } : { ok: 1 };
+        }
+      };
+    }
+  };
+  const env = {
+    DB,
+    SUGGESTION_IDENTITY_KEY: key,
+    DISCORD_APPLICATION_PUBLIC_KEY: publicKey,
+    DISCORD_GUILD_ID: "982514140943896656",
+    SUPPORT_GUILD_ID: "1575467272695451788",
+    ADMIN_ROLE_IDS: "1575127043040084058",
+    IDENTITY_DISCLOSURE_ROLE_IDS: "1575127741542703274",
+    DISCORD_CLIENT_ID: "1144986449779896390",
+    DISCORD_CLIENT_SECRET: "oauth-secret-test-value",
+    DISCORD_BOT_TOKEN: "bot-token-test-value",
+    DASHBOARD_REDIRECT_URI: "https://bot.yeshenstudio.workers.dev/auth/callback"
+  };
+  const response = await worker.fetch(new Request("https://worker.test/health"), env, {});
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.checks.discordBotToken, true);
+  assert.deepEqual(body.missing, []);
+  assert.equal(JSON.stringify(body).includes("oauth-secret-test-value"), false);
+  assert.equal(JSON.stringify(body).includes("bot-token-test-value"), false);
+});
