@@ -1,4 +1,4 @@
-name = "yeshenjiao-bot"
+name = "bot"
 main = "src/index.js"
 compatibility_date = "2026-11-25"
 workers_dev = true
@@ -22,4 +22,4 @@ SUPPORT_GUILD_ID = "1575467272695451788"
 ADMIN_ROLE_IDS = "1575127043040084058"
 MODERATOR_ROLE_IDS = ""
 IDENTITY_DISCLOSURE_ROLE_IDS = "1575127741542703274"
-DASHBOARD_REDIRECT_URI = "https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback"
+DASHBOARD_REDIRECT_URI = "https://bot.yeshenstudio.workers.dev/auth/callback"
