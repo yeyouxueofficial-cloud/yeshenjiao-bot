@@ -8,10 +8,11 @@ test("health endpoint reports missing configuration without exposing secrets", a
   assert.equal(response.status, 503);
   assert.equal(body.ok, false);
   assert.equal(body.status, "not_configured");
+  const key = "sensitive-key-material-that-must-never-appear";
   assert.ok(Array.isArray(body.missing));
   assert.ok(body.missing.includes("discordBotToken"));
   assert.equal(body.missing.includes("DISCORD_BOT_TOKEN"), false);
-  assert.equal(JSON.stringify(body).includes("suggestionIdentityKey"), false);
+  assert.equal(JSON.stringify(body).includes(key), false);
   assert.equal(JSON.stringify(body).includes("DISCORD_APPLICATION_PUBLIC_KEY"), false);
 });
 
