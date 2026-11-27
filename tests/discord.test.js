@@ -1,6 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleInteraction } from "../src/discord.js";
+import { handleInteraction as handleInteractionImpl } from "../src/discord.js";
+
+// Supply the D1 rate-limit statements that lightweight per-test DB stubs omit.
+// Explicit rate-limit tests opt into their own hit count through rateLimitHits.
+function withRateLimitFixture(db) {
+  if (!db) return db;
+  return new Proxy(db, {
+    get(target, property, receiver) {
+      if (property !== "prepare") return Reflect.get(target, property, receiver);
+      return sql => {
+        if (String(sql).trim() === "SELECT 1") {
+          return { first: async () => ({ ok: 1 }) };
+        }
+        if (String(sql).includes("INSERT INTO rate_limits")) {
+          if (Object.hasOwn(target, "rateLimitHits")) return target.prepare(sql);
+          return {
+            bind() { return this; },
+            async first() {
+              const now = Math.floor(Date.now() / 1000);
+              return { hits: 1, window_started_at: now, expires_at: now + 60 };
+            }
+          };
+        }
+        if (String(sql).includes("DELETE FROM rate_limits")) {
+          return { async run() { return { meta: { changes: 0 } }; } };
+        }
+        return target.prepare(sql);
+      };
+    }
+  });
+}
+
+const handleInteraction = (interaction, env, ctx) =>
+  handleInteractionImpl(interaction, env?.DB ? { ...env, DB: withRateLimitFixture(env.DB) } : env, ctx);
 
 const base = {
   type: 2,
@@ -618,7 +651,7 @@ test("grouped anonymous suggestion creation encrypts identity and never writes i
 });
 
 test("ordinary commands are rate limited per guild member without storing raw identifiers", async () => {
-  const DB = { prepare(sql) {
+  const DB = { rateLimitHits: 31, prepare(sql) {
     assert.match(sql, /INSERT INTO rate_limits/);
     return { bind() { return this; }, async first() { return { hits: 31, window_started_at: Math.floor(Date.now() / 1000), expires_at: Math.floor(Date.now() / 1000) + 60 }; } };
   } };
@@ -627,7 +660,7 @@ test("ordinary commands are rate limited per guild member without storing raw id
 });
 
 test("modal submissions are rate limited before application or ticket processing", async () => {
-  const DB = { prepare(sql) {
+  const DB = { rateLimitHits: 11, prepare(sql) {
     assert.match(sql, /INSERT INTO rate_limits/);
     return { bind() { return this; }, async first() { return { hits: 11, window_started_at: Math.floor(Date.now() / 1000), expires_at: Math.floor(Date.now() / 1000) + 60 }; } };
   } };

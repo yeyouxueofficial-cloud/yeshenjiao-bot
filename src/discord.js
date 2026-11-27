@@ -151,11 +151,11 @@ export async function handleInteraction(interaction, env, ctx) {
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   const isPrimaryGuild = Boolean(env.DISCORD_GUILD_ID && interaction.guild_id === env.DISCORD_GUILD_ID);
   const isSupportGuild = Boolean(env.SUPPORT_GUILD_ID && interaction.guild_id === env.SUPPORT_GUILD_ID);
-  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在夜神主社群或官方支援社群內使用。");
+  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在指定伺服器（夜神主社群或官方支援社群）內使用。");
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) {
-    if (hasD1First(env)) {
+    if (isPrimaryGuild && hasD1First(env)) {
       const limit = await consumeRateLimit(env, "discord-modal", interaction.guild_id + ":" + userId, 10, 60);
       if (!limit.allowed) return reply(`表單提交過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
     }
@@ -165,11 +165,6 @@ export async function handleInteraction(interaction, env, ctx) {
   const command = getCommandData(interaction);
   const name = command.name;
   const o = command.options;
-  if (interaction.type === 2 && typeof env.DB?.prepare === "function" && !["ping", "help"].includes(name)) {
-    const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
-    if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
-  }
-
   // The official support server is deliberately isolated from the legacy
   // single-guild data model. Only stateless public commands are enabled here.
   if (isSupportGuild) {
@@ -198,6 +193,24 @@ export async function handleInteraction(interaction, env, ctx) {
       "請勿在公開頻道張貼密碼、Token 或私人資料。"
     ].join("\n"));
     return reply("這項功能尚未在官方支援中心啟用；請使用 /help 查看目前可用功能。");
+  }
+
+  // Reject staff-only operations before touching D1. This keeps unauthorized
+  // interactions side-effect free and avoids leaking database availability.
+  const staffCommands = new Set([
+    "message-send", "kb-create", "kb-edit", "kb-archive",
+    "form-create", "form-edit", "form-toggle", "application-queue",
+    "application-review", "case-staff-view",
+    "case-queue", "case-update",
+    "suggest-queue", "suggest-update"
+  ]);
+  if (staffCommands.has(name) && !isStaff(interaction, env)) {
+    return reply("你沒有權限使用這項工作人員功能。");
+  }
+
+  if (interaction.type === 2 && hasD1First(env) && !["ping", "help"].includes(name)) {
+    const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
+    if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
   }
 
   if (name.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, name, o, userId));
