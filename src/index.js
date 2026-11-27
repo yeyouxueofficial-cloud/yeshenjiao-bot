@@ -59,42 +59,93 @@ export default {
     let interaction;
     try { interaction = JSON.parse(rawBody); }
     catch { return json({ error: "Invalid JSON" }, 400); }
-    // Discord may retry deliveries. Persist the interaction ID before executing
-    // any command so concurrent/retried deliveries cannot repeat side effects.
-    // PINGs are protocol probes and do not carry an interaction ID.
-    if (interaction.type !== 1) {
-      if (!/^\d{17,20}$/.test(interaction.id || "")) {
-        return json({ error: "Invalid interaction ID" }, 400);
-      }
-      if (!env.DB) return json({ error: "Interaction storage is unavailable" }, 503);
-      try {
-        const claimed = await env.DB.prepare(
-          "INSERT OR IGNORE INTO processed_interactions (interaction_id) VALUES (?)"
-        ).bind(interaction.id).run();
-        if (!claimed.meta || claimed.meta.changes !== 1) {
-          return json({ type: 4, data: { content: "此操作已收到，請勿重複提交。", flags: 64, allowed_mentions: { parse: [] } } });
+    if (interaction.type === 1) return json({ type: 1 });
+    if (!/^\\d{17,20}$/.test(interaction.id || "")) {
+      return json({ error: "Invalid interaction ID" }, 400);
+    }
+
+    const commandName = (() => {
+      const options = interaction.data?.options || [];
+      const group = options.find(option => option.type === 2);
+      const nested = group?.options || options;
+      return nested.find(option => option.type === 1)?.name || interaction.data?.name || "";
+    })();
+    // These commands are deliberately database-independent. Modal launchers
+    // must also remain synchronous because Discord requires a modal response.
+    const immediateCommand = interaction.type === 2 &&
+      ["ping", "help", "support", "apply", "ticket-open"].includes(commandName);
+
+    const processInteraction = async () => {
+      if (!immediateCommand) {
+        if (!env.DB) return json({ type: 4, data: { content: "系統資料服務暫時無法使用，請稍後再試。", flags: 64, allowed_mentions: { parse: [] } } });
+        try {
+          const claimed = await env.DB.prepare(
+            "INSERT OR IGNORE INTO processed_interactions (interaction_id) VALUES (?)"
+          ).bind(interaction.id).run();
+          if (!claimed.meta || claimed.meta.changes !== 1) {
+            return json({ type: 4, data: { content: "此操作已收到，請勿重複提交。", flags: 64, allowed_mentions: { parse: [] } } });
+          }
+        } catch (error) {
+          console.error("interaction_deduplication_failed", { name: error?.name || "Error" });
+          return json({ type: 4, data: { content: "系統資料服務暫時無法使用，請稍後再試。", flags: 64, allowed_mentions: { parse: [] } } });
         }
-      } catch (error) {
-        console.error("interaction_deduplication_failed", { name: error?.name || "Error" });
-        return json({ error: "Interaction storage is unavailable" }, 503);
+        // Cleanup is best-effort and never blocks the interaction response.
+        try {
+          await env.DB.prepare(
+            "DELETE FROM processed_interactions WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-24 hours')"
+          ).run();
+        } catch (error) {
+          console.error("interaction_ledger_cleanup_failed", { name: error?.name || "Error" });
+        }
       }
-    }
-    // Cleanup is best-effort: a maintenance failure must not turn a
-    // successfully claimed interaction into a failed delivery.
-    if (interaction.type !== 1) {
       try {
-        await env.DB.prepare(
-          "DELETE FROM processed_interactions WHERE created_at < strftime('%Y-%m-%dT%H:%M:%fZ','now','-24 hours')"
-        ).run();
+        // The outer dispatcher owns the acknowledgement. Passing no execution
+        // context prevents nested deferrals in legacy slow-command handlers.
+        return await handleInteraction(interaction, env, null);
       } catch (error) {
-        console.error("interaction_ledger_cleanup_failed", { name: error?.name || "Error" });
+        console.error("interaction_failed", { name: error?.name || "Error" });
+        return json({ type: 4, data: { content: "系統暫時出現問題，請稍後再試。", flags: 64, allowed_mentions: { parse: [] } } });
       }
+    };
+
+    if (immediateCommand || typeof ctx?.waitUntil !== "function") {
+      return processInteraction();
     }
-    try {
-      return await handleInteraction(interaction, env, ctx);
-    } catch (error) {
-      console.error("interaction_failed", { name: error?.name || "Error" });
-      return json({ type: 4, data: { content: "系統暫時出現問題，請稍後再試。", flags: 64 } });
+
+    const applicationId = interaction.application_id || env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
+    if (!interaction.token || !/^\\d{17,20}$/.test(applicationId || "")) {
+      return processInteraction();
     }
+
+    const webhookUrl = `https://discord.com/api/v10/webhooks/${applicationId}/${encodeURIComponent(interaction.token)}/messages/@original`;
+    const task = (async () => {
+      try {
+        const response = await processInteraction();
+        const payload = await response.json();
+        const { flags: _flags, ...editData } = payload?.data || {};
+        const edited = await fetch(webhookUrl, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ...editData, allowed_mentions: { parse: [] } }),
+          signal: AbortSignal.timeout(8000)
+        });
+        if (!edited.ok) throw new Error(`discord_webhook_edit_${edited.status}`);
+      } catch (error) {
+        console.error("deferred_interaction_failed", { name: error?.name || "Error" });
+        try {
+          await fetch(webhookUrl, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              content: "操作未能完成，請稍後檢查紀錄；如涉及管理操作，請先確認操作結果，避免重複執行。",
+              allowed_mentions: { parse: [] }
+            }),
+            signal: AbortSignal.timeout(8000)
+          });
+        } catch {}
+      }
+    })();
+    ctx.waitUntil(task);
+    return json({ type: 5, data: { flags: 64 } });
   }
 };
