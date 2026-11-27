@@ -13,9 +13,9 @@
 
 ## 1. 確認 Worker 網域及既有獨立 D1
 
-Cloudflare 帳戶目前已啟用的 workers.dev 子網域為 `yeshenjiao.workers.dev`（由現有 Staff Hub Worker 網址確認）。夜神 Worker 名稱固定為 `yeshenjiao-bot`，因此預定網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev`，OAuth 回調網址為 `https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`。
+官方網站及管理中心共用 Worker `bot`，正式網址為 `https://bot.yeshenstudio.workers.dev`，OAuth 回調網址為 `https://bot.yeshenstudio.workers.dev/auth/callback`。此 Worker 同時提供公開網站、`/admin` 管理中心、Discord OAuth 回調及 `/interactions` 指令入口。
 
-**不要建立或修改 Staff Hub Worker。** 不需要在 Dashboard 手動建立空白應用程式；執行 Wrangler 部署時，Cloudflare 會依 `wrangler.toml` 的 `name = "yeshenjiao-bot"` 建立獨立 Worker。
+**不要建立或修改 Staff Hub Worker。** 不需要在 Dashboard 手動建立空白應用程式；執行 Wrangler 部署時，Cloudflare 會依 `wrangler.toml` 的 `name = "bot"` 部署至官方網站 Worker。
 
 在專案目錄登入 Cloudflare：
 
@@ -40,7 +40,7 @@ Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables
 - `ADMIN_ROLE_IDS`（多個身分組以逗號分隔）
 - `IDENTITY_DISCLOSURE_ROLE_IDS`（多個最高權限身分組以逗號分隔）
 - `DISCORD_CLIENT_ID`（必須與 `DISCORD_APPLICATION_ID` 相同）
-- `DASHBOARD_REDIRECT_URI`（`https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`）
+- `DASHBOARD_REDIRECT_URI`（`https://bot.yeshenstudio.workers.dev/auth/callback`）
 
 Worker secrets（逐一執行並按提示輸入，不要把值貼進 GitHub）：
 
@@ -80,13 +80,13 @@ npm run preflight
 npx wrangler deploy
 ```
 
-部署後先開啟 `https://yeshenjiao-bot.yeshenjiao.workers.dev/health`。只有回傳 `ok: true` 才可繼續。健康檢查不代表已完成 Discord 端到端測試。
+部署後先開啟 `https://bot.yeshenstudio.workers.dev/health`。只有回傳 `ok: true` 才可繼續。健康檢查不代表已完成 Discord 端到端測試。
 
 ## 4. 設定 Discord Developer Portal
 
 1. 確認 General Information 的 Application Public Key 與 `wrangler.toml` 內的值一致。
-2. 將 Interactions Endpoint URL 設為 `https://yeshenjiao-bot.yeshenjiao.workers.dev/interactions`。
-3. 在 OAuth2 → Redirects 加入`https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback`。
+2. 將 Interactions Endpoint URL 設為 `https://bot.yeshenstudio.workers.dev/interactions`。
+3. 在 OAuth2 → Redirects 加入`https://bot.yeshenstudio.workers.dev/auth/callback`。
 4. 管理中心 OAuth2 scopes 使用 `identify` 及 `guilds.members.read`。
 5. 在目標伺服器安裝應用程式。OAuth2 授權網址格式：
 

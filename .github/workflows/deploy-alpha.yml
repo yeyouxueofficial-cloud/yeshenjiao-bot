@@ -65,7 +65,7 @@ jobs:
           DISCORD_GUILD_ID: "982514140943896656"
           ADMIN_ROLE_IDS: "1575127043040084058"
           IDENTITY_DISCLOSURE_ROLE_IDS: "1575127741542703274"
-          DASHBOARD_REDIRECT_URI: "https://yeshenjiao-bot.yeshenjiao.workers.dev/auth/callback"
+          DASHBOARD_REDIRECT_URI: "https://bot.yeshenstudio.workers.dev/auth/callback"
           SUGGESTION_IDENTITY_KEY: ${{ secrets.SUGGESTION_IDENTITY_KEY }}
         run: npm run preflight
 
@@ -103,7 +103,7 @@ jobs:
       - name: Verify Worker health
         run: |
           for attempt in 1 2 3 4 5; do
-            if curl --fail --silent --show-error https://yeshenjiao-bot.yeshenjiao.workers.dev/health; then
+            if curl --fail --silent --show-error https://bot.yeshenstudio.workers.dev/health; then
               echo
               exit 0
             fi
