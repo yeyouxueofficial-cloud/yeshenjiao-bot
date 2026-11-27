@@ -86,7 +86,7 @@ test("slow interactions are acknowledged before D1 or command execution", async 
     assert.equal(patches.length, 1);
     assert.equal(patches[0].options.method, "PATCH");
     const edited = JSON.parse(patches[0].options.body);
-    assert.match(edited.content, /尚未支援|無法識別|指令/);
+    assert.match(edited.content, /仍在開發中/);
   } finally {
     globalThis.fetch = originalFetch;
   }
