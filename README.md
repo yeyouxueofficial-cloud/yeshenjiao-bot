@@ -14,7 +14,7 @@
 
 - Cloudflare Workers：Discord Interactions endpoint，無需常駐 Gateway 主機。
 - Cloudflare D1：獨立資料庫及 SQL migrations。
-- Discord API：Guild slash commands 及 Modal。
+- Discord API：主社群及官方支援社群各自註冊 Slash Commands；Modal 提交及慢速操作採先確認、後處理，避免超出 Discord 互動確認期限。
 - Web Crypto：Discord Ed25519 簽章驗證及 AES-256-GCM 身份加密。
 
 ## 開發及發布狀態
