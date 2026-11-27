@@ -20,6 +20,12 @@ jobs:
       - run: npm install
       - run: npm audit --audit-level=high
       - run: node --check scripts/register-commands.mjs
+      - run: node --check scripts/register-support-commands.mjs
+      - run: node --check src/support-tickets.js
+      - run: node --check src/discord-api.js
+      - run: node --check src/rate-limits.js
+      - run: node --check src/legal.js
+      - run: node --check tests/index.test.js
       - run: node --check src/index.js
       - run: node --check src/discord.js
       - run: node --check src/security.js

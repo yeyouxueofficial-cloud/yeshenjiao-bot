@@ -20,7 +20,7 @@
 2. 使用已建立的獨立 D1 database `yeshenjiao_bot`；本專案已配置其 Database ID，**不要再次建立資料庫，也不可使用 Staff Hub 的資料庫**。
 3. 產生身份加密金鑰：`openssl rand -base64 32`。
 4. 執行 `npx wrangler d1 migrations apply yeshenjiao_bot --remote`。
-5. 確認 Worker variables：`DISCORD_APPLICATION_PUBLIC_KEY`、`DISCORD_CLIENT_ID`、`DISCORD_GUILD_ID`、`ADMIN_ROLE_IDS`、`IDENTITY_DISCLOSURE_ROLE_IDS`、`DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。其中 Public Key、Application ID、Guild ID 及兩個角色 ID 已寫入 `wrangler.toml`。
+5. 確認 Worker variables：`DISCORD_APPLICATION_PUBLIC_KEY`、`DISCORD_CLIENT_ID`、`DISCORD_GUILD_ID`、`SUPPORT_GUILD_ID`、`ADMIN_ROLE_IDS`、`IDENTITY_DISCLOSURE_ROLE_IDS`、`DASHBOARD_REDIRECT_URI`（`https://<worker-domain>/auth/callback`）。其中 Public Key、Application ID、Guild ID 及兩個角色 ID 已寫入 `wrangler.toml`。
 6. 設定 Worker secrets：`DISCORD_CLIENT_SECRET`、`SUGGESTION_IDENTITY_KEY`、`DISCORD_BOT_TOKEN`。Bot Token 供 Worker 執行 Discord 管理及訊息發送 API 使用，亦供註冊指令使用；只可存放於 Cloudflare Worker Secret 及受保護的 GitHub Actions Secret，絕不可寫入程式碼或公開訊息。Public Key 不需要設為 Secret。可使用 `npx wrangler secret put <SECRET_NAME>` 逐一設定。
 7. 執行 `npm run preflight` 確認本機 `.env` 設定完整。
 8. 執行 `npx wrangler deploy`。
@@ -39,7 +39,7 @@
 
 ## 中文指令及使用指南
 - 指令、欄位名稱及選項已加入 Discord 繁體中文本地化；使用者的 Discord 介面設定為繁體中文時，指令選單會優先顯示中文名稱，程式內部仍使用原有英文識別名稱。
-- 更新指令定義後，必須重新執行 GitHub Actions 的 Alpha 部署工作流程，讓 Discord 重新註冊伺服器指令。
+- 更新指令定義後，重新執行 GitHub Actions 的 Alpha 部署工作流程；流程會分別重新註冊主社群及官方支援社群的 Slash Commands。健康檢查 `/health` 會列出各必要元件的布林狀態及缺失項目名稱，不會公開任何 Secret 值。
 - 完整操作說明請參閱 [夜神使用指南](./USER-GUIDE.md)。
 
 ## 指令分類及路由

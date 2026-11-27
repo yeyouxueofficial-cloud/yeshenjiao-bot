@@ -32,6 +32,7 @@ test("deployment preflight requires Discord OAuth client ID to match application
     DISCORD_CLIENT_ID: "22345678901234567",
     DISCORD_CLIENT_SECRET: "secret",
     DISCORD_GUILD_ID: "32345678901234567",
+    SUPPORT_GUILD_ID: "62345678901234567",
     ADMIN_ROLE_IDS: "42345678901234567",
     IDENTITY_DISCLOSURE_ROLE_IDS: "52345678901234567",
     DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",

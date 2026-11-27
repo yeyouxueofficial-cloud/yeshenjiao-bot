@@ -105,7 +105,7 @@ test("Worker rejects a repeated signed interaction ID without executing it twice
     type: 2,
     guild_id: env.DISCORD_GUILD_ID,
     member: { user: { id: "22345678901234567" }, roles: [] },
-    data: { name: "ping", options: [] }
+    data: { name: "unknown-command", options: [] }
   });
   const first = await worker.fetch(await signedRequest(pair, body), env);
   const second = await worker.fetch(await signedRequest(pair, body), env);
@@ -123,8 +123,11 @@ test("Worker fails closed when durable interaction deduplication storage is unav
     type: 2,
     guild_id: env.DISCORD_GUILD_ID,
     member: { user: { id: "22345678901234567" }, roles: [] },
-    data: { name: "ping", options: [] }
+    data: { name: "unknown-command", options: [] }
   });
   const response = await worker.fetch(await signedRequest(pair, body), env);
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.type, 4);
+  assert.match(result.data.content, /資料服務暫時無法使用/);
 });
