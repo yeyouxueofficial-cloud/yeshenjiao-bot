@@ -100,6 +100,62 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
 });
 
 
+test("failed ticket channel creation records a conditional failure audit", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([
+      { id: "staff-role", name: "🎧｜支援專員" },
+      { id: "bot-role", name: "夜神" }
+    ]);
+    if (path.endsWith("/channels") && (options.method || "GET") === "GET") return Response.json([
+      { id: "support-category", type: 4, name: "🛟｜支援服務" }
+    ]);
+    if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
+    if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
+    if (path.endsWith("/channels") && options.method === "POST") return Response.json({ message: "Missing Permissions" }, { status: 403 });
+    throw new Error("Unexpected Discord request: " + options.method + " " + url);
+  };
+  const writes = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          if (this.sql.includes("SELECT id, status FROM support_tickets")) return null;
+          if (this.sql.includes("INSERT INTO rate_limits")) {
+            const now = Math.floor(Date.now() / 1000);
+            return { hits: 1, window_started_at: now, expires_at: now + 3600 };
+          }
+          return null;
+        },
+        async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+      };
+    },
+    async batch(items) {
+      for (const item of items) writes.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  try {
+    const response = await handleSupportTicketModalSubmit({
+      ...interaction,
+      data: { custom_id: "support-ticket:create:bug", components: [
+        { components: [{ custom_id: "subject", value: "登入功能出錯" }] },
+        { components: [{ custom_id: "description", value: "登入時畫面持續顯示錯誤，無法進入帳戶。" }] }
+      ] }
+    }, { ...env, DB }, "member-1");
+    assert.match((await response.json()).data.content, /案件建立未能完成/);
+    const failureAudit = writes.find(x => x.sql.includes("'creation_failed'"));
+    assert.ok(failureAudit);
+    assert.match(failureAudit.sql, /SELECT .* WHERE changes\(\) > 0/);
+    assert.equal(failureAudit.args[3], "member-1");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("staff can claim an unassigned ticket and the action is audited", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {
