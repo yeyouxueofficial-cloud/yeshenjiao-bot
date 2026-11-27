@@ -37,6 +37,7 @@ Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables
 
 - `DISCORD_APPLICATION_PUBLIC_KEY`（已寫入 `wrangler.toml`，作為公開驗簽資料）
 - `DISCORD_GUILD_ID`
+- `SUPPORT_GUILD_ID`
 - `ADMIN_ROLE_IDS`（多個身分組以逗號分隔）
 - `IDENTITY_DISCLOSURE_ROLE_IDS`（多個最高權限身分組以逗號分隔）
 - `DISCORD_CLIENT_ID`（必須與 `DISCORD_APPLICATION_ID` 相同）
