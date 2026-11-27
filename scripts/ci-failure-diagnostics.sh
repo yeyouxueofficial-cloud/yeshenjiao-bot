@@ -43,3 +43,8 @@ run_check "node test suite" npm test
   echo "|---|---:|"
   awk -F '\t' '{ printf "| %s | %s |\n", $1, $2 }' "$OUT/results.tsv"
 } > "$OUT/SUMMARY.md"
+
+# Make the diagnosis visible in the workflow UI even when artifact retrieval is unavailable.
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+  cat "$OUT/SUMMARY.md" >> "$GITHUB_STEP_SUMMARY"
+fi
