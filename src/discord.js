@@ -200,8 +200,8 @@ export async function handleInteraction(interaction, env, ctx) {
   const staffCommands = new Set([
     "message-send", "kb-create", "kb-edit", "kb-archive",
     "form-create", "form-edit", "form-toggle", "application-queue",
-    "application-view", "application-review", "case-staff-view",
-    "case-queue", "case-update", "suggest-disclose",
+    "application-review", "case-staff-view",
+    "case-queue", "case-update",
     "suggest-queue", "suggest-update"
   ]);
   if (staffCommands.has(name) && !isStaff(interaction, env)) {
