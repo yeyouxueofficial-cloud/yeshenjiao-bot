@@ -234,6 +234,7 @@ test("deployment preflight accepts a complete isolated bot configuration", () =>
     DISCORD_CLIENT_ID: "12345678901234567",
     DISCORD_CLIENT_SECRET: "oauth-secret",
     DISCORD_GUILD_ID: "32345678901234567",
+    SUPPORT_GUILD_ID: "72345678901234567",
     ADMIN_ROLE_IDS: "42345678901234567, 52345678901234567",
     IDENTITY_DISCLOSURE_ROLE_IDS: "62345678901234567",
     DASHBOARD_REDIRECT_URI: "https://bot.example/auth/callback",
