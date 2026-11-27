@@ -20,6 +20,7 @@ export function validateDeploymentConfig(env, wranglerConfig) {
   if (snowflake(env.DISCORD_APPLICATION_ID) && snowflake(env.DISCORD_CLIENT_ID) && env.DISCORD_CLIENT_ID !== env.DISCORD_APPLICATION_ID) errors.push("DISCORD_CLIENT_ID_must_match_DISCORD_APPLICATION_ID");
   if (!env.DISCORD_CLIENT_SECRET) errors.push("DISCORD_CLIENT_SECRET");
   if (!snowflake(env.DISCORD_GUILD_ID)) errors.push("DISCORD_GUILD_ID");
+  if (!snowflake(env.SUPPORT_GUILD_ID)) errors.push("SUPPORT_GUILD_ID");
   if (!roles(env.ADMIN_ROLE_IDS)) errors.push("ADMIN_ROLE_IDS");
   if (!roles(env.IDENTITY_DISCLOSURE_ROLE_IDS)) errors.push("IDENTITY_DISCLOSURE_ROLE_IDS");
   try {
