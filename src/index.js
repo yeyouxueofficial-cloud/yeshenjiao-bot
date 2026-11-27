@@ -61,7 +61,7 @@ export default {
     try { interaction = JSON.parse(rawBody); }
     catch { return json({ error: "Invalid JSON" }, 400); }
     if (interaction.type === 1) return json({ type: 1 });
-    if (!/^\\d{17,20}$/.test(interaction.id || "")) {
+    if (!/^\d{17,20}$/.test(interaction.id || "")) {
       return json({ error: "Invalid interaction ID" }, 400);
     }
 
@@ -114,7 +114,7 @@ export default {
     }
 
     const applicationId = interaction.application_id || env.DISCORD_APPLICATION_ID || env.DISCORD_CLIENT_ID;
-    if (!interaction.token || !/^\\d{17,20}$/.test(applicationId || "")) {
+    if (!interaction.token || !/^\d{17,20}$/.test(applicationId || "")) {
       return processInteraction();
     }
 
