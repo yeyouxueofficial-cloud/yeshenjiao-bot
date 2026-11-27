@@ -165,11 +165,6 @@ export async function handleInteraction(interaction, env, ctx) {
   const command = getCommandData(interaction);
   const name = command.name;
   const o = command.options;
-  if (interaction.type === 2 && typeof env.DB?.prepare === "function" && !["ping", "help"].includes(name)) {
-    const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
-    if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
-  }
-
   // The official support server is deliberately isolated from the legacy
   // single-guild data model. Only stateless public commands are enabled here.
   if (isSupportGuild) {
@@ -198,6 +193,24 @@ export async function handleInteraction(interaction, env, ctx) {
       "請勿在公開頻道張貼密碼、Token 或私人資料。"
     ].join("\n"));
     return reply("這項功能尚未在官方支援中心啟用；請使用 /help 查看目前可用功能。");
+  }
+
+  // Reject staff-only operations before touching D1. This keeps unauthorized
+  // interactions side-effect free and avoids leaking database availability.
+  const staffCommands = new Set([
+    "message-send", "kb-create", "kb-edit", "kb-archive",
+    "form-create", "form-edit", "form-toggle", "application-queue",
+    "application-view", "application-review", "case-staff-view",
+    "case-queue", "case-update", "suggest-disclose",
+    "suggest-queue", "suggest-update"
+  ]);
+  if (staffCommands.has(name) && !isStaff(interaction, env)) {
+    return reply("你沒有權限使用這項工作人員功能。");
+  }
+
+  if (interaction.type === 2 && hasD1First(env) && !["ping", "help"].includes(name)) {
+    const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
+    if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
   }
 
   if (name.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, name, o, userId));
