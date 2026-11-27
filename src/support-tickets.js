@@ -198,19 +198,24 @@ export async function handleSupportTicketCommand(interaction, env, name, options
       .replaceAll("[", "").replaceAll("]", "")
       .replaceAll("(", "").replaceAll(")", "")
       .replaceAll("<", "‹").replaceAll(">", "›");
-    return reply([
-      "**官方支援案件隊列｜優先級排序**",
-      ...rows.map((row, index) =>
-        (index + 1) + ". **" + (priorityLabels[row.priority] || "一般") + "** · " +
+    const header = "**官方支援案件隊列｜優先級排序**";
+    const footer = "只顯示案件識別、分類、狀態及負責情況；不會在隊列中展示成員描述或內部對話。\n目前最多顯示 10 宗；完整內容只可在相應私人案件頻道查看。";
+    const lines = [];
+    let omitted = 0;
+    for (const [index, row] of rows.entries()) {
+      const line = (index + 1) + ". **" + (priorityLabels[row.priority] || "一般") + "** · " +
         (categoryLabels[row.category] || "其他") + " · " + (statusLabels[row.status] || row.status) +
         (row.assigned_to ? " · 已接手" : " · 尚未接手") +
-        "\n案件：" + safeText(row.id, 64) + " · " + safeInline(row.subject) +
-        "\n建立：" + safeText(row.created_at || "時間未知", 40)
-      ),
-      "",
-      "只顯示案件識別、分類、狀態及負責情況；不會在隊列中展示成員描述或內部對話。",
-      "目前最多顯示 10 宗；完整內容只可在相應私人案件頻道查看。"
-    ].join("\n"));
+        "\n案件：" + safeText(row.id, 64) + " · " + safeInline(row.subject).slice(0, 60) +
+        "\n建立：" + safeText(row.created_at || "時間未知", 32);
+      if ([header, ...lines, line, footer].join("\n").length > 1750) {
+        omitted = rows.length - index;
+        break;
+      }
+      lines.push(line);
+    }
+    if (omitted) lines.push("另有 " + omitted + " 宗案件未能在單則訊息完整顯示，請稍後再次查看隊列。");
+    return reply([header, ...lines, "", footer].join("\n"));
   }
   if (name === "ticket-metrics") {
     let staffRoleIds = [];
