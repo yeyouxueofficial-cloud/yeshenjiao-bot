@@ -3,7 +3,7 @@
 正式部署步驟、Discord 安裝方式及 Alpha 驗收項目請參閱 [Alpha 部署操作清單](./ALPHA-DEPLOYMENT-CHECKLIST.md)。
 
 ## 架構
-- 獨立 Cloudflare Worker：`yeshenjiao-bot`
+- 官方網站及管理中心 Worker：`bot`（`https://bot.yeshenstudio.workers.dev`）
 - 獨立 Cloudflare D1：`yeshenjiao_bot`（不可使用 Staff Hub 的資料庫）
 - Discord Interactions Endpoint：`https://<worker-domain>/interactions`
 - 健康檢查：`https://<worker-domain>/health`
