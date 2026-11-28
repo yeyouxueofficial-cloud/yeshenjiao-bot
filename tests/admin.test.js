@@ -467,3 +467,13 @@ test("deployment preflight validates optional granular admin role IDs", () => {
   }, 'database_name = "yeshenjiao_bot"\nbinding = "DB"\ndatabase_id = "12345678-1234-1234-1234-123456789012"');
   assert.deepEqual(errors, ["ADMIN_CASE_ROLE_IDS", "DISCORD_APPLICATION_PUBLIC_KEY", "DISCORD_BOT_TOKEN", "DISCORD_APPLICATION_ID", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_GUILD_ID", "SUPPORT_GUILD_ID", "IDENTITY_DISCLOSURE_ROLE_IDS", "DASHBOARD_REDIRECT_URI", "SUGGESTION_IDENTITY_KEY"]);
 });
+
+
+test("dashboard client uses effective permissions to limit visible sections and writes", async () => {
+  const html = dashboardHtml();
+  assert.match(html, /currentPermissions=new Set\(\)/);
+  assert.match(html, /button\.hidden=!visible/);
+  assert.match(html, /if\(currentPermissions\.has\("read"\)\)tasks\.push\(loadOverview\(\)\)/);
+  assert.match(html, /applyWriteAccess\(\)/);
+  assert.match(html, /section\.querySelectorAll\("input,textarea,select"\)/);
+});
