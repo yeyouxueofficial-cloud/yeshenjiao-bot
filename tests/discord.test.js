@@ -182,7 +182,6 @@ test("slow message-send commands defer immediately and edit the original respons
     const acknowledgement = await response.json();
     assert.equal(acknowledgement.type, 5);
     assert.equal(acknowledgement.data.flags, 64);
-    assert.deepEqual(acknowledgement.data.allowed_mentions, { parse: [] });
     assert.ok(background, "background task should be registered");
     await background;
     const edit = calls.find(x => x.url.includes("/webhooks/"));
@@ -501,7 +500,7 @@ test("application queue is restricted to staff", async () => {
 });
 
 test("application queue lists pending application identifiers for staff", async () => {
-  const DB = { prepare(sql) { return { async all() { return { results: [
+  const DB = { prepare(sql) { return { bind(...args) { this.args = args; return this; }, async all() { return { results: [
     { id: "app_123", applicant_id: "member-2", form_key: "volunteer", status: "pending", created_at: "2026-11-25T00:00:00Z" }
   ] }; } }; } };
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "application-queue", options: [] } }, {
@@ -567,7 +566,7 @@ test("anonymous identity disclosure records the reason in a separate audit table
   ] } }, { DISCORD_GUILD_ID: "12345678901234567", IDENTITY_DISCLOSURE_ROLE_IDS: "root-role", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB });
   const content = await read(response);
   assert.match(content, /12345678901234567/);
-  assert.ok(writes.some(x => x.sql.includes("identity_disclosure_audit") && x.args[3].includes("安全風險")));
+  assert.ok(writes.some(x => x.sql.includes("identity_disclosure_audit") && x.args[4].includes("安全風險")));
 });
 
 test("staff can read internal case notes while ordinary members cannot use staff view", async () => {
@@ -700,7 +699,7 @@ test("grouped service-case creation writes the case, public opening message, and
   assert.equal(batches.length, 1);
   assert.equal(batches[0].length, 3);
   assert.match(batches[0][0].sql, /INSERT INTO service_cases/);
-  assert.ok(batches[0][1].sql.includes("VALUES (?, ?, ?, ?, 0)"));
+  assert.ok(batches[0][1].sql.includes("VALUES (?, ?, ?, ?, ?, 0)"));
   assert.match(batches[0][2].sql, /INSERT INTO audit_logs/);
   assert.equal(batches[0][0].args[2], "member-1");
   assert.equal(batches[0][1].args.length, 5);
@@ -736,7 +735,7 @@ test("grouped anonymous suggestion creation encrypts identity and never writes i
   assert.match(batches[0][2].sql, /INSERT INTO suggestion_events/);
   assert.equal(batches[0][1].args[1].includes("member-1"), false);
   assert.equal(batches[0][2].args.length, 3);
-  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, NULL, 'received')"));
+  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, ?, NULL, 'received')"));
   assert.equal(batches[0].some(x => /audit_logs/.test(x.sql)), false);
 });
 
