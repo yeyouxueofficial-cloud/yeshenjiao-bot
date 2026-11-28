@@ -247,7 +247,7 @@ export async function handleSupportTicketCommand(interaction, env, name, options
   }
   if (name === "ticket-metrics") {
     let staffRoleIds = [];
-    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id); } catch {}
+    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id, guildSettings); } catch {}
     if (!(interaction.member?.roles || []).some(id => staffRoleIds.includes(id))) {
       return reply("只有獲授權的支援工作人員可以查看案件統計。");
     }
@@ -297,7 +297,7 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     ).bind(interaction.guild_id, channelId).first();
     if (!ticket) return reply("目前頻道不是有效的支援案件。");
     let staffRoleIds = [];
-    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id); } catch {}
+    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id, guildSettings); } catch {}
     const roles = interaction.member?.roles || [];
     if (!roles.some(id => staffRoleIds.includes(id))) return reply("只有獲授權的工作人員可以執行此操作。");
     if (ticket.status === "closed" || ticket.status === "failed") return reply("此案件已結束，不能再修改。");
