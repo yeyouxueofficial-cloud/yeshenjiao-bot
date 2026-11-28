@@ -167,6 +167,11 @@ export async function handleInteraction(interaction, env, ctx) {
   };
   const moderationCommand = moderationAliases[name] || name;
 
+  const ticketCommands = ["ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"];
+  if (isSupportGuild && !["ping", "help", "support", ...ticketCommands].includes(name)) {
+    return reply("這項功能尚未在官方支援中心啟用；請使用 /help 查看目前可用功能。");
+  }
+
   let guildSettings = null;
   const needsTenant = interaction.type === 5 || !["ping", "help", "support"].includes(name);
   if (needsTenant) {
@@ -222,6 +227,13 @@ export async function handleInteraction(interaction, env, ctx) {
     }
   }
 
+  if (name === "support" && isSupportGuild) return embedReply("夜神｜取得支援", [
+    "請先在「🙋｜使用者提問」描述問題。",
+    "如遇程式錯誤，請使用「🐛｜錯誤回報」並附上重現步驟。",
+    "如有新功能構想，請使用「🧩｜功能建議」。",
+    "",
+    "請勿在公開頻道張貼密碼、Token 或私人資料。"
+  ].join("\n"));
   if (name === "support") return embedReply("夜神｜伺服器支援", [
     "使用 /help 查看功能。",
     "如已設定支援案件分類，可使用 /ticket-open 建立私人案件。",
@@ -244,7 +256,7 @@ export async function handleInteraction(interaction, env, ctx) {
     "• 私人案件：使用 /ticket-open 建立，完成後使用 /ticket-close 關閉",
     "• 工作人員：使用 /ticket-queue 及 /ticket-metrics",
     "",
-    "每個伺服器的案件、角色及設定均獨立保存。"
+    "支援案件按伺服器範圍獨立記錄；每個伺服器的案件、角色及設定均獨立保存。"
   ].join("\n"));
 
   // Reject staff-only operations before touching D1. This keeps unauthorized
