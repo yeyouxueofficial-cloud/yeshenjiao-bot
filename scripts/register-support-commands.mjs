@@ -18,6 +18,7 @@ const commands = [
   ] },
   { name: "ticket-close", description: "Close the current support ticket", name_localizations: { "zh-TW": "關閉案件" }, description_localizations: { "zh-TW": "關閉目前的私人支援案件" } },
   { name: "ticket-metrics", description: "View privacy-preserving support ticket operations metrics", name_localizations: { "zh-TW": "案件統計" }, description_localizations: { "zh-TW": "查看官方支援案件的聚合營運統計（僅限工作人員）" } },
+  { name: "ticket-queue", description: "View the prioritized active support ticket queue", name_localizations: { "zh-TW": "案件隊列" }, description_localizations: { "zh-TW": "按優先級查看待處理支援案件（僅限工作人員）" } },
   { name: "ticket-claim", description: "Claim the current support ticket", name_localizations: { "zh-TW": "接手案件" }, description_localizations: { "zh-TW": "由你接手目前的支援案件" } },
   { name: "ticket-priority", description: "Set the priority of the current support ticket", name_localizations: { "zh-TW": "案件優先級" }, description_localizations: { "zh-TW": "設定目前支援案件的優先級" }, options: [
     { name: "priority", description: "Ticket priority", type: 3, required: true, choices: [
