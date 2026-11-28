@@ -270,9 +270,9 @@ export async function handleInteraction(interaction, env, ctx) {
     let auditSaved = false;
     try {
       await env.DB.prepare(
-        "INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'message.sent', 'channel', ?, ?)"
+        "INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'message.sent', 'channel', ?, ?)"
       ).bind(
-        makeId("aud"), userId, channelId,
+        makeId("aud"), interaction.guild_id, userId, channelId,
         JSON.stringify({ messageIds: sentMessages.map(message => message.id), count: sentMessages.length, embed: useEmbed })
       ).run();
       auditSaved = true;
@@ -317,10 +317,10 @@ export async function handleInteraction(interaction, env, ctx) {
     if (!category || !title || !body) return reply("請完整填寫分類、標題及內容。");
     const id = makeId("kb");
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(id, category, title, body, JSON.stringify(roleIds), userId, userId),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'knowledge_article.created', 'knowledge_article', ?, '{}')")
-        .bind(makeId("aud"), userId, id)
+      env.DB.prepare("INSERT INTO knowledge_articles (id, guild_id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(id, interaction.guild_id, category, title, body, JSON.stringify(roleIds), userId, userId),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'knowledge_article.created', 'knowledge_article', ?, '{}')")
+        .bind(makeId("aud"), interaction.guild_id, userId, id)
     ]);
     return reply(`知識庫文章已建立並發布。編號：${id}`);
   }
@@ -340,10 +340,10 @@ export async function handleInteraction(interaction, env, ctx) {
     }
     if (!id || !category || !title || !body) return reply("請完整填寫文章編號、分類、標題及內容。");
     const results = await env.DB.batch([
-      env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=COALESCE(?, visibility_role_ids_json), updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
-        .bind(category, title, body, roleJson, userId, id),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.updated', 'knowledge_article', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status!='archived' AND updated_by=?)")
-        .bind(makeId("aud"), userId, id, id, userId)
+      env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=COALESCE(?, visibility_role_ids_json), updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status!='archived'")
+        .bind(category, title, body, roleJson, userId, id, interaction.guild_id),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'knowledge_article.updated', 'knowledge_article', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND guild_id=? AND status!='archived' AND updated_by=?)")
+        .bind(makeId("aud"), interaction.guild_id, userId, id, id, interaction.guild_id, userId)
     ]);
     if (!results[0]?.meta?.changes) return reply("找不到文章，或文章已封存。");
     return reply("知識庫文章已更新。");
@@ -354,8 +354,8 @@ export async function handleInteraction(interaction, env, ctx) {
     const id = safeText(o.article_id, 64).trim();
     const results = await env.DB.batch([
       env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
-        .bind(userId, id),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status='archived' AND updated_by=?)")
+        .bind(userId, id, interaction.guild_id),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND guild_id=? AND status='archived' AND updated_by=?)")
         .bind(makeId("aud"), userId, id, id, userId)
     ]);
     if (!results[0]?.meta?.changes) return reply("找不到文章，或文章已封存。");
@@ -366,8 +366,8 @@ export async function handleInteraction(interaction, env, ctx) {
     const keyword = safeText(o.keyword, 80).trim();
     if (!keyword) return reply("請輸入搜尋關鍵字。");
     const rows = await env.DB.prepare(
-      "SELECT id, category, title, body, visibility_role_ids_json FROM knowledge_articles WHERE status='published' AND (title LIKE ? OR body LIKE ? OR category LIKE ?) ORDER BY updated_at DESC LIMIT 30"
-    ).bind("%" + keyword + "%", "%" + keyword + "%", "%" + keyword + "%").all();
+      "SELECT id, category, title, body, visibility_role_ids_json FROM knowledge_articles WHERE guild_id=? AND status='published' AND (title LIKE ? OR body LIKE ? OR category LIKE ?) ORDER BY updated_at DESC LIMIT 30"
+    ).bind(interaction.guild_id, "%" + keyword + "%", "%" + keyword + "%", "%" + keyword + "%").all();
     const memberRoles = interaction.member?.roles || [];
     const visible = (rows.results || []).filter(row => {
       let required = [];
