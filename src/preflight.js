@@ -22,9 +22,10 @@ export function validateDeploymentConfig(env, wranglerConfig) {
   if (!snowflake(env.DISCORD_GUILD_ID)) errors.push("DISCORD_GUILD_ID");
   if (!snowflake(env.SUPPORT_GUILD_ID)) errors.push("SUPPORT_GUILD_ID");
   if (!roles(env.ADMIN_ROLE_IDS)) errors.push("ADMIN_ROLE_IDS");
-  for (const key of ["ADMIN_READ_ROLE_IDS", "ADMIN_AUDIT_ROLE_IDS", "ADMIN_APPLICATION_ROLE_IDS", "ADMIN_CASE_ROLE_IDS", "ADMIN_SUGGESTION_ROLE_IDS", "ADMIN_KNOWLEDGE_ROLE_IDS"]) {
+  for (const key of ["ADMIN_READ_ROLE_IDS", "ADMIN_AUDIT_ROLE_IDS", "ADMIN_APPLICATION_ROLE_IDS", "ADMIN_CASE_ROLE_IDS", "ADMIN_SUGGESTION_ROLE_IDS", "ADMIN_KNOWLEDGE_ROLE_IDS", "SUPPORT_STAFF_ROLE_IDS"]) {
     if (env[key] && !roles(env[key])) errors.push(key);
   }
+  if (env.SUPPORT_CATEGORY_ID && !snowflake(env.SUPPORT_CATEGORY_ID)) errors.push("SUPPORT_CATEGORY_ID");
   if (!roles(env.IDENTITY_DISCLOSURE_ROLE_IDS)) errors.push("IDENTITY_DISCLOSURE_ROLE_IDS");
   try {
     const redirect = new URL(env.DASHBOARD_REDIRECT_URI || "");
