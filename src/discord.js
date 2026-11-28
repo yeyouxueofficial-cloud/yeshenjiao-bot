@@ -484,7 +484,7 @@ export async function handleInteraction(interaction, env, ctx) {
 
   if (name === "application-queue") {
     if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限查看申請列表。");
-    const rows = await env.DB.prepare("SELECT id, applicant_id, form_key, status, created_at FROM applications WHERE status IN ('pending','reviewing','needs_info') ORDER BY created_at ASC LIMIT 15").all();
+    const rows = await env.DB.prepare("SELECT id, applicant_id, form_key, status, created_at FROM applications WHERE guild_id=? AND status IN ('pending','reviewing','needs_info') ORDER BY created_at ASC LIMIT 15").bind(interaction.guild_id).all();
     if (!rows.results?.length) return reply("目前沒有待處理申請。");
     return embedReply("待處理申請", rows.results.map(row => `**${row.id}**｜${row.form_key}｜<@${row.applicant_id}>｜${row.status}｜${String(row.created_at).slice(0, 10)}`).join("\n"));
   }
@@ -497,16 +497,16 @@ export async function handleInteraction(interaction, env, ctx) {
     const states = { reviewing: "reviewing", needs_info: "needs_info", approve: "approved", reject: "rejected" };
     const status = states[action];
     if (!status) return reply("審核動作無效。");
-    const current = await env.DB.prepare("SELECT id, status FROM applications WHERE id=?").bind(id).first();
+    const current = await env.DB.prepare("SELECT id, status FROM applications WHERE guild_id=? AND id=?").bind(interaction.guild_id, id).first();
     if (!current) return reply("找不到該申請。");
     if (["approved","rejected","withdrawn"].includes(current.status)) return reply("此申請已結案，不能再更改狀態。");
     await env.DB.batch([
-      env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
-        .bind(status, userId, note, id),
-      env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)")
-        .bind(makeId("ape"), id, userId, status, note),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'application.reviewed', 'application', ?, ?)")
-        .bind(makeId("aud"), userId, id, JSON.stringify({ status }))
+      env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND id=?")
+        .bind(status, userId, note, interaction.guild_id, id),
+      env.DB.prepare("INSERT INTO application_events (id, guild_id, application_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(makeId("ape"), interaction.guild_id, id, userId, status, note),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'application.reviewed', 'application', ?, ?)")
+        .bind(makeId("aud"), interaction.guild_id, userId, id, JSON.stringify({ status }))
     ]);
     return reply(`申請 ${id} 已更新為：${status}`);
   }
