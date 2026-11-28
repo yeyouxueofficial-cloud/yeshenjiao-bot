@@ -169,7 +169,9 @@ test("ticket closure records an immutable close timestamp and audit event", asyn
     assert.match((await response.json()).data.content, /支援案件已關閉/);
     assert.match(statements[0].sql, /closed_at=COALESCE/);
     assert.match(statements[0].sql, /status='closed'/);
+    assert.match(statements[0].sql, /status IN \('creating','open','in_progress'\)/);
     assert.match(statements[1].sql, /'closed'/);
+    assert.match(statements[1].sql, /WHERE changes\(\) > 0/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -237,7 +239,10 @@ test("staff can change ticket priority and audit the transition", async () => {
       async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; },
       async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
     }; },
-    async batch(items) { for (const item of items) statements.push({ sql: item.sql, args: item.args }); }
+    async batch(items) {
+      for (const item of items) statements.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
   };
   try {
     const response = await handleSupportTicketCommand({
@@ -245,7 +250,9 @@ test("staff can change ticket priority and audit the transition", async () => {
     }, { ...env, DB }, "ticket-priority", { priority: "urgent" }, "staff-1");
     assert.match((await response.json()).data.content, /緊急/);
     assert.match(statements[0].sql, /SET priority=\?/);
+    assert.match(statements[0].sql, /status IN \('open','in_progress'\)/);
     assert.equal(statements[0].args[0], "urgent");
     assert.match(statements[1].sql, /'priority_changed'/);
+    assert.match(statements[1].sql, /WHERE changes\(\) > 0/);
   } finally { globalThis.fetch = originalFetch; }
 });
