@@ -57,6 +57,7 @@ function renderPager(id,data,loader){
   prev.disabled=page<=1;next.disabled=page>=pages;
   prev.onclick=()=>loader(page-1).catch(e=>$("globalError").textContent=e.message);
   next.onclick=()=>loader(page+1).catch(e=>$("globalError").textContent=e.message);
+  applyWriteAccess();
 }
 function wireDashboardFilters(){
   const pairs=[["applicationSearch","applicationList"],["caseSearch","caseList"],["suggestionSearch","suggestionList"],["knowledgeSearch","knowledgeList"],["auditSearch","auditList"]];
@@ -80,10 +81,33 @@ function initTheme(){
   button.onclick=()=>{const next=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=next;try{localStorage.setItem("ys-admin-theme",next)}catch{}sync();};
   sync();
 }
+let currentPermissions=new Set();
+const canSee=section=>currentPermissions.has("read")||currentPermissions.has(section);
+function applyWriteAccess(){
+  const domains=[["applications","[data-review]"],["cases","[data-case], [data-case-messages]"],["suggestions","[data-suggest]"],["knowledge","[data-edit-kb], [data-archive-kb]"]];
+  for(const [permission,selector] of domains){
+    const allowed=currentPermissions.has(permission);
+    document.querySelectorAll(selector).forEach(button=>button.hidden=!allowed);
+    const section=$(permission);
+    if(section)section.querySelectorAll("input,textarea,select").forEach(control=>{control.disabled=!allowed;});
+  }
+  $("knowledgeForm").hidden=!currentPermissions.has("knowledge");
+}
 const API_ERRORS={not_found_or_closed:"此申請已結案或不存在，無法再執行審核。紀錄已重新整理。",not_found:"找不到這筆紀錄。",invalid_input:"提交資料不完整或格式不正確。",origin_not_allowed:"安全檢查未通過，請重新載入頁面。",unauthorized:"登入已失效，請重新登入。",forbidden:"你沒有權限執行此操作。",rate_limited:"操作太頻繁，請稍後再試。"};
 async function api(path,options={}){const response=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});if(response.status===401){showLogin("登入已失效，請重新登入。");throw new Error("登入已失效");}const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(API_ERRORS[data.error]||"操作未能完成，請稍後重試。");return data;}
 function showLogin(error=""){ $("login").classList.remove("hidden");$("app").classList.add("hidden");$("logout").classList.add("hidden");$("loginError").textContent=error;}
-function showApp(user){$("login").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("who").textContent="Discord："+user.user_id;}
+function showApp(user){
+  $("login").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("who").textContent="Discord："+user.user_id;
+  currentPermissions=new Set(Array.isArray(user.permissions)?user.permissions:[]);
+  document.querySelectorAll("[data-tab]").forEach(button=>{
+    const visible=canSee(button.dataset.tab);button.hidden=!visible;
+    const section=$(button.dataset.tab);if(section)section.hidden=!visible;
+  });
+  $("overview").hidden=!currentPermissions.has("read");
+  const first=[...document.querySelectorAll("[data-tab]")].find(button=>!button.hidden);
+  if(first)setTab(first.dataset.tab);
+  applyWriteAccess();
+}
 function setTab(name){document.querySelectorAll("[data-tab]").forEach(b=>b.classList.toggle("active",b.dataset.tab===name));document.querySelectorAll(".section").forEach(s=>s.classList.toggle("active",s.id===name));}
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
 async function loadOverview(){const d=await api("/api/admin/overview");$("overview").innerHTML=[["待處理申請",d.applications],["未結案服務",d.cases],["待處理意見",d.suggestions],["已發布文章",d.articles]].map(([k,v])=>'<div class="panel"><div class="muted">'+k+'</div><div class="stat">'+esc(v)+'</div></div>').join("");}
@@ -92,7 +116,17 @@ async function loadCases(page=1){const d=await api("/api/admin/cases?page="+page
 async function loadSuggestions(page=1){const d=await api("/api/admin/suggestions?page="+page);$("suggestionList").innerHTML=d.items.length?d.items.map(x=>'<article class="item"><strong>'+esc(x.category)+' · '+esc(x.id)+'</strong><div class="muted">'+esc(x.created_at)+' · '+esc(statusName(x.status))+'</div><pre>'+esc(x.body)+'</pre><div class="row"><label>狀態<select id="s-status-'+esc(x.id)+'">'+["received","reviewing","planned","declined","completed"].map(st=>'<option value="'+st+'" '+(st===x.status?"selected":"")+'>'+statusName(st)+'</option>').join("")+'</select></label><label>公開回覆<input id="s-reply-'+esc(x.id)+'" maxlength="500" value="'+esc(x.public_reply||"")+'"></label></div><button data-suggest="'+esc(x.id)+'">更新意見</button></article>').join(""):"暫無匿名意見";renderPager("suggestionPager",d,loadSuggestions);$("suggestionList").querySelectorAll("[data-suggest]").forEach(b=>b.onclick=async()=>{const id=b.dataset.suggest;try{await api("/api/admin/suggestions/update",{method:"POST",body:JSON.stringify({suggestion_id:id,status:$("s-status-"+id).value,public_reply:$("s-reply-"+id).value})});await loadSuggestions();await loadOverview();}catch(e){$("globalError").textContent=e.message;}});}
 async function loadKnowledge(page=1){const d=await api("/api/admin/knowledge?page="+page);$("knowledgeList").innerHTML=d.items.length?d.items.map(x=>'<article class="item"><strong>'+esc(x.title)+' · '+esc(x.id)+'</strong><div class="muted">'+esc(x.category)+' · '+esc(statusName(x.status))+'</div><pre>'+esc(x.body)+'</pre><div class="actions"><button data-edit-kb="'+esc(x.id)+'">編輯</button><button data-archive-kb="'+esc(x.id)+'">封存</button></div></article>').join(""):"暫無文章";renderPager("knowledgePager",d,loadKnowledge);$("knowledgeList").querySelectorAll("[data-edit-kb]").forEach(b=>b.onclick=()=>{const x=d.items.find(a=>a.id===b.dataset.editKb);$("articleId").value=x.id;$("kbCategory").value=x.category;$("kbTitle").value=x.title;$("kbBody").value=x.body;let roles=[];try{roles=JSON.parse(x.visibility_role_ids_json||"[]")}catch{}$("kbRoles").value=roles.join(", ");setTab("knowledge");window.scrollTo({top:0,behavior:"smooth"});});$("knowledgeList").querySelectorAll("[data-archive-kb]").forEach(b=>b.onclick=async()=>{if(!confirm("確定封存這篇文章？"))return;try{await api("/api/admin/knowledge/archive",{method:"POST",body:JSON.stringify({article_id:b.dataset.archiveKb})});await loadKnowledge();await loadOverview();}catch(e){$("globalError").textContent=e.message;}});}
 async function loadAudit(page=1){const d=await api("/api/admin/audit?page="+page);$("auditList").innerHTML=d.items.length?d.items.map(x=>'<article class="item"><strong>'+esc(x.action)+' · '+esc(x.target_type||"")+'</strong><div class="muted">操作者 '+esc(x.actor_id||"系統")+' · '+esc(x.created_at)+'</div><div>目標：'+esc(x.target_id||"—")+'</div><pre>'+esc(x.details_json||"{}")+'</pre></article>').join(""):"暫無操作紀錄";renderPager("auditPager",d,loadAudit);}
-async function refresh(){ $("globalError").textContent="";await Promise.all([loadOverview(),loadApplications(),loadCases(),loadSuggestions(),loadKnowledge(),loadAudit()]);}
+async function refresh(){
+  $("globalError").textContent="";
+  const tasks=[];
+  if(currentPermissions.has("read"))tasks.push(loadOverview());
+  if(canSee("applications"))tasks.push(loadApplications());
+  if(canSee("cases"))tasks.push(loadCases());
+  if(canSee("suggestions"))tasks.push(loadSuggestions());
+  if(canSee("knowledge"))tasks.push(loadKnowledge());
+  if(canSee("audit"))tasks.push(loadAudit());
+  await Promise.all(tasks);applyWriteAccess();
+}
 $("refresh").onclick=()=>refresh().catch(e=>$("globalError").textContent=e.message);
 $("logout").onclick=async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.href="/admin";};
 $("kbClear").onclick=()=>{$("knowledgeForm").reset();$("articleId").value="";$("kbMessage").textContent="";};
