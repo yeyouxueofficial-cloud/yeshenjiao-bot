@@ -115,3 +115,28 @@ test("deployment preflight validates optional support role and category IDs", ()
   assert.ok(!validateDeploymentConfig(env, config).includes("SUPPORT_STAFF_ROLE_IDS"));
   assert.ok(!validateDeploymentConfig(env, config).includes("SUPPORT_CATEGORY_ID"));
 });
+
+
+test("deployment preflight validates optional support IDs declared in wrangler.toml", () => {
+  const env = {
+    DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
+    DISCORD_BOT_TOKEN: "token",
+    DISCORD_APPLICATION_ID: "12345678901234567",
+    DISCORD_CLIENT_ID: "12345678901234567",
+    DISCORD_CLIENT_SECRET: "secret",
+    DISCORD_GUILD_ID: "32345678901234567",
+    SUPPORT_GUILD_ID: "62345678901234567",
+    ADMIN_ROLE_IDS: "42345678901234567",
+    IDENTITY_DISCLOSURE_ROLE_IDS: "52345678901234567",
+    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
+    SUGGESTION_IDENTITY_KEY: Buffer.alloc(32, 1).toString("base64")
+  };
+  const base = '[vars]\nSUPPORT_STAFF_ROLE_IDS = "12345678901234567,invalid"\nSUPPORT_CATEGORY_ID = "bad"\n\n[[d1_databases]]\ndatabase_name = "yeshenjiao_bot"\nbinding = "DB"\ndatabase_id = "123e4567-e89b-12d3-a456-426614174000"';
+  const errors = validateDeploymentConfig(env, base);
+  assert.ok(errors.includes("SUPPORT_STAFF_ROLE_IDS"));
+  assert.ok(errors.includes("SUPPORT_CATEGORY_ID"));
+  const valid = base.replace("12345678901234567,invalid", "12345678901234567,22345678901234567").replace('SUPPORT_CATEGORY_ID = "bad"', 'SUPPORT_CATEGORY_ID = "32345678901234567"');
+  const validErrors = validateDeploymentConfig(env, valid);
+  assert.ok(!validErrors.includes("SUPPORT_STAFF_ROLE_IDS"));
+  assert.ok(!validErrors.includes("SUPPORT_CATEGORY_ID"));
+});
