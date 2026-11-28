@@ -458,3 +458,12 @@ test("admin identity endpoint reports effective scoped permissions", async () =>
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { user_id: "case-staff", permissions: ["cases"] });
 });
+
+
+test("deployment preflight validates optional granular admin role IDs", () => {
+  const errors = validateDeploymentConfig({
+    ADMIN_ROLE_IDS: "12345678901234567",
+    ADMIN_CASE_ROLE_IDS: "not-a-discord-role"
+  }, 'database_name = "yeshenjiao_bot"\nbinding = "DB"\ndatabase_id = "12345678-1234-1234-1234-123456789012"');
+  assert.deepEqual(errors, ["ADMIN_CASE_ROLE_IDS", "DISCORD_APPLICATION_PUBLIC_KEY", "DISCORD_BOT_TOKEN", "DISCORD_APPLICATION_ID", "DISCORD_CLIENT_ID", "DISCORD_CLIENT_SECRET", "DISCORD_GUILD_ID", "SUPPORT_GUILD_ID", "IDENTITY_DISCLOSURE_ROLE_IDS", "DASHBOARD_REDIRECT_URI", "SUGGESTION_IDENTITY_KEY"]);
+});
