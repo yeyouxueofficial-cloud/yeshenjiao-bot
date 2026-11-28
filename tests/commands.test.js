@@ -19,6 +19,18 @@ test("slash commands localize names and descriptions with Discord-safe option id
   ]) { const key = name.includes("-") ? '"' + name + '":' : name + ":"; assert.ok(commands.includes(key), "Missing command localization: " + name); }
 });
 
+test("direct moderation shortcuts are restored without removing the categorized menu", () => {
+  for (const [name, source] of [
+    ["ban", "mod-ban"], ["kick", "mod-kick"], ["mute", "mod-voice-mute"],
+    ["timeout", "mod-timeout"], ["warn", "mod-warn"]
+  ]) {
+    assert.ok(commands.includes(`{ name: "${name}", source: "${source}"`), "Missing direct /" + name + " shortcut");
+    assert.ok(discord.includes(`${name}: "${source}"`), "Missing route for /" + name);
+  }
+  assert.ok(commands.includes("...directModerationCommands"));
+  assert.ok(commands.includes('name: "moderation", localizedName: "伺服器管理"'));
+});
+
 test("help response shows the localized command names", () => {
   for (const label of ["/狀態", "/幫助", "/申請服務 提交申請", "/申請服務 我的申請", "/匿名意見 匿名提交意見", "/知識庫 知識庫搜尋"]) {
     assert.ok(discord.includes(label), "Missing localized help label: " + label);
