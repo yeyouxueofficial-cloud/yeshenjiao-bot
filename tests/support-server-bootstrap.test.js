@@ -40,7 +40,7 @@ test("support server roles use least-privilege defaults", () => {
 
 
 test("bootstrap exports validated stable IDs for support staff roles and ticket category", () => {
-  const roles = SUPPORT_ROLES.map((role, index) => ({ ...role, id: String(12345678901234567 + index) }));
+  const roles = SUPPORT_ROLES.map((role, index) => ({ ...role, id: "1234567890123456" + (index + 1) }));
   const resolved = resolveSupportServerIds(roles, { id: "22345678901234567" });
   assert.equal(resolved.staffRoleIds.length, 5);
   assert.deepEqual(resolved.staffRoleIds, roles.slice(0, 5).map(role => role.id));
