@@ -416,7 +416,7 @@ test("legacy administrator roles retain full access while scoped roles cannot re
     prepare(sql) { return {
       bind() { return this; },
       async first() {
-        if (sql.includes("admin_sessions")) return { user_id: "staff", roles_json: rolesJson };
+        if (sql.includes("admin_sessions")) return { user_id: "staff", guild_id: "12345678901234567", roles_json: rolesJson };
         return { count: 0 };
       },
       async all() { return { results: [] }; }
