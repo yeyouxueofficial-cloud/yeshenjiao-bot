@@ -7,7 +7,7 @@
 - [ ] PR 已審查，最新 CI 全綠
 - [ ] 已準備 Discord Application、Bot Token、Public Key、Client Secret
 - [ ] 已確認目標 Discord Guild ID
-- [ ] 已確認最高管理員身分組 ID（`ADMIN_ROLE_IDS`）
+- [ ] 已確認最高管理員身分組 ID（`ADMIN_ROLE_IDS`）及 Moderator 身分組 ID（`MODERATOR_ROLE_IDS`，可留空）
 - [x] 已確認官方支援工作人員身分組 ID（`SUPPORT_STAFF_ROLE_IDS`；已配置五個實際 Discord role IDs）
 - [x] 已確認支援案件分類 ID（`SUPPORT_CATEGORY_ID`；已配置實際 Discord category ID）
 - [ ] 如需分工，已確認唯讀及各模組管理角色 ID（`ADMIN_READ_ROLE_IDS`、`ADMIN_AUDIT_ROLE_IDS`、`ADMIN_APPLICATION_ROLE_IDS`、`ADMIN_CASE_ROLE_IDS`、`ADMIN_SUGGESTION_ROLE_IDS`、`ADMIN_KNOWLEDGE_ROLE_IDS`）
@@ -16,7 +16,7 @@
 
 ## 1. 確認 Worker 網域及既有獨立 D1
 
-官方網站及管理中心共用 Worker `bot`，正式網址為 `https://bot.yeshenstudio.workers.dev`，OAuth 回調網址為 `https://bot.yeshenstudio.workers.dev/auth/callback`。此 Worker 同時提供公開網站、`/admin` 管理中心、Discord OAuth 回調及 `/interactions` 指令入口。
+官方網站及管理中心共用 Worker `bot`，正式網址為 `https://bot.yeshenstudio.workers.dev`，OAuth 回調網址為 `https://bot.yeshenstudio.workers.dev/auth/callback`。此 Worker 同時提供公開網站、`/dashboard` 管理中心、Discord OAuth 回調及 `/interactions` 指令入口。
 
 **不要建立或修改 Staff Hub Worker。** 不需要在 Dashboard 手動建立空白應用程式；執行 Wrangler 部署時，Cloudflare 會依 `wrangler.toml` 的 `name = "bot"` 部署至官方網站 Worker。
 

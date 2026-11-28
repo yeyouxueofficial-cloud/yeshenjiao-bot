@@ -165,6 +165,11 @@ export async function handleInteraction(interaction, env, ctx) {
   const command = getCommandData(interaction);
   const name = command.name;
   const o = command.options;
+  const moderationAliases = {
+    ban: "mod-ban", kick: "mod-kick", mute: "mod-voice-mute",
+    timeout: "mod-timeout", warn: "mod-warn"
+  };
+  const moderationCommand = moderationAliases[name] || name;
   // The official support server is deliberately isolated from the legacy
   // single-guild data model. Only stateless public commands are enabled here.
   if (isSupportGuild) {
@@ -213,7 +218,7 @@ export async function handleInteraction(interaction, env, ctx) {
     if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
   }
 
-  if (name.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, name, o, userId));
+  if (moderationCommand.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, moderationCommand, o, userId));
 
   if (name === "ping") return reply("🏓 夜神運作正常。");
 
