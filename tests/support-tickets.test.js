@@ -256,3 +256,32 @@ test("staff can change ticket priority and audit the transition", async () => {
     assert.match(statements[1].sql, /WHERE changes\(\) > 0/);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("priority update refuses a concurrent close and does not write a false audit event", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  const statements = [];
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [], bind(...args) { this.args = args; return this; },
+      async first() { return { id: "tkt_123", status: "open", assigned_to: null, priority: "normal" }; }
+    }; },
+    async batch(items) {
+      for (const item of items) statements.push({ sql: item.sql, args: item.args });
+      return items.map((item, index) => ({ meta: { changes: index === 0 ? 0 : 0 } }));
+    }
+  };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-priority", { priority: "urgent" }, "staff-1");
+    assert.match((await response.json()).data.content, /已結束或剛被其他工作人員更新/);
+    assert.equal(statements.length, 2);
+    assert.match(statements[1].sql, /WHERE changes\(\) > 0/);
+  } finally { globalThis.fetch = originalFetch; }
+});
