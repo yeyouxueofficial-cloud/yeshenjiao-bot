@@ -292,3 +292,48 @@ test("priority update refuses a concurrent close and does not write a false audi
     assert.match(statements[1].sql, /WHERE changes\(\) > 0/);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("concurrent ticket submission loses the atomic reservation without creating a second channel", async () => {
+  const originalFetch = globalThis.fetch;
+  let ticketLookups = 0;
+  const writes = [];
+  globalThis.fetch = async () => { throw new Error("Discord must not be called when reservation loses"); };
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          if (sql.includes("rate_limits")) {
+            const now = Math.floor(Date.now() / 1000);
+            return { hits: 1, window_started_at: now, expires_at: now + 3600 };
+          }
+          if (sql.includes("SELECT id, status FROM support_tickets")) {
+            ticketLookups++;
+            return ticketLookups === 1 ? null : { id: "tkt_existing", status: "open" };
+          }
+          return null;
+        },
+        async run() {
+          writes.push({ sql: this.sql, args: this.args });
+          if (this.sql.includes("INSERT INTO support_tickets")) return { meta: { changes: 0 } };
+          return { meta: { changes: 0 } };
+        }
+      };
+    }
+  };
+  try {
+    const response = await handleSupportTicketModalSubmit({
+      ...interaction,
+      data: { custom_id: "support-ticket:create:general", components: [
+        { components: [{ custom_id: "subject", value: "另一個支援問題" }] },
+        { components: [{ custom_id: "description", value: "這是另一個有效的支援問題描述。" }] }
+      ] }
+    }, { ...env, DB }, "member-1");
+    const content = (await response.json()).data.content;
+    assert.match(content, /你已有尚未結束的支援案件：tkt_existing/);
+    assert.equal(ticketLookups, 2);
+    assert.equal(writes.filter(x => x.sql.includes("INSERT INTO support_tickets")).length, 1);
+  } finally { globalThis.fetch = originalFetch; }
+});
