@@ -83,7 +83,7 @@ test("Worker routes valid signed guild commands through the real interaction han
   assert.equal(result.data.flags, 64);
 });
 
-test("Worker rejects a valid signed interaction from another guild", async () => {
+test("Worker accepts stateless commands from any installed guild", async () => {
   const { pair, env } = await fixture();
   const body = JSON.stringify({
     id: "2234567890123456789",
@@ -95,7 +95,7 @@ test("Worker rejects a valid signed interaction from another guild", async () =>
   const response = await worker.fetch(await signedRequest(pair, body), env);
   const result = await response.json();
   assert.equal(response.status, 200);
-  assert.match(result.data.content, /指定伺服器/);
+  assert.match(result.data.content, /運作正常/);
 });
 
 test("Worker rejects a repeated signed interaction ID without executing it twice", async () => {
