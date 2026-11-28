@@ -84,7 +84,14 @@ test("tenant initialization is idempotent and grants only the default free entit
   const statements = [];
   const db = {
     prepare(sql) {
-      return { bind(...args) { statements.push({ sql, args }); return this; }, async first() { return { guild_id: "82345678901234567", setup_state: "needs_setup" }; } };
+      return {
+        bind(...args) {
+          const item = { sql, args };
+          if (!sql.startsWith("SELECT * FROM guild_settings")) statements.push(item);
+          return this;
+        },
+        async first() { return { guild_id: "82345678901234567", setup_state: "needs_setup" }; }
+      };
     },
     async batch(batch) { return batch.map(() => ({ meta: { changes: 1 } })); }
   };
