@@ -62,11 +62,13 @@ test("slow interactions are acknowledged before D1 or command execution", async 
   const DB = {
     prepare(sql) {
       if (String(sql).trim() === "SELECT 1") return {};
-      return {
+      if (String(sql).startsWith("SELECT * FROM guild_settings")) return {
         bind() { return this; },
-        async run() { return { meta: { changes: 1 } }; }
+        async first() { return { guild_id: "1575467272695451788", setup_state: "ready", admin_role_ids_json: "[]", staff_role_ids_json: "[]", moderator_role_ids_json: "[]", identity_disclosure_role_ids_json: "[]" }; }
       };
-    }
+      return { bind() { return this; }, async run() { return { meta: { changes: 1 } }; } };
+    },
+    async batch(statements) { return statements.map(() => ({ meta: { changes: 1 } })); }
   };
   try {
     const request = await signedRequest({
