@@ -79,3 +79,12 @@ test("deployment preflight reports Discord API failures without exposing respons
     error => error.message === "discord_bot_identity_request_failed_401" && !error.message.includes("sensitive")
   );
 });
+
+test("the user-facing /狀態 command stays mapped to the fast ping handler", async () => {
+  const registry = await readFile(new URL("../scripts/register-commands.mjs", import.meta.url), "utf8");
+  const dispatcher = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const handler = await readFile(new URL("../src/discord.js", import.meta.url), "utf8");
+  assert.match(registry, /ping: "狀態"/);
+  assert.match(dispatcher, /\["ping", "help", "support", "apply", "ticket-open"\]/);
+  assert.match(handler, /if \(name === "ping"\) return reply\("🏓 夜神運作正常。"\)/);
+});
