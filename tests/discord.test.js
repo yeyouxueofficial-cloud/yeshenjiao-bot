@@ -757,3 +757,59 @@ test("modal submissions are rate limited before application or ticket processing
   const response = await handleInteraction({ ...base, type: 5, data: { custom_id: "apply:general", components: [] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /表單提交過於頻繁/);
 });
+
+
+test("/伺服器設定 初始化 requires Manage Server and stores only this guild's role and category IDs", async () => {
+  const writes = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  const interaction = {
+    ...base,
+    member: { ...base.member, permissions: "32" },
+    data: { name: "server-settings", options: [{
+      type: 2, name: "server-settings", options: [{
+        type: 1, name: "setup", options: [
+          { name: "admin_role", value: "12345678901234568" },
+          { name: "moderator_role", value: "12345678901234569" },
+          { name: "staff_role", value: "12345678901234570" },
+          { name: "identity_role", value: "12345678901234571" },
+          { name: "ticket_category", value: "12345678901234572" }
+        ]
+      }]
+    }] }
+  };
+  const response = await handleInteraction(interaction, { DB });
+  assert.match(await read(response), /完成本伺服器初始化/);
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /WHERE guild_id=\?/);
+  assert.deepEqual(writes[0].args, [
+    '["12345678901234568"]', '["12345678901234569"]',
+    '["12345678901234570"]', '["12345678901234571"]',
+    "12345678901234572", "12345678901234567"
+  ]);
+});
+
+test("/伺服器設定 初始化 refuses users without native guild-management permission", async () => {
+  let writes = 0;
+  const DB = {
+    prepare(sql) {
+      return { bind() { return this; }, async run() { writes++; return { meta: { changes: 1 } }; } };
+    }
+  };
+  const interaction = {
+    ...base,
+    data: { name: "server-settings", options: [{
+      type: 2, name: "server-settings", options: [{ type: 1, name: "setup", options: [] }]
+    }] }
+  };
+  const response = await handleInteraction(interaction, { DB });
+  assert.match(await read(response), /只有本伺服器擁有者/);
+  assert.equal(writes, 0);
+});
