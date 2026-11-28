@@ -7,7 +7,8 @@
 - [ ] PR 已審查，最新 CI 全綠
 - [ ] 已準備 Discord Application、Bot Token、Public Key、Client Secret
 - [ ] 已確認目標 Discord Guild ID
-- [ ] 已確認一般管理身分組 ID（`ADMIN_ROLE_IDS`）
+- [ ] 已確認最高管理員身分組 ID（`ADMIN_ROLE_IDS`）
+- [ ] 如需分工，已確認唯讀及各模組管理角色 ID（`ADMIN_READ_ROLE_IDS`、`ADMIN_AUDIT_ROLE_IDS`、`ADMIN_APPLICATION_ROLE_IDS`、`ADMIN_CASE_ROLE_IDS`、`ADMIN_SUGGESTION_ROLE_IDS`、`ADMIN_KNOWLEDGE_ROLE_IDS`）
 - [ ] 已確認最高權限身份披露身分組 ID（`IDENTITY_DISCLOSURE_ROLE_IDS`）
 - [ ] 已確認 Cloudflare 帳戶可部署 Worker，並可存取既有獨立 D1
 
@@ -38,7 +39,8 @@ Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables
 - `DISCORD_APPLICATION_PUBLIC_KEY`（已寫入 `wrangler.toml`，作為公開驗簽資料）
 - `DISCORD_GUILD_ID`
 - `SUPPORT_GUILD_ID`
-- `ADMIN_ROLE_IDS`（多個身分組以逗號分隔）
+- `ADMIN_ROLE_IDS`（最高管理員；多個身分組以逗號分隔）
+- `ADMIN_READ_ROLE_IDS`、`ADMIN_AUDIT_ROLE_IDS`、`ADMIN_APPLICATION_ROLE_IDS`、`ADMIN_CASE_ROLE_IDS`、`ADMIN_SUGGESTION_ROLE_IDS`、`ADMIN_KNOWLEDGE_ROLE_IDS`（可選；按模組授權，詳見 `docs/SETUP.md`）
 - `IDENTITY_DISCLOSURE_ROLE_IDS`（多個最高權限身分組以逗號分隔）
 - `DISCORD_CLIENT_ID`（必須與 `DISCORD_APPLICATION_ID` 相同）
 - `DASHBOARD_REDIRECT_URI`（`https://bot.yeshenstudio.workers.dev/auth/callback`）
@@ -129,4 +131,4 @@ npm run commands:register
 
 ## 7. 發布規則
 
-未完成以上驗收前，不合併為正式發布、不建立 v0.1.0 Release，也不向成員公告 Alpha 已上線。若部署或驗收失敗，先修復並重新執行 CI。
+目前 `v0.2.0-alpha.1` 只代表已部署的開發版本，不代表所有功能已完成實際伺服器驗收。未完成以上驗收前，不建立正式 GitHub Release，也不向成員公告 Alpha 已全面開放。若部署或驗收失敗，先修復並重新執行 CI。
