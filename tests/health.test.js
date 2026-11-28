@@ -2,36 +2,63 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
 
-test("health endpoint reports missing configuration without exposing secrets", async () => {
+const REQUIRED_TABLES = [
+  "audit_logs", "knowledge_articles", "applications", "service_cases",
+  "service_case_messages", "suggestions", "suggestion_identity",
+  "identity_disclosure_audit", "processed_interactions", "application_forms",
+  "application_events", "suggestion_events", "admin_sessions",
+  "moderation_warnings", "support_tickets", "support_ticket_audit", "rate_limits"
+];
+
+function healthEnv({ omitTable = null } = {}) {
+  const key = Buffer.alloc(32, 3).toString("base64");
+  return {
+    DB: {
+      prepare(sql) {
+        return {
+          args: [],
+          bind(...args) { this.args = args; return this; },
+          async first() { return sql.includes("SELECT 1") ? { ok: 1 } : null; },
+          async all() {
+            return { results: this.args.filter(name => name !== omitTable).map(name => ({ name })) };
+          }
+        };
+      }
+    },
+    DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
+    DISCORD_GUILD_ID: "12345678901234567",
+    SUPPORT_GUILD_ID: "52345678901234567",
+    ADMIN_ROLE_IDS: "22345678901234567",
+    IDENTITY_DISCLOSURE_ROLE_IDS: "32345678901234567",
+    SUGGESTION_IDENTITY_KEY: key,
+    DISCORD_CLIENT_ID: "42345678901234567",
+    DISCORD_CLIENT_SECRET: "client-secret",
+    DISCORD_BOT_TOKEN: "bot-token-test",
+    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback"
+  };
+}
+
+test("public health endpoint exposes only generic readiness, never internal configuration diagnostics", async () => {
   const response = await worker.fetch(new Request("https://worker.example/health"), {});
   const body = await response.json();
   assert.equal(response.status, 503);
   assert.equal(body.ok, false);
   assert.equal(body.status, "not_configured");
-  const key = "sensitive-key-material-that-must-never-appear";
-  assert.ok(Array.isArray(body.missing));
-  assert.ok(body.missing.includes("discordBotToken"));
-  assert.equal(body.missing.includes("DISCORD_BOT_TOKEN"), false);
-  assert.equal(JSON.stringify(body).includes(key), false);
-  assert.equal(JSON.stringify(body).includes("DISCORD_APPLICATION_PUBLIC_KEY"), false);
+  assert.equal(Object.hasOwn(body, "checks"), false);
+  assert.equal(Object.hasOwn(body, "missing"), false);
+  const serialized = JSON.stringify(body);
+  for (const internalName of ["DISCORD_BOT_TOKEN", "DISCORD_APPLICATION_PUBLIC_KEY", "suggestionIdentityKey", "dashboardOAuthSecret", "rate_limits"]) {
+    assert.equal(serialized.includes(internalName), false);
+  }
 });
 
-test("health endpoint reports ready only when every required setting is valid", async () => {
-  const key = Buffer.alloc(32, 3).toString("base64");
-  const env = {
-    DB: { prepare(sql) { return { async first() { return sql.includes("sqlite_master") ? { count: 17 } : { ok: 1 }; } }; } }, DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
-    DISCORD_GUILD_ID: "12345678901234567", SUPPORT_GUILD_ID: "52345678901234567",
-    ADMIN_ROLE_IDS: "22345678901234567",
-    IDENTITY_DISCLOSURE_ROLE_IDS: "32345678901234567",
-    SUGGESTION_IDENTITY_KEY: key,
-    DISCORD_CLIENT_ID: "42345678901234567", DISCORD_CLIENT_SECRET: "client-secret", DISCORD_BOT_TOKEN: "bot-token-test",
-    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback"
-  };
-  const response = await worker.fetch(new Request("https://worker.example/health"), env);
+test("health endpoint reports ready only when every required setting and exact D1 table is present", async () => {
+  const response = await worker.fetch(new Request("https://worker.example/health"), healthEnv());
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.ok, true);
-  assert.deepEqual(body.missing, []);
+  assert.equal(body.status, "ready");
+  assert.deepEqual(Object.keys(body).sort(), ["name", "ok", "status", "version"]);
 });
 
 test("interactions endpoint rejects oversized requests before signature processing", async () => {
@@ -41,16 +68,13 @@ test("interactions endpoint rejects oversized requests before signature processi
   assert.equal(response.status, 413);
 });
 
-test("health endpoint refuses readiness when the required D1 schema is incomplete", async () => {
-  const key = Buffer.alloc(32, 3).toString("base64");
-  const env = {
-    DB: { prepare(sql) { return { async first() { return sql.includes("sqlite_master") ? { count: 12 } : { ok: 1 }; } }; } },
-    DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64), DISCORD_GUILD_ID: "12345678901234567", SUPPORT_GUILD_ID: "52345678901234567",
-    ADMIN_ROLE_IDS: "22345678901234567", IDENTITY_DISCLOSURE_ROLE_IDS: "32345678901234567",
-    SUGGESTION_IDENTITY_KEY: key, DISCORD_CLIENT_ID: "42345678901234567", DISCORD_CLIENT_SECRET: "client-secret",
-    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback"
-  };
-  const response = await worker.fetch(new Request("https://worker.example/health"), env);
+test("health endpoint refuses readiness when any specifically required D1 table is missing", async () => {
+  const response = await worker.fetch(
+    new Request("https://worker.example/health"),
+    healthEnv({ omitTable: "support_ticket_audit" })
+  );
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).ok, false);
+  const body = await response.json();
+  assert.equal(body.ok, false);
+  assert.equal(body.status, "not_configured");
 });

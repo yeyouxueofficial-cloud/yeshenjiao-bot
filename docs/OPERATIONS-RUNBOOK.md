@@ -11,10 +11,11 @@
 ## 2. 初步診斷
 
 1. 檢查 GitHub Actions 最新 CI / Deploy Alpha 結果。
-2. 檢查 Worker /health 是否回應 ready；健康檢查會核對必要設定、D1 連線及核心資料表遷移狀態。
-3. 檢查 Discord Developer / API 是否有權限、限流或服務錯誤。
-4. 檢查 D1 migration 是否成功及資料庫連線是否可用。
-5. 檢查 Cloudflare Worker Logs / Observability，避免在公開頻道複製秘密或完整個人資料。
+2. 檢查 Worker /health 是否回應 ready；健康檢查會核對必要設定、D1 連線及每一張必要資料表是否存在。
+3. /health 是公開端點，只回傳一般化的 ready / not_configured 狀態、名稱及版本，不會公開內部設定名稱、資料表名稱或秘密項目。需要診斷具體原因時，請使用 Cloudflare Worker Logs / Observability 及部署工作流程紀錄。
+4. 檢查 Discord Developer / API 是否有權限、限流或服務錯誤。
+5. 檢查 D1 migration 是否成功及資料庫連線是否可用。
+6. 檢查 Cloudflare Worker Logs / Observability，避免在公開頻道複製秘密或完整個人資料。
 
 健康檢查只代表核心設定、必要 D1 schema 及資料庫探測通過，不等同所有 Discord 功能都正常。
 
@@ -24,6 +25,7 @@
 
 - 只從 main 分支部署正式 Alpha Worker。
 - 先確保 CI 通過，再執行部署；禁止在 CI 失敗時強行推送。
+- 部署 preflight 會呼叫 Discord GET /users/@me，確認 Bot Token 對應的帳戶是 Bot，且 ID 與設定的 Discord Application ID 相同；不匹配時會在 D1 migration、Secret 更新及 Worker 部署前停止。
 - D1 migration 必須採向前相容設計；不要以刪表或重建資料庫作為一般回退方法。
 - 若新 Worker 版本故障，應回退到上一個已驗證的 Worker 部署版本，並保留資料庫遷移結果。
 - 任何資料庫修復操作必須先確認備份及影響範圍。
