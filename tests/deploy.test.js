@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { isDiscordSnowflake, validateDeploymentConfig } from "../src/preflight.js";
+import { isDiscordSnowflake, validateDeploymentConfig, verifyDiscordBotIdentity } from "../src/preflight.js";
 
 test("Discord snowflake validation accepts 17-20 digit IDs", () => {
   for (const id of ["12345678901234567", "123456789012345678", "12345678901234567890"]) {
@@ -42,4 +42,40 @@ test("deployment preflight requires Discord OAuth client ID to match application
   assert.ok(validateDeploymentConfig(env, config).includes("DISCORD_CLIENT_ID_must_match_DISCORD_APPLICATION_ID"));
   env.DISCORD_CLIENT_ID = env.DISCORD_APPLICATION_ID;
   assert.ok(!validateDeploymentConfig(env, config).includes("DISCORD_CLIENT_ID_must_match_DISCORD_APPLICATION_ID"));
+});
+
+test("deployment preflight accepts only the configured Discord bot identity", async () => {
+  const env = { DISCORD_BOT_TOKEN: "never-log-this-token", DISCORD_APPLICATION_ID: "12345678901234567" };
+  let request;
+  const ok = await verifyDiscordBotIdentity(env, async (url, options) => {
+    request = { url, options };
+    return new Response(JSON.stringify({ id: env.DISCORD_APPLICATION_ID, bot: true }), { status: 200 });
+  });
+  assert.equal(ok, true);
+  assert.equal(request.url, "https://discord.com/api/v10/users/@me");
+  assert.equal(request.options.headers.Authorization, "Bot never-log-this-token");
+});
+
+test("deployment preflight blocks a token belonging to a different bot", async () => {
+  const env = { DISCORD_BOT_TOKEN: "secret", DISCORD_APPLICATION_ID: "12345678901234567" };
+  await assert.rejects(
+    () => verifyDiscordBotIdentity(env, async () => new Response(JSON.stringify({ id: "22345678901234567", bot: true }), { status: 200 })),
+    /discord_bot_identity_mismatch/
+  );
+});
+
+test("deployment preflight rejects non-bot Discord accounts", async () => {
+  const env = { DISCORD_BOT_TOKEN: "secret", DISCORD_APPLICATION_ID: "12345678901234567" };
+  await assert.rejects(
+    () => verifyDiscordBotIdentity(env, async () => new Response(JSON.stringify({ id: env.DISCORD_APPLICATION_ID, bot: false }), { status: 200 })),
+    /discord_bot_identity_mismatch/
+  );
+});
+
+test("deployment preflight reports Discord API failures without exposing response bodies", async () => {
+  const env = { DISCORD_BOT_TOKEN: "secret", DISCORD_APPLICATION_ID: "12345678901234567" };
+  await assert.rejects(
+    () => verifyDiscordBotIdentity(env, async () => new Response("sensitive Discord response", { status: 401 })),
+    error => error.message === "discord_bot_identity_request_failed_401" && !error.message.includes("sensitive")
+  );
 });
