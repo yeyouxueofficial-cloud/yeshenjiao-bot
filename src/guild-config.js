@@ -84,11 +84,7 @@ export async function ensureGuildSettings(db, guildId, {
     ]);
     return getGuildSettings(db, guildId);
   }
-  // Re-activating a reinstalled Bot is a write only when the installation was
-  // explicitly marked unavailable/removed; normal traffic does not mutate D1.
-  await db.prepare(
-    "UPDATE guild_installations SET status='active', updated_at=? WHERE guild_id=? AND status!='active'"
-  ).bind(now, guildId).run();
+  // Existing tenants perform no write on ordinary interactions.
   return existing;
 }
 
