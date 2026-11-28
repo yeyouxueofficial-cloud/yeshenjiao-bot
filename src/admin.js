@@ -126,6 +126,9 @@ async function api(request, env, url) {
   if (requiredPermissions.length && !hasPermission(session, env, requiredPermissions)) {
     return json({ error: "forbidden" }, 403);
   }
+  if (request.method === "POST" && requiredPermissions.length && request.headers.get("Origin") !== url.origin) {
+    return json({ error: "origin_not_allowed" }, 403);
+  }
   // Apply a per-user, shared write budget across dashboard mutation endpoints.
   // The subject is hashed by consumeRateLimit; raw Discord IDs are not stored.
   if (request.method === "POST" && requiredPermissions.length) {
