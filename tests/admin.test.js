@@ -63,7 +63,7 @@ test("admin API rejects cross-origin state changes", async () => {
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/cases/update", {
     method: "POST", headers: {
-      Cookie: "ys_admin_session=example-session",
+      Cookie: "ys_admin_session=" + SESSION_COOKIE,
       Origin: "https://attacker.example",
       "Content-Type": "application/json"
     }, body: JSON.stringify({ case_id: "case_1", status: "closed" })
@@ -116,7 +116,7 @@ test("dashboard knowledge archive rejects cross-origin requests", async () => {
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/knowledge/archive", {
     method: "POST", headers: {
-      Cookie: "ys_admin_session=example-session",
+      Cookie: "ys_admin_session=" + SESSION_COOKIE,
       Origin: "https://evil.example",
       "Content-Type": "application/json"
     }, body: JSON.stringify({ article_id: "kb_1" })
@@ -158,7 +158,7 @@ test("admin list APIs return bounded pagination metadata", async () => {
     async all() { calls.push({ sql: this.sql, args: this.args }); return { results: [{ id: "app-51" }] }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/applications?page=2", {
-    headers: { Cookie: "ys_admin_session=valid-session" }
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
   assert.equal(response.status, 200);
   const body = await response.json();
@@ -176,7 +176,7 @@ test("admin audit endpoint returns recent audit events without suggestion identi
     async all() { return { results: [{ actor_id: "staff-1", action: "case.updated", target_type: "service_case", target_id: "case-1", details_json: '{"status":"open"}', created_at: "2026-11-25T00:00:00Z" }] }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/audit", {
-    headers: { Cookie: "ys_admin_session=valid-session" }
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
   assert.equal(response.status, 200);
   const body = await response.json();
@@ -193,7 +193,7 @@ test("admin case conversation endpoint returns both internal and public messages
     async all() { return { results: [{ author_id: "staff-1", body: "private note", internal: 1 }, { author_id: "member-1", body: "public reply", internal: 0 }] }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/cases/messages?case_id=case-1", {
-    headers: { Cookie: "ys_admin_session=valid-session" }
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
   assert.equal(response.status, 200);
   const body = await response.json();
@@ -274,10 +274,11 @@ function adminWriteDb({ exists = true, firstChanges = 1 } = {}) {
   return { DB, calls };
 }
 
+const SESSION_COOKIE = "A".repeat(43);
 const adminPost = (path, body) => new Request("https://worker.example" + path, {
   method: "POST",
   headers: {
-    Cookie: "ys_admin_session=valid-session",
+    Cookie: "ys_admin_session=" + SESSION_COOKIE,
     Origin: "https://worker.example",
     "Content-Type": "application/json"
   },
@@ -384,14 +385,14 @@ test("scoped dashboard roles can access only their assigned data domain", async 
   };
   const env = { DB, ADMIN_CASE_ROLE_IDS: "32345678901234567" };
   const caseResponse = await handleAdminRequest(new Request("https://worker.example/api/admin/cases", {
-    headers: { Cookie: "ys_admin_session=scoped-session" }
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), env);
   assert.equal(caseResponse.status, 200);
   assert.equal((await caseResponse.json()).items[0].id, "case-1");
 
   const callsBeforeDeniedRequest = calls.length;
   const applicationResponse = await handleAdminRequest(new Request("https://worker.example/api/admin/applications", {
-    headers: { Cookie: "ys_admin_session=scoped-session" }
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), env);
   assert.equal(applicationResponse.status, 403);
   assert.deepEqual(await applicationResponse.json(), { error: "forbidden" });
@@ -410,7 +411,7 @@ test("legacy administrator roles retain full access while scoped roles cannot re
     }; }
   });
   const scoped = await handleAdminRequest(new Request("https://worker.example/api/admin/audit", {
-    headers: { Cookie: "ys_admin_session=scoped" }
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), {
     DB: makeDb('["42345678901234567"]'),
     ADMIN_CASE_ROLE_IDS: "42345678901234567"
@@ -418,7 +419,7 @@ test("legacy administrator roles retain full access while scoped roles cannot re
   assert.equal(scoped.status, 403);
 
   const owner = await handleAdminRequest(new Request("https://worker.example/api/admin/audit", {
-    headers: { Cookie: "ys_admin_session=owner" }
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), {
     DB: makeDb('["52345678901234567"]'),
     ADMIN_ROLE_IDS: "52345678901234567"
@@ -453,7 +454,7 @@ test("admin identity endpoint reports effective scoped permissions", async () =>
     async first() { return { user_id: "case-staff", roles_json: '["72345678901234567"]' }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/me", {
-    headers: { Cookie: "ys_admin_session=scoped-session" }
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), { DB, ADMIN_CASE_ROLE_IDS: "72345678901234567" });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { user_id: "case-staff", permissions: ["cases"] });
@@ -477,4 +478,35 @@ test("dashboard client uses effective permissions to limit visible sections and 
   assert.match(html, /if\(currentPermissions\.has\("read"\)\)tasks\.push\(loadOverview\(\)\)/);
   assert.match(html, /applyWriteAccess\(\)/);
   assert.match(html, /section\.querySelectorAll\("input:not\(\[type=search\]\),textarea,select"\)/);
+});
+
+
+test("admin API rejects oversized chunked JSON before parsing or writing", async () => {
+  let writes = 0;
+  const DB = {
+    prepare(sql) { return {
+      bind() { return this; },
+      async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; }
+    }; },
+    async batch() { writes++; return []; }
+  };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/applications/review", {
+    method: "POST",
+    headers: {
+      Cookie: "ys_admin_session=" + SESSION_COOKIE,
+      Origin: "https://worker.example",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ application_id: "app_1", status: "approved", note: "x".repeat(13000) })
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 400);
+  assert.equal(writes, 0);
+});
+
+test("admin API rejects malformed session cookies before accessing D1", async () => {
+  const DB = { prepare() { throw new Error("D1 must not be queried for malformed session cookies"); } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/overview", {
+    headers: { Cookie: "ys_admin_session=not-a-random-session" }
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 401);
 });
