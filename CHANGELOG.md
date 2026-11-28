@@ -2,6 +2,18 @@
 
 All notable changes to 夜神小助手 are documented here. This project is currently deployed as an Alpha; a version label does not imply that every feature has completed live Discord acceptance.
 
+## [0.2.0-alpha.6] - 2026-11-28
+
+### Accessibility and website
+- Add a focusable main landmark and skip link, accessible mobile navigation with Escape-to-close, visible focus states and reduced-motion support.
+- Add semantic dashboard tabs with keyboard navigation that respects role-hidden sections.
+- Use page-specific meta descriptions and social metadata; mark unknown pages as noindex.
+- Add a public product research and design-decision register.
+
+### CI and supply-chain safety
+- Pin checkout, setup-node and upload-artifact actions to release commit SHAs.
+- Capture independent check logs on CI failure, with seven-day artifact retention and no environment/secret collection.
+
 ## [0.2.0-alpha.5] - 2026-11-28
 
 ### Added
