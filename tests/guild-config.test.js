@@ -76,7 +76,7 @@ test("guild settings loader scopes every lookup to one valid guild ID", async ()
   const result = await getGuildSettings(db, "72345678901234567");
   assert.deepEqual(result, { guild_id: "72345678901234567" });
   assert.equal(calls[0].sql, "SELECT * FROM guild_settings WHERE guild_id=?");
-  await assert.rejects(() => getGuildSettings(db, "not-a-guild"));
+  assert.equal(await getGuildSettings(db, "not-a-guild"), null);
   assert.equal(calls.length, 1);
 });
 
