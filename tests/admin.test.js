@@ -569,3 +569,16 @@ test("admin dashboard writes fail closed when rate-limit storage is unavailable"
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: "rate_limit_unavailable" });
 });
+
+
+test("dashboard navigation exposes accessible tabs and keyboard controls", () => {
+  const html = dashboardHtml();
+  assert.match(html, /role="tablist" aria-label="管理功能"/);
+  assert.match(html, /role="tab" aria-controls="applications" aria-selected="true"/);
+  assert.match(html, /role="tabpanel" aria-labelledby="tab-applications"/);
+  assert.match(html, /event\.key==="ArrowRight"/);
+  assert.match(html, /event\.key==="Home"/);
+  assert.match(html, /event\.key==="End"/);
+  assert.match(html, /class="login-link primary"/);
+  assert.doesNotMatch(html, /<a href="\/auth\/login"><button/);
+});
