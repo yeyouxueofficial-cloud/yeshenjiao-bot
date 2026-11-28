@@ -72,13 +72,13 @@ async function sessionFor(request, env) {
   // Session tokens are 32 random bytes encoded as 43 base64url characters.
   // Reject malformed or oversized cookie values before hashing them.
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token) || !env.DB) return null;
-  const row = await env.DB.prepare("SELECT user_id, roles_json FROM admin_sessions WHERE session_hash=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')")
-    .bind(await sha256(token)).first();
+  const row = await env.DB.prepare("SELECT user_id, roles_json, guild_id FROM admin_sessions WHERE session_hash=? AND guild_id=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+    .bind(await sha256(token), env.DISCORD_GUILD_ID).first();
   if (!row) return null;
   let roles = [];
   try { roles = JSON.parse(row.roles_json || "[]"); } catch { return null; }
   if (!Array.isArray(roles) || !roles.some(role => configuredAdminRoles(env).includes(role))) return null;
-  return { userId: row.user_id, roles };
+  return { userId: row.user_id, roles, guildId: row.guild_id };
 }
 
 async function parseBody(request) {
@@ -145,17 +145,17 @@ async function api(request, env, url) {
   }
   if (request.method === "GET" && url.pathname === "/api/admin/overview") {
     const [applications, cases, suggestions, articles] = await Promise.all([
-      env.DB.prepare("SELECT COUNT(*) AS count FROM applications WHERE status IN ('pending','reviewing','needs_info')").first(),
-      env.DB.prepare("SELECT COUNT(*) AS count FROM service_cases WHERE status NOT IN ('resolved','closed')").first(),
-      env.DB.prepare("SELECT COUNT(*) AS count FROM suggestions WHERE status IN ('received','reviewing')").first(),
-      env.DB.prepare("SELECT COUNT(*) AS count FROM knowledge_articles WHERE status='published'").first()
+      env.DB.prepare("SELECT COUNT(*) AS count FROM applications WHERE guild_id=? AND status IN ('pending','reviewing','needs_info')").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM service_cases WHERE guild_id=? AND status NOT IN ('resolved','closed')").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM suggestions WHERE guild_id=? AND status IN ('received','reviewing')").first(),
+      env.DB.prepare("SELECT COUNT(*) AS count FROM knowledge_articles WHERE guild_id=? AND status='published'").first()
     ]);
     return json({ applications: applications?.count || 0, cases: cases?.count || 0, suggestions: suggestions?.count || 0, articles: articles?.count || 0 });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/audit") {
     const { page, size, offset } = pageArgs(url);
     const [rows, total] = await Promise.all([
-      env.DB.prepare("SELECT actor_id, action, target_type, target_id, details_json, created_at FROM audit_logs ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT actor_id, action, target_type, target_id, details_json, created_at FROM audit_logs WHERE guild_id=? ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM audit_logs").first()
     ]);
     return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
@@ -163,15 +163,15 @@ async function api(request, env, url) {
   if (request.method === "GET" && url.pathname === "/api/admin/cases/messages") {
     const id = safeText(url.searchParams.get("case_id"), 64).trim();
     if (!id) return json({ error: "invalid_input" }, 400);
-    const exists = await env.DB.prepare("SELECT id FROM service_cases WHERE id=?").bind(id).first();
+    const exists = await env.DB.prepare("SELECT id FROM service_cases WHERE id=? AND guild_id=?").bind(id, session.guildId).first();
     if (!exists) return json({ error: "not_found" }, 404);
-    const rows = await env.DB.prepare("SELECT author_id, body, internal, created_at FROM service_case_messages WHERE case_id=? ORDER BY created_at ASC LIMIT 200").bind(id).all();
+    const rows = await env.DB.prepare("SELECT author_id, body, internal, created_at FROM service_case_messages WHERE case_id=? AND guild_id=? ORDER BY created_at ASC LIMIT 200").bind(id).all();
     return json({ items: rows.results || [] });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/applications") {
     const { page, size, offset } = pageArgs(url);
     const [rows, total] = await Promise.all([
-      env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at FROM applications ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at FROM applications WHERE guild_id=? ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM applications").first()
     ]);
     return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
@@ -199,7 +199,7 @@ async function api(request, env, url) {
   if (request.method === "GET" && url.pathname === "/api/admin/cases") {
     const { page, size, offset } = pageArgs(url);
     const [rows, total] = await Promise.all([
-      env.DB.prepare("SELECT id, member_id, category, subject, description, status, assigned_to, created_at FROM service_cases ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT id, member_id, category, subject, description, status, assigned_to, created_at FROM service_cases WHERE guild_id=? ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM service_cases").first()
     ]);
     return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
@@ -227,7 +227,7 @@ async function api(request, env, url) {
   if (request.method === "GET" && url.pathname === "/api/admin/suggestions") {
     const { page, size, offset } = pageArgs(url);
     const [rows, total] = await Promise.all([
-      env.DB.prepare("SELECT id, category, body, status, public_reply, created_at FROM suggestions ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT id, category, body, status, public_reply, created_at FROM suggestions WHERE guild_id=? ORDER BY created_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM suggestions").first()
     ]);
     return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
@@ -267,7 +267,7 @@ async function api(request, env, url) {
   if (request.method === "GET" && url.pathname === "/api/admin/knowledge") {
     const { page, size, offset } = pageArgs(url);
     const [rows, total] = await Promise.all([
-      env.DB.prepare("SELECT id, category, title, body, status, visibility_role_ids_json, updated_at FROM knowledge_articles WHERE status!='archived' ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
+      env.DB.prepare("SELECT id, category, title, body, status, visibility_role_ids_json, updated_at FROM knowledge_articles WHERE guild_id=? AND status!='archived' ORDER BY updated_at DESC LIMIT ? OFFSET ?").bind(size, offset).all(),
       env.DB.prepare("SELECT COUNT(*) AS count FROM knowledge_articles WHERE status!='archived'").first()
     ]);
     return json({ items: rows.results || [], total: total?.count || 0, page, pageSize: size });
