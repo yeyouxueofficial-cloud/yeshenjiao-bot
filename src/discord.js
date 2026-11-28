@@ -123,7 +123,7 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
   if (!customId.startsWith("apply:")) return reply("無法識別這份表單，請重新使用 /apply。");
   const formKey = customId.slice(6);
   if (!/^[a-z0-9_-]{2,40}$/.test(formKey)) return reply("表單代號無效。");
-  const form = await env.DB.prepare("SELECT form_key, schema_json FROM application_forms WHERE form_key=? AND enabled=1").bind(formKey).first();
+  const form = await env.DB.prepare("SELECT form_key, schema_json FROM application_forms WHERE guild_id=? AND form_key=? AND enabled=1").bind(guildId, formKey).first();
   if (!form) return reply("這份申請表已關閉或不存在。");
   let schema;
   try { schema = JSON.parse(form.schema_json || "[]"); } catch { return reply("表單設定有誤，請聯絡管理員。"); }
@@ -140,12 +140,12 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
   }
   const id = makeId("app");
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO applications (id, applicant_id, form_key, answers_json) VALUES (?, ?, ?, ?)")
-      .bind(id, userId, formKey, JSON.stringify(answers)),
-    env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type) VALUES (?, ?, ?, 'submitted')")
-      .bind(makeId("ape"), id, userId),
-    env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'application.submitted', 'application', ?, ?)")
-      .bind(makeId("aud"), userId, id, JSON.stringify({ formKey }))
+    env.DB.prepare("INSERT INTO applications (id, guild_id, applicant_id, form_key, answers_json) VALUES (?, ?, ?, ?, ?)")
+      .bind(id, guildId, userId, formKey, JSON.stringify(answers)),
+    env.DB.prepare("INSERT INTO application_events (id, guild_id, application_id, actor_id, event_type) VALUES (?, ?, ?, ?, 'submitted')")
+      .bind(makeId("ape"), guildId, id, userId),
+    env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'application.submitted', 'application', ?, ?)")
+      .bind(makeId("aud"), guildId, userId, id, JSON.stringify({ formKey }))
   ]);
   return reply(`申請已提交。\n編號：${id}\n可使用 /my-applications 查看進度。`);
 }
