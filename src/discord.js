@@ -605,26 +605,27 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "suggest-disclose") {
-    const allowed = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
-    const roles = interaction.member?.roles || [];
-    if (!allowed.length || !roles.some(role => allowed.includes(role))) return reply("你沒有權限執行匿名身份披露。");
+    const disclosureAllowed = guildSettings
+      ? hasGuildRole(interaction, guildSettings, "identity_disclosure_role_ids_json")
+      : (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").some(roleId => interaction.member?.roles?.includes(roleId.trim()));
+    if (!disclosureAllowed) return reply("你沒有權限執行匿名身份披露。");
     const id = safeText(o.suggestion_id, 64).trim();
     const reason = safeText(o.reason, 500).trim();
     if (!id || reason.length < 20) return reply("必須提供意見編號及至少 20 字的具體披露理由。");
-    const row = await env.DB.prepare("SELECT encrypted_identity FROM suggestion_identity WHERE suggestion_id=?").bind(id).first();
+    const row = await env.DB.prepare("SELECT encrypted_identity FROM suggestion_identity WHERE guild_id=? AND suggestion_id=?").bind(interaction.guild_id, id).first();
     if (!row) return reply("找不到該匿名意見，或身份資料已不存在。");
     let identity;
     try { identity = await decryptIdentity(row.encrypted_identity, env); }
     catch { return reply("身份資料無法解密，未有披露任何資料。"); }
     if (!identity?.userId || !/^\d{17,20}$/.test(identity.userId)) return reply("身份資料格式無效，未有披露任何資料。");
-    await env.DB.prepare("INSERT INTO identity_disclosure_audit (id, suggestion_id, requester_id, reason, decision) VALUES (?, ?, ?, ?, 'approved')")
-      .bind(makeId("ida"), id, userId, reason).run();
+    await env.DB.prepare("INSERT INTO identity_disclosure_audit (id, guild_id, suggestion_id, requester_id, reason, decision) VALUES (?, ?, ?, ?, ?, 'approved')")
+      .bind(makeId("ida"), interaction.guild_id, id, userId, reason).run();
     return reply(`**匿名身份披露紀錄**\n意見編號：${id}\n提交者 Discord ID：${identity.userId}\n申請人：${userId}\n理由：${reason}\n\n本次披露已寫入獨立稽核紀錄。`);
   }
 
   if (name === "suggest-queue") {
     if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限查看意見箱。");
-    const rows = await env.DB.prepare("SELECT id, category, body, status, created_at FROM suggestions ORDER BY created_at DESC LIMIT 8").all();
+    const rows = await env.DB.prepare("SELECT id, category, body, status, created_at FROM suggestions WHERE guild_id=? ORDER BY created_at DESC LIMIT 8").bind(interaction.guild_id).all();
     if (!rows.results?.length) return reply("目前沒有意見紀錄。");
     return embedReply("匿名意見列表", rows.results.map(r => `**${r.id}｜${safeText(r.category,30)}｜${r.status}**\n${safeText(r.body,180)}\n<${String(r.created_at).slice(0,10)}>`).join("\n\n"));
   }
@@ -635,23 +636,23 @@ export async function handleInteraction(interaction, env, ctx) {
     const status = safeText(o.status, 24).trim();
     const publicReply = safeText(o.public_reply || "", 500).trim();
     if (!["received","reviewing","planned","declined","completed"].includes(status)) return reply("意見狀態無效。");
-    const current = await env.DB.prepare("SELECT id FROM suggestions WHERE id=?").bind(id).first();
+    const current = await env.DB.prepare("SELECT id FROM suggestions WHERE guild_id=? AND id=?").bind(interaction.guild_id, id).first();
     if (!current) return reply("找不到該意見。");
     await env.DB.batch([
-      env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
-        .bind(status, publicReply || null, id),
-      env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?)")
-        .bind(makeId("sge"), id, userId, status, publicReply),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'suggestion.updated', 'suggestion', ?, ?)")
-        .bind(makeId("aud"), userId, id, JSON.stringify({ status }))
+      env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND id=?")
+        .bind(status, publicReply || null, interaction.guild_id, id),
+      env.DB.prepare("INSERT INTO suggestion_events (id, guild_id, suggestion_id, actor_id, event_type, note) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(makeId("sge"), interaction.guild_id, id, userId, status, publicReply),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'suggestion.updated', 'suggestion', ?, ?)")
+        .bind(makeId("aud"), interaction.guild_id, userId, id, JSON.stringify({ status }))
     ]);
     return reply("意見狀態已更新；提交者身分不會顯示於一般管理流程。");
   }
 
   if (name === "suggest-status") {
     const id = safeText(o.suggestion_id, 64).trim();
-    const row = await env.DB.prepare("SELECT s.status, s.public_reply, s.created_at, i.encrypted_identity FROM suggestions s JOIN suggestion_identity i ON i.suggestion_id=s.id WHERE s.id=?")
-      .bind(id).first();
+    const row = await env.DB.prepare("SELECT s.status, s.public_reply, s.created_at, i.encrypted_identity FROM suggestions s JOIN suggestion_identity i ON i.suggestion_id=s.id AND i.guild_id=s.guild_id WHERE s.guild_id=? AND i.guild_id=? AND s.id=?")
+      .bind(interaction.guild_id, interaction.guild_id, id).first();
     if (!row) return reply("找不到屬於你的匿名意見紀錄。");
     let identity;
     try { identity = await decryptIdentity(row.encrypted_identity, env); }
@@ -667,9 +668,9 @@ export async function handleInteraction(interaction, env, ctx) {
     const encrypted = await encryptIdentity(userId, env);
     const id = makeId("sug");
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO suggestions (id, category, body) VALUES (?, ?, ?)").bind(id, category, body),
-      env.DB.prepare("INSERT INTO suggestion_identity (suggestion_id, encrypted_identity) VALUES (?, ?)").bind(id, encrypted),
-      env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type) VALUES (?, ?, NULL, 'received')").bind(makeId("sge"), id)
+      env.DB.prepare("INSERT INTO suggestions (id, guild_id, category, body) VALUES (?, ?, ?, ?)").bind(id, interaction.guild_id, category, body),
+      env.DB.prepare("INSERT INTO suggestion_identity (guild_id, suggestion_id, encrypted_identity) VALUES (?, ?, ?)").bind(interaction.guild_id, id, encrypted),
+      env.DB.prepare("INSERT INTO suggestion_events (id, guild_id, suggestion_id, actor_id, event_type) VALUES (?, ?, ?, NULL, 'received')").bind(makeId("sge"), interaction.guild_id, id)
     ]);
     // Do not put submitter identity in general audit logs or staff-facing content.
     return reply(`匿名意見已收到，感謝你的回饋。\n紀錄編號：${id}\n可在「匿名意見」分類選擇「意見查詢」查閱狀態；一般管理員不會看到你的 Discord 身分；如遇重大安全或規範例外，最高權限角色可按理由程序查閱，因此並非絕對匿名。`);
