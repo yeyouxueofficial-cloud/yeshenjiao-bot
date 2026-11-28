@@ -104,7 +104,7 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
       DISCORD_GUILD_ID: "22345678901234567", ADMIN_ROLE_IDS: "12345678901234567"
     });
     assert.equal(response.status, 302);
-    assert.equal(response.headers.get("location"), "/admin");
+    assert.equal(response.headers.get("location"), "/dashboard");
     assert.match(response.headers.get("set-cookie"), /ys_admin_session=.*Max-Age=300/);
     const insert = writes.find(x => x.sql.includes("INSERT INTO admin_sessions"));
     assert.ok(insert);
@@ -351,7 +351,7 @@ test("OAuth callback converts Discord network timeouts into a safe redirect and 
       DISCORD_GUILD_ID: "22345678901234567", DB: {}, ADMIN_ROLE_IDS: "12345678901234567"
     });
     assert.equal(response.status, 302);
-    assert.equal(response.headers.get("location"), "/admin?error=oauth_exchange");
+    assert.equal(response.headers.get("location"), "/dashboard?error=oauth_exchange");
     assert.match(response.headers.get("set-cookie"), /ys_oauth_state=.*Max-Age=0/);
   } finally {
     globalThis.fetch = originalFetch;
@@ -371,7 +371,7 @@ test("OAuth callback rejects malformed token payloads without calling user endpo
       DISCORD_GUILD_ID: "22345678901234567", DB: {}, ADMIN_ROLE_IDS: "12345678901234567"
     });
     assert.equal(response.status, 302);
-    assert.equal(response.headers.get("location"), "/admin?error=oauth_exchange");
+    assert.equal(response.headers.get("location"), "/dashboard?error=oauth_exchange");
     assert.equal(calls, 1);
   } finally {
     globalThis.fetch = originalFetch;
