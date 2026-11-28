@@ -2,6 +2,12 @@
 
 All notable changes to 夜神小助手 are documented here. This project is currently deployed as an Alpha; a version label does not imply that every feature has completed live Discord acceptance.
 
+## [0.2.0-alpha.2] - 2026-11-28
+
+### Fixed
+- Atomically reserve one active support ticket per guild member, preventing concurrent submissions from creating duplicate tickets or private channels.
+- Record ticket creation audit events only after the ticket has successfully transitioned to open.
+
 ## [0.2.0-alpha.1] - 2026-11-28
 
 ### Added
