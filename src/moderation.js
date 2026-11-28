@@ -1,5 +1,6 @@
 import { json, safeText, makeId } from "./security.js";
 import { discordApiFetch } from "./discord-api.js";
+import { canManageModule } from "./guild-config.js";
 
 const reply = content => json({ type: 4, data: { content: safeText(content, 1900), flags: 64, allowed_mentions: { parse: [] } } });
 const PERMISSIONS = {
@@ -11,7 +12,9 @@ const PERMISSIONS = {
 };
 const API = "https://discord.com/api/v10";
 
-function authorized(interaction, env) {
+function authorized(interaction, env, guildSettings = null) {
+  if (guildSettings) return canManageModule(interaction, guildSettings, "moderator_role_ids_json");
+  // Legacy two-Guild fallback remains only until the public tenant gate is removed.
   const roles = interaction.member?.roles || [];
   const allowed = [...(env.ADMIN_ROLE_IDS || "").split(","), ...(env.MODERATOR_ROLE_IDS || "").split(",")]
     .map(x => x.trim()).filter(Boolean);
@@ -61,10 +64,10 @@ async function checkTargetHierarchy(interaction, env, targetId, allowExternal = 
   if (topPosition(target) >= topPosition(bot)) return "目標成員的身分組階級不低於 Bot，請先調整 Bot 身分組位置。";
   return null;
 }
-async function recordAction(env, actorId, action, targetId, details = {}) {
+async function recordAction(env, guildId, actorId, action, targetId, details = {}) {
   await env.DB.prepare(
-    "INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'member', ?, ?)"
-  ).bind(makeId("aud"), actorId, `moderation.${action}`, targetId, JSON.stringify(details)).run();
+    "INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, ?, 'member', ?, ?)"
+  ).bind(makeId("aud"), guildId, actorId, `moderation.${action}`, targetId, JSON.stringify(details)).run();
 }
 function permissionFor(name) {
   if (name === "mod-kick") return PERMISSIONS.kick;
@@ -75,8 +78,8 @@ function permissionFor(name) {
   return 0n;
 }
 
-async function executeModerationForTarget(interaction, env, name, options, actorId) {
-  if (!authorized(interaction, env)) return reply("你沒有 Moderation 管理權限。");
+async function executeModerationForTarget(interaction, env, name, options, actorId, guildSettings = null) {
+  if (!authorized(interaction, env, guildSettings)) return reply("你沒有 Moderation 管理權限。");
   const required = permissionFor(name);
   if (required && !hasPermission(interaction, required)) return reply("你的 Discord 帳戶缺少執行此操作所需的伺服器權限。");
   if (!env.DISCORD_BOT_TOKEN || !env.DB) return reply("管理功能尚未完成設定，請聯絡管理員。");
@@ -97,8 +100,8 @@ async function executeModerationForTarget(interaction, env, name, options, actor
     await env.DB.batch([
       env.DB.prepare("INSERT INTO moderation_warnings (id, guild_id, user_id, moderator_id, reason) VALUES (?, ?, ?, ?, ?)")
         .bind(warningId, interaction.guild_id, targetId, actorId, reason),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'moderation.warn', 'member', ?, ?)")
-        .bind(makeId("aud"), actorId, targetId, JSON.stringify({ warningId, reason }))
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'moderation.warn', 'member', ?, ?)")
+        .bind(makeId("aud"), interaction.guild_id, actorId, targetId, JSON.stringify({ warningId, reason }))
     ]);
     return reply(`已記錄警告。\n成員：<@${targetId}>\n警告編號：${warningId}\n原因：${reason}`);
   }
@@ -120,7 +123,7 @@ async function executeModerationForTarget(interaction, env, name, options, actor
       "UPDATE moderation_warnings SET status='revoked', revoked_by=?, revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status='active'"
     ).bind(actorId, warningId, interaction.guild_id).run();
     if (!result.meta?.changes) return reply("找不到仍生效的警告紀錄。");
-    await recordAction(env, actorId, "warning_revoked", warningId, { reason });
+    await recordAction(env, interaction.guild_id, actorId, "warning_revoked", warningId, { reason });
     return reply(`已撤銷警告 ${warningId}。`);
   }
 
@@ -189,7 +192,7 @@ async function executeModerationForTarget(interaction, env, name, options, actor
     return reply(messages[response.status] || `Discord 操作失敗（HTTP ${response.status}）。`);
   }
   try {
-    await recordAction(env, actorId, action, targetId || interaction.channel_id, { reason, ...(name === "mod-timeout" ? { minutes: Number(options.minutes) } : {}), ...(name === "mod-ban" ? { deleteDays: Number(options.delete_days || 0) } : {}), ...(name === "mod-purge" ? { amount: Number(options.amount) } : {}) });
+    await recordAction(env, interaction.guild_id, actorId, action, targetId || interaction.channel_id, { reason, ...(name === "mod-timeout" ? { minutes: Number(options.minutes) } : {}), ...(name === "mod-ban" ? { deleteDays: Number(options.delete_days || 0) } : {}), ...(name === "mod-purge" ? { amount: Number(options.amount) } : {}) });
   } catch {
     return reply("Discord 操作已執行，但操作紀錄寫入失敗；請立即通知管理員檢查稽核紀錄。");
   }
@@ -213,17 +216,17 @@ function collectTargetIds(options = {}) {
   return { ids };
 }
 
-export async function handleModerationCommand(interaction, env, name, options, actorId) {
-  if (!BATCH_TARGET_COMMANDS.has(name)) return executeModerationForTarget(interaction, env, name, options, actorId);
+export async function handleModerationCommand(interaction, env, name, options, actorId, guildSettings = null) {
+  if (!BATCH_TARGET_COMMANDS.has(name)) return executeModerationForTarget(interaction, env, name, options, actorId, guildSettings);
   const { ids, error } = collectTargetIds(options);
   if (error) return reply(error);
   if (!ids.length) return reply("請使用「選擇成員」、輸入單一使用者 ID，或填寫批量 ID。");
-  if (ids.length === 1) return executeModerationForTarget(interaction, env, name, { ...options, user: ids[0] }, actorId);
+  if (ids.length === 1) return executeModerationForTarget(interaction, env, name, { ...options, user: ids[0] }, actorId, guildSettings);
   if (options.confirm !== true) return reply(`即將對 ${ids.length} 位使用者執行「${BATCH_ACTION_LABELS[name]}」：\n${ids.map(id => `• ${id}`).join("\n")}\n\n如確認無誤，請重新執行並將「確認批量操作」設為「是」。`);
   const results = [];
   for (const user of ids) {
     try {
-      const response = await executeModerationForTarget(interaction, env, name, { ...options, user }, actorId);
+      const response = await executeModerationForTarget(interaction, env, name, { ...options, user }, actorId, guildSettings);
       const payload = await response.json();
       const content = payload?.data?.content || "操作結果不明。";
       const success = /^(已記錄警告|已禁言|已解除禁言|已執行語音禁言|已解除語音禁言|已踢出成員|已封鎖成員|已解除封鎖)/.test(content);
