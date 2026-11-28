@@ -7,6 +7,8 @@ const base = {
   member: { user: { id: "11111111111111111" }, roles: ["32345678901234567"], permissions: ((1n << 40n) | (1n << 1n) | (1n << 2n)).toString() }
 };
 const envBase = { DISCORD_GUILD_ID: "12345678901234567", DISCORD_APPLICATION_ID: "bot-user", ADMIN_ROLE_IDS: "42345678901234567", MODERATOR_ROLE_IDS: "32345678901234567", DISCORD_BOT_TOKEN: "token", DB: {} };
+const guildSettings = { admin_role_ids_json: '["42345678901234567"]', moderator_role_ids_json: '["32345678901234567"]' };
+const runModeration = (...args) => handleModerationCommand(...args, guildSettings);
 const read = async response => (await response.json()).data.content;
 const hierarchyFetch = async url => {
   const path = String(url);
