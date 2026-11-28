@@ -1,5 +1,6 @@
 import { json, safeText, makeId } from "./security.js";
 import { dashboardHtml } from "./dashboard.js";
+import { consumeRateLimit } from "./rate-limits.js";
 
 // Short sessions limit the window in which a removed Discord role can remain cached.
 const SESSION_SECONDS = 5 * 60;
@@ -124,6 +125,17 @@ async function api(request, env, url) {
   const requiredPermissions = permissionFor(request.method, url.pathname);
   if (requiredPermissions.length && !hasPermission(session, env, requiredPermissions)) {
     return json({ error: "forbidden" }, 403);
+  }
+  // Apply a per-user, shared write budget across dashboard mutation endpoints.
+  // The subject is hashed by consumeRateLimit; raw Discord IDs are not stored.
+  if (request.method === "POST" && requiredPermissions.length) {
+    let limit;
+    try {
+      limit = await consumeRateLimit(env, "admin-dashboard-write", session.userId, 30, 60);
+    } catch {
+      return json({ error: "rate_limit_unavailable" }, 503);
+    }
+    if (!limit.allowed) return json({ error: "rate_limited", retry_after: limit.retryAfter }, 429);
   }
   if (request.method === "GET" && url.pathname === "/api/admin/me") {
     return json({ user_id: session.userId, permissions: effectivePermissions(session, env) });
