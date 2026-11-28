@@ -171,6 +171,33 @@ test("slow moderation commands also acknowledge first and complete in the backgr
   } finally { globalThis.fetch = originalFetch; }
 });
 
+test("direct /warn shortcut reaches the same moderation authorization handler", async () => {
+  let background;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("unauthorized moderation must not call Discord API"); };
+  try {
+    const response = await handleInteraction({
+      ...base,
+      application_id: "12345678901234567",
+      token: "moderation-alias-secret",
+      member: { user: { id: "member-1" }, roles: [] },
+      data: { name: "warn", options: [
+        { name: "user", value: "12345678901234567" },
+        { name: "reason", value: "測試" }
+      ] }
+    }, {
+      DISCORD_GUILD_ID: "guild-allowed",
+      ADMIN_ROLE_IDS: "staff-role",
+      DISCORD_BOT_TOKEN: "bot-token",
+      DB: {}
+    }, { waitUntil(promise) { background = promise; } });
+    assert.deepEqual(await response.json(), { type: 5, data: { flags: 64 } });
+    await background;
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("message sending refuses channels outside the configured guild", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ id: "12345678901234567", guild_id: "another-guild", type: 0 }), { status: 200 });
