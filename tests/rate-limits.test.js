@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { consumeRateLimit } from "../src/rate-limits.js";
 
 function rateLimitDb() {
   const buckets = new Map();
+  const cleanups = [];
   return {
     buckets,
+    cleanups,
     prepare(sql) {
       return {
         args: [],
@@ -23,7 +26,10 @@ function rateLimitDb() {
           row.hits += 1;
           return row;
         },
-        async run() { return { success: true, meta: { changes: 0 } }; }
+        async run() {
+          if (String(sql).includes("DELETE FROM rate_limits")) cleanups.push(String(sql));
+          return { success: true, meta: { changes: 0 } };
+        }
       };
     }
   };
@@ -53,6 +59,24 @@ test("rate-limit subjects are isolated and do not store raw identifiers", async 
     assert.match(key, /^[a-f0-9]{64}$/);
     assert.equal(key.includes("user-one"), false);
   }
+});
+
+test("expired rate-limit cleanup is sampled and strictly bounded", async () => {
+  const DB = rateLimitDb();
+  let subject;
+  for (let index = 0; index < 10000; index++) {
+    const candidate = "cleanup-subject-" + index;
+    const digest = createHash("sha256").update("cleanup:" + candidate).digest("hex");
+    if ((Number.parseInt(digest.slice(0, 2), 16) & 0x1f) === 0) {
+      subject = candidate;
+      break;
+    }
+  }
+  assert.ok(subject, "a deterministic cleanup sample should be found");
+  await consumeRateLimit({ DB }, "cleanup", subject, 5, 60);
+  assert.equal(DB.cleanups.length, 1);
+  assert.match(DB.cleanups[0], /ORDER BY expires_at ASC/);
+  assert.match(DB.cleanups[0], /LIMIT 100/);
 });
 
 test("rate-limit validation rejects invalid policies and missing storage", async () => {
