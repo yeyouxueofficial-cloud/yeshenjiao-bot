@@ -2,6 +2,12 @@
 
 All notable changes to 夜神小助手 are documented here. This project is currently deployed as an Alpha; a version label does not imply that every feature has completed live Discord acceptance.
 
+## [0.2.0-alpha.3] - 2026-11-28
+
+### Security
+- Bound admin JSON body reads to 12 KB while streaming, including requests without a Content-Length header.
+- Reject malformed UTF-8 and invalid session-cookie formats before processing.
+
 ## [0.2.0-alpha.2] - 2026-11-28
 
 ### Fixed
