@@ -261,6 +261,10 @@ function adminWriteDb({ exists = true, firstChanges = 1 } = {}) {
         bind(...args) { this.args = args; return this; },
         async first() {
           if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+          if (sql.includes("INSERT INTO rate_limits")) {
+            const now = Math.floor(Date.now() / 1000);
+            return { hits: 2, window_started_at: now, expires_at: now + 60 };
+          }
           if (sql.includes("SELECT id FROM service_cases")) return exists ? { id: "case-1" } : null;
           return null;
         }
@@ -486,7 +490,14 @@ test("admin API rejects oversized chunked JSON before parsing or writing", async
   const DB = {
     prepare(sql) { return {
       bind() { return this; },
-      async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; }
+      async first() {
+        if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+        if (sql.includes("INSERT INTO rate_limits")) {
+          const now = Math.floor(Date.now() / 1000);
+          return { hits: 2, window_started_at: now, expires_at: now + 60 };
+        }
+        return null;
+      }
     }; },
     async batch() { writes++; return []; }
   };
