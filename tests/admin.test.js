@@ -65,7 +65,7 @@ test("admin API rejects requests without a valid session", async () => {
 test("admin API rejects cross-origin state changes", async () => {
   const DB = { prepare(sql) { return {
     bind() { return this; },
-    async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; }
+    async first() { return { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/cases/update", {
     method: "POST", headers: {
@@ -108,7 +108,8 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
     assert.match(response.headers.get("set-cookie"), /ys_admin_session=.*Max-Age=300/);
     const insert = writes.find(x => x.sql.includes("INSERT INTO admin_sessions"));
     assert.ok(insert);
-    assert.equal(insert.args[1], "12345678901234567");
+    assert.equal(insert.args[1], "22345678901234567");
+    assert.equal(insert.args[2], "12345678901234567");
     assert.equal(insert.args[0].length, 64);
   } finally {
     globalThis.fetch = originalFetch;
@@ -118,7 +119,7 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
 test("dashboard knowledge archive rejects cross-origin requests", async () => {
   const DB = { prepare() { return {
     bind() { return this; },
-    async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; }
+    async first() { return { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/knowledge/archive", {
     method: "POST", headers: {
@@ -160,7 +161,7 @@ test("admin list APIs return bounded pagination metadata", async () => {
   const DB = { prepare(sql) { return {
     sql, args: [],
     bind(...args) { this.args = args; return this; },
-    async first() { return sql.includes("admin_sessions") ? { user_id: "staff-1", roles_json: '["22345678901234567"]' } : { count: 63 }; },
+    async first() { return sql.includes("admin_sessions") ? { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' } : { count: 63 }; },
     async all() { calls.push({ sql: this.sql, args: this.args }); return { results: [{ id: "app-51" }] }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/applications?page=2", {
@@ -171,14 +172,14 @@ test("admin list APIs return bounded pagination metadata", async () => {
   assert.equal(body.page, 2);
   assert.equal(body.pageSize, 50);
   assert.equal(body.total, 63);
-  assert.deepEqual(calls[0].args, [50, 50]);
+  assert.deepEqual(calls[0].args, ["12345678901234567", 50, 50]);
 });
 
 test("admin audit endpoint returns recent audit events without suggestion identity data", async () => {
   const queries = [];
   const DB = { prepare(sql) { queries.push(sql); return {
     bind() { return this; },
-    async first() { return { user_id: "staff-1", roles_json: '["22345678901234567"]' }; },
+    async first() { return { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' }; },
     async all() { return { results: [{ actor_id: "staff-1", action: "case.updated", target_type: "service_case", target_id: "case-1", details_json: '{"status":"open"}', created_at: "2026-11-25T00:00:00Z" }] }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/audit", {
@@ -195,7 +196,7 @@ test("admin case conversation endpoint returns both internal and public messages
   const queries = [];
   const DB = { prepare(sql) { queries.push(sql); return {
     bind() { return this; },
-    async first() { return sql.includes("admin_sessions") ? { user_id: "staff-1", roles_json: '["22345678901234567"]' } : { id: "case-1" }; },
+    async first() { return sql.includes("admin_sessions") ? { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' } : { id: "case-1" }; },
     async all() { return { results: [{ author_id: "staff-1", body: "private note", internal: 1 }, { author_id: "member-1", body: "public reply", internal: 0 }] }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/cases/messages?case_id=case-1", {
@@ -267,7 +268,7 @@ function adminWriteDb({ exists = true, firstChanges = 1 } = {}) {
         sql, args: [],
         bind(...args) { this.args = args; return this; },
         async first() {
-          if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+          if (sql.includes("admin_sessions")) return { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' };
           if (sql.includes("INSERT INTO rate_limits")) {
             const now = Math.floor(Date.now() / 1000);
             return { hits: 2, window_started_at: now, expires_at: now + 60 };
@@ -387,7 +388,7 @@ test("scoped dashboard roles can access only their assigned data domain", async 
       return {
         bind() { return this; },
         async first() {
-          if (sql.includes("admin_sessions")) return { user_id: "case-staff", roles_json: '["32345678901234567"]' };
+          if (sql.includes("admin_sessions")) return { user_id: "case-staff", guild_id: "12345678901234567", roles_json: '["32345678901234567"]' };
           return { count: 2 };
         },
         async all() { return { results: [{ id: "case-1" }] }; }
@@ -445,7 +446,7 @@ test("read-only dashboard roles cannot perform mutations", async () => {
     prepare(sql) { return {
       bind() { return this; },
       async first() {
-        if (sql.includes("admin_sessions")) return { user_id: "reader", roles_json: '["62345678901234567"]' };
+        if (sql.includes("admin_sessions")) return { user_id: "reader", guild_id: "12345678901234567", roles_json: '["62345678901234567"]' };
         return { count: 0 };
       },
       async batch() { batchCalls++; return []; }
@@ -462,7 +463,7 @@ test("read-only dashboard roles cannot perform mutations", async () => {
 test("admin identity endpoint reports effective scoped permissions", async () => {
   const DB = { prepare(sql) { return {
     bind() { return this; },
-    async first() { return { user_id: "case-staff", roles_json: '["72345678901234567"]' }; }
+    async first() { return { user_id: "case-staff", guild_id: "12345678901234567", roles_json: '["72345678901234567"]' }; }
   }; } };
   const response = await handleAdminRequest(new Request("https://worker.example/api/admin/me", {
     headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
@@ -498,7 +499,7 @@ test("admin API rejects oversized chunked JSON before parsing or writing", async
     prepare(sql) { return {
       bind() { return this; },
       async first() {
-        if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+        if (sql.includes("admin_sessions")) return { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' };
         if (sql.includes("INSERT INTO rate_limits")) {
           const now = Math.floor(Date.now() / 1000);
           return { hits: 2, window_started_at: now, expires_at: now + 60 };
@@ -538,7 +539,7 @@ test("admin dashboard write APIs enforce a shared per-user rate limit", async ()
       return {
         bind() { return this; },
         async first() {
-          if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+          if (sql.includes("admin_sessions")) return { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' };
           if (sql.includes("INSERT INTO rate_limits")) {
             const now = Math.floor(Date.now() / 1000);
             return { hits: 31, window_started_at: now, expires_at: now + 60 };
@@ -564,7 +565,7 @@ test("admin dashboard writes fail closed when rate-limit storage is unavailable"
     prepare(sql) { return {
       bind() { return this; },
       async first() {
-        if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+        if (sql.includes("admin_sessions")) return { user_id: "staff-1", guild_id: "12345678901234567", roles_json: '["22345678901234567"]' };
         throw new Error("simulated D1 rate-limit failure");
       }
     }; },
