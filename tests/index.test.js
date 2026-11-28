@@ -118,14 +118,22 @@ test("D1 deduplication failure produces a visible deferred error instead of a Di
   }
 });
 
-test("health reports component readiness without exposing configured secrets", async () => {
+test("health reports generic readiness without exposing internal configuration", async () => {
   const key = Buffer.alloc(32, 7).toString("base64");
+  const requiredTables = [
+    "audit_logs", "knowledge_articles", "applications", "service_cases",
+    "service_case_messages", "suggestions", "suggestion_identity",
+    "identity_disclosure_audit", "processed_interactions", "application_forms",
+    "application_events", "suggestion_events", "admin_sessions",
+    "moderation_warnings", "support_tickets", "support_ticket_audit", "rate_limits"
+  ];
   const DB = {
     prepare(sql) {
       return {
-        async first() {
-          return String(sql).includes("sqlite_master") ? { count: 17 } : { ok: 1 };
-        }
+        args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() { return String(sql).includes("SELECT 1") ? { ok: 1 } : null; },
+        async all() { return { results: this.args.map(name => ({ name })) }; }
       };
     }
   };
@@ -142,12 +150,13 @@ test("health reports component readiness without exposing configured secrets", a
     DISCORD_BOT_TOKEN: "bot-token-test-value",
     DASHBOARD_REDIRECT_URI: "https://bot.yeshenstudio.workers.dev/auth/callback"
   };
+  assert.equal(requiredTables.length, 17);
   const response = await worker.fetch(new Request("https://worker.test/health"), env, {});
   const body = await response.json();
   assert.equal(response.status, 200);
   assert.equal(body.ok, true);
-  assert.equal(body.checks.discordBotToken, true);
-  assert.deepEqual(body.missing, []);
+  assert.equal(body.status, "ready");
+  assert.deepEqual(Object.keys(body).sort(), ["name", "ok", "status", "version"]);
   assert.equal(JSON.stringify(body).includes("oauth-secret-test-value"), false);
   assert.equal(JSON.stringify(body).includes("bot-token-test-value"), false);
 });
