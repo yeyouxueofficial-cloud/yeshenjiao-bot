@@ -510,3 +510,51 @@ test("admin API rejects malformed session cookies before accessing D1", async ()
   }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
   assert.equal(response.status, 401);
 });
+
+
+test("admin dashboard write APIs enforce a shared per-user rate limit", async () => {
+  const queries = [];
+  const DB = {
+    prepare(sql) {
+      queries.push(sql);
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+          if (sql.includes("INSERT INTO rate_limits")) {
+            const now = Math.floor(Date.now() / 1000);
+            return { hits: 31, window_started_at: now, expires_at: now + 60 };
+          }
+          return null;
+        }
+      };
+    },
+    async batch() { throw new Error("rate-limited writes must not reach mutation SQL"); }
+  };
+  const response = await handleAdminRequest(adminPost("/api/admin/applications/review", {
+    application_id: "app_1", status: "approved", note: ""
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 429);
+  const body = await response.json();
+  assert.equal(body.error, "rate_limited");
+  assert.ok(Number.isInteger(body.retry_after));
+  assert.ok(queries.some(sql => sql.includes("INSERT INTO rate_limits")));
+});
+
+test("admin dashboard writes fail closed when rate-limit storage is unavailable", async () => {
+  const DB = {
+    prepare(sql) { return {
+      bind() { return this; },
+      async first() {
+        if (sql.includes("admin_sessions")) return { user_id: "staff-1", roles_json: '["22345678901234567"]' };
+        throw new Error("simulated D1 rate-limit failure");
+      }
+    }; },
+    async batch() { throw new Error("mutation must not execute"); }
+  };
+  const response = await handleAdminRequest(adminPost("/api/admin/applications/review", {
+    application_id: "app_1", status: "approved", note: ""
+  }), { DB, ADMIN_ROLE_IDS: "22345678901234567" });
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: "rate_limit_unavailable" });
+});
