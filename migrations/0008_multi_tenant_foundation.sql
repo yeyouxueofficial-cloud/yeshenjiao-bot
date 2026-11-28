@@ -106,7 +106,7 @@ INSERT OR IGNORE INTO guild_settings (
 
 -- Preserve the dedicated official support server configuration as its own tenant.
 INSERT OR IGNORE INTO guild_settings (
-  guild_id, support_staff_role_ids_json, ticket_category_id, setup_state
+  guild_id, staff_role_ids_json, ticket_category_id, setup_state
 ) VALUES (
   '1575467272695451788',
   '["1576186135040892939","1575470120921333871","1575470121990750320","1576186136378867736","1576186141806174329"]',
