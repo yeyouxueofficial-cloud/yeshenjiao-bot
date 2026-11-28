@@ -1,4 +1,6 @@
 const encoder = new TextEncoder();
+const CLEANUP_SAMPLE_MASK = 0x1f;
+const CLEANUP_BATCH_SIZE = 100;
 
 async function digest(value) {
   const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(String(value)));
@@ -36,9 +38,19 @@ export async function consumeRateLimit(env, scope, subject, limit, windowSeconds
   `).bind(bucketKey, windowSeconds, windowSeconds, windowSeconds, windowSeconds, windowSeconds).first();
 
   if (!row || !Number.isInteger(Number(row.hits))) throw new Error("rate_limit_storage_unavailable");
-  if (Number(row.hits) === 1) {
-    // Opportunistic bounded-lifecycle cleanup; rows are metadata only.
-    await env.DB.prepare("DELETE FROM rate_limits WHERE expires_at <= unixepoch()").run().catch(() => {});
+  // Sample new buckets deterministically (1/32) and delete at most 100 expired
+  // rows. This avoids a full-table cleanup write on every new user/bucket.
+  const sample = Number.parseInt(bucketKey.slice(0, 2), 16);
+  if (Number(row.hits) === 1 && (sample & CLEANUP_SAMPLE_MASK) === 0) {
+    await env.DB.prepare(`
+      DELETE FROM rate_limits
+      WHERE bucket_key IN (
+        SELECT bucket_key FROM rate_limits
+        WHERE expires_at <= unixepoch()
+        ORDER BY expires_at ASC
+        LIMIT ${CLEANUP_BATCH_SIZE}
+      )
+    `).run().catch(() => {});
   }
 
   const now = Math.floor(Date.now() / 1000);
