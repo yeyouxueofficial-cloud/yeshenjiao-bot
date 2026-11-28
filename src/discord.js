@@ -34,12 +34,10 @@ function hasD1First(env) {
   try { return typeof env.DB.prepare("SELECT 1").first === "function"; } catch { return false; }
 }
 
-function isStaff(interaction, env, guildSettings = null) {
-  if (guildSettings) return canManageModule(interaction, guildSettings, "staff_role_ids_json");
-  // Temporary compatibility for the two existing Guilds while public tenant rollout is gated.
-  const allowed = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
-  const roles = interaction.member?.roles || [];
-  return allowed.length > 0 && roles.some(role => allowed.includes(role));
+function isStaff(interaction, _env, guildSettings = null) {
+  // Staff access is always resolved from the current Guild's settings.
+  // Missing tenant context must never fall back to another server's role IDs.
+  return Boolean(guildSettings) && canManageModule(interaction, guildSettings, "staff_role_ids_json");
 }
 
 
