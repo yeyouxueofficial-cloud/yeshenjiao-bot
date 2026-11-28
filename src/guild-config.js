@@ -26,10 +26,8 @@ export function hasPermissionBits(member, requiredBits) {
 export function hasGuildManagementPermission(interaction, settings) {
   const actorId = interaction?.member?.user?.id || interaction?.user?.id;
   if (actorId && settings?.owner_user_id === actorId) return true;
-  return hasPermissionBits(
-    interaction?.member,
-    GUILD_PERMISSION_BITS.ADMINISTRATOR | GUILD_PERMISSION_BITS.MANAGE_GUILD
-  ) || hasPermissionBits(interaction?.member, GUILD_PERMISSION_BITS.ADMINISTRATOR);
+  return hasPermissionBits(interaction?.member, GUILD_PERMISSION_BITS.ADMINISTRATOR) ||
+    hasPermissionBits(interaction?.member, GUILD_PERMISSION_BITS.MANAGE_GUILD);
 }
 
 export function hasGuildRole(interaction, settings, field) {
