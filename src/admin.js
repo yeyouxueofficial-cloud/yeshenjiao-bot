@@ -68,7 +68,9 @@ const pageArgs = (url, size = 50) => { const parsed = Number.parseInt(url.search
 
 async function sessionFor(request, env) {
   const token = cookies(request).ys_admin_session;
-  if (!token || !env.DB) return null;
+  // Session tokens are 32 random bytes encoded as 43 base64url characters.
+  // Reject malformed or oversized cookie values before hashing them.
+  if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token) || !env.DB) return null;
   const row = await env.DB.prepare("SELECT user_id, roles_json FROM admin_sessions WHERE session_hash=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')")
     .bind(await sha256(token)).first();
   if (!row) return null;
@@ -79,12 +81,41 @@ async function sessionFor(request, env) {
 }
 
 async function parseBody(request) {
-  if (!request.headers.get("content-type")?.includes("application/json")) return null;
+  const MAX_BODY_BYTES = 12000;
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) return null;
   const declaredLength = Number(request.headers.get("Content-Length") || 0);
-  if (declaredLength > 12000) return null;
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).byteLength > 12000) return null;
-  try { return JSON.parse(raw); } catch { return null; }
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) return null;
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    try { await reader.cancel(); } catch {}
+    return null;
+  }
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    const raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }
 
 async function api(request, env, url) {
