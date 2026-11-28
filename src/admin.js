@@ -41,11 +41,24 @@ const configuredAdminRoles = env => [...new Set([
 const permissionFor = (method, path) => {
   if (method === "GET" && path === "/api/admin/overview") return ["read"];
   if (method === "GET" && path === "/api/admin/audit") return ["read", "audit"];
-  if (path === "/api/admin/applications" || path === "/api/admin/applications/review") return ["read", "applications"];
-  if (path === "/api/admin/cases" || path === "/api/admin/cases/messages" || path === "/api/admin/cases/update") return ["read", "cases"];
-  if (path === "/api/admin/suggestions" || path === "/api/admin/suggestions/update") return ["read", "suggestions"];
-  if (path === "/api/admin/knowledge" || path === "/api/admin/knowledge/save" || path === "/api/admin/knowledge/archive") return ["read", "knowledge"];
+  if (method === "GET" && path === "/api/admin/applications") return ["read", "applications"];
+  if (method === "POST" && path === "/api/admin/applications/review") return ["applications"];
+  if (method === "GET" && path === "/api/admin/cases") return ["read", "cases"];
+  if (method === "GET" && path === "/api/admin/cases/messages") return ["read", "cases"];
+  if (method === "POST" && path === "/api/admin/cases/update") return ["cases"];
+  if (method === "GET" && path === "/api/admin/suggestions") return ["read", "suggestions"];
+  if (method === "POST" && path === "/api/admin/suggestions/update") return ["suggestions"];
+  if (method === "GET" && path === "/api/admin/knowledge") return ["read", "knowledge"];
+  if (method === "POST" && ["/api/admin/knowledge/save", "/api/admin/knowledge/archive"].includes(path)) return ["knowledge"];
   return [];
+};
+const effectivePermissions = (session, env) => {
+  if (session.roles.some(role => allowedRoles(env).includes(role))) {
+    return ["read", "audit", "applications", "cases", "suggestions", "knowledge", "admin"];
+  }
+  return Object.entries(ROLE_PERMISSION_ENV)
+    .filter(([, key]) => session.roles.some(role => parseRoleIds(env[key]).includes(role)))
+    .map(([permission]) => permission);
 };
 const hasPermission = (session, env, permissions) => {
   if (session.roles.some(role => allowedRoles(env).includes(role))) return true;
@@ -82,7 +95,7 @@ async function api(request, env, url) {
     return json({ error: "forbidden" }, 403);
   }
   if (request.method === "GET" && url.pathname === "/api/admin/me") {
-    return json({ user_id: session.userId });
+    return json({ user_id: session.userId, permissions: effectivePermissions(session, env) });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/overview") {
     const [applications, cases, suggestions, articles] = await Promise.all([
