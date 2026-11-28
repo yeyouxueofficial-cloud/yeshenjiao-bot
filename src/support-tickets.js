@@ -95,9 +95,18 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
 
   const ticketId = makeId("tkt");
   try {
-    await env.DB.prepare(
-      "INSERT INTO support_tickets (id, guild_id, user_id, category, subject, description, status) VALUES (?, ?, ?, ?, ?, ?, 'creating')"
-    ).bind(ticketId, guildId, userId, category, subject, description).run();
+    // Reserve only if no active ticket exists. The single INSERT ... SELECT
+    // statement makes the check-and-create atomic under concurrent submissions.
+    const reservation = await env.DB.prepare(
+      "INSERT INTO support_tickets (id, guild_id, user_id, category, subject, description, status) SELECT ?, ?, ?, ?, ?, ?, 'creating' WHERE NOT EXISTS (SELECT 1 FROM support_tickets WHERE guild_id=? AND user_id=? AND status IN ('creating','open','in_progress'))"
+    ).bind(ticketId, guildId, userId, category, subject, description, guildId, userId).run();
+    if (!reservation?.meta?.changes) {
+      const existing = await env.DB.prepare(
+        "SELECT id, status FROM support_tickets WHERE guild_id=? AND user_id=? AND status IN ('creating','open','in_progress') ORDER BY created_at DESC LIMIT 1"
+      ).bind(guildId, userId).first();
+      if (existing) return reply("你已有尚未結束的支援案件：" + existing.id + "（" + existing.status + "）。請先在原案件繼續對話。");
+      return reply("暫時無法建立案件，請稍後再試。");
+    }
   } catch (error) {
     const existing = await env.DB.prepare(
       "SELECT id, status FROM support_tickets WHERE guild_id=? AND user_id=? AND status IN ('creating','open','in_progress') ORDER BY created_at DESC LIMIT 1"
@@ -128,10 +137,11 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
     });
     if (!created.ok) throw new Error("ticket_channel_create_" + created.status);
     channel = await created.json();
-    await env.DB.batch([
+    const createdResults = await env.DB.batch([
       env.DB.prepare("UPDATE support_tickets SET channel_id=?, status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status='creating'").bind(channel.id, ticketId, guildId),
-      env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'created', ?)").bind(makeId("sta"), guildId, ticketId, userId, JSON.stringify({ channelId: channel.id, category }))
+      env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) SELECT ?, ?, ?, ?, 'created', ? WHERE changes() > 0").bind(makeId("sta"), guildId, ticketId, userId, JSON.stringify({ channelId: channel.id, category }))
     ]);
+    if (!createdResults?.[0]?.meta?.changes) throw new Error("ticket_creation_reservation_lost");
     const openingMessage = await discord(env, "/channels/" + channel.id + "/messages", {
       method: "POST",
       body: JSON.stringify({
