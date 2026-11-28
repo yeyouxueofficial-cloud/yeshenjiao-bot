@@ -8,8 +8,8 @@
 - [ ] 已準備 Discord Application、Bot Token、Public Key、Client Secret
 - [ ] 已確認目標 Discord Guild ID
 - [ ] 已確認最高管理員身分組 ID（`ADMIN_ROLE_IDS`）
-- [ ] 已確認官方支援工作人員身分組 ID（`SUPPORT_STAFF_ROLE_IDS`；建議使用穩定 ID）
-- [ ] 已確認支援案件分類 ID（`SUPPORT_CATEGORY_ID`；建議使用穩定 ID）
+- [x] 已確認官方支援工作人員身分組 ID（`SUPPORT_STAFF_ROLE_IDS`；已配置五個實際 Discord role IDs）
+- [x] 已確認支援案件分類 ID（`SUPPORT_CATEGORY_ID`；已配置實際 Discord category ID）
 - [ ] 如需分工，已確認唯讀及各模組管理角色 ID（`ADMIN_READ_ROLE_IDS`、`ADMIN_AUDIT_ROLE_IDS`、`ADMIN_APPLICATION_ROLE_IDS`、`ADMIN_CASE_ROLE_IDS`、`ADMIN_SUGGESTION_ROLE_IDS`、`ADMIN_KNOWLEDGE_ROLE_IDS`）
 - [ ] 已確認最高權限身份披露身分組 ID（`IDENTITY_DISCLOSURE_ROLE_IDS`）
 - [ ] 已確認 Cloudflare 帳戶可部署 Worker，並可存取既有獨立 D1
