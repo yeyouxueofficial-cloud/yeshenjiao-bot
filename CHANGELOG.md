@@ -2,6 +2,13 @@
 
 All notable changes to 夜神小助手 are documented here. This project is currently deployed as an Alpha; a version label does not imply that every feature has completed live Discord acceptance.
 
+## [0.2.0-alpha.4] - 2026-11-28
+
+### Security
+- Apply a shared per-user limit of 30 dashboard mutation requests per 60 seconds.
+- Fail closed if the D1 rate-limit store is unavailable; read-only requests are unaffected.
+- Reject cross-origin writes before consuming the rate-limit budget.
+
 ## [0.2.0-alpha.3] - 2026-11-28
 
 ### Security

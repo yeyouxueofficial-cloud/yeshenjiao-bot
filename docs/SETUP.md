@@ -35,7 +35,7 @@
 - 使用 Discord OAuth2 登入；只有具備 `ADMIN_ROLE_IDS` 或下列細分管理角色設定中至少一個身分組的伺服器成員可以登入。
 - OAuth access token 不會儲存；管理 session 僅保存雜湊 token、使用者 ID 及角色快照，5 分鐘後失效；若管理身分組被撤銷，舊 session 最長仍可能在 5 分鐘內有效。
 - 管理中心提供申請審核、案件處理、匿名意見更新及知識庫文章管理。
-- 管理 API 只接受同源請求，session cookie 設為 HttpOnly、Secure 及 SameSite=Lax。每個 API 路由均在伺服器端檢查權限，前端隱藏介面不會取代後端授權。
+- 管理 API 只接受同源請求，session cookie 設為 HttpOnly、Secure 及 SameSite=Lax。每個 API 路由均在伺服器端檢查權限，前端隱藏介面不會取代後端授權。管理中心寫入操作共用每位使用者每 60 秒 30 次的速率限制；限制資料只保存雜湊主體，不保存原始 Discord 使用者 ID。管理 JSON 請求以串流方式限制在 12 KB 以內。
 
 ### 管理中心角色權限
 
