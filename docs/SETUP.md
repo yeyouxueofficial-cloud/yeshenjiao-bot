@@ -32,10 +32,25 @@
 
 ## 網頁管理中心
 - 網址：`https://<worker-domain>/admin`。
-- 使用 Discord OAuth2 登入；只有具備 `ADMIN_ROLE_IDS` 中至少一個身分組的伺服器成員可以登入。
+- 使用 Discord OAuth2 登入；只有具備 `ADMIN_ROLE_IDS` 或下列細分管理角色設定中至少一個身分組的伺服器成員可以登入。
 - OAuth access token 不會儲存；管理 session 僅保存雜湊 token、使用者 ID 及角色快照，5 分鐘後失效；若管理身分組被撤銷，舊 session 最長仍可能在 5 分鐘內有效。
 - 管理中心提供申請審核、案件處理、匿名意見更新及知識庫文章管理。
-- 管理 API 只接受同源請求，session cookie 設為 HttpOnly、Secure 及 SameSite=Lax。
+- 管理 API 只接受同源請求，session cookie 設為 HttpOnly、Secure 及 SameSite=Lax。每個 API 路由均在伺服器端檢查權限，前端隱藏介面不會取代後端授權。
+
+### 管理中心角色權限
+
+`ADMIN_ROLE_IDS` 保留為最高管理員角色，具備全部管理中心權限。需要分工時，可在 Cloudflare Worker Variables 設定以下可選角色 ID（多個 ID 用逗號分隔）：
+
+| Variable | 權限範圍 |
+| --- | --- |
+| `ADMIN_READ_ROLE_IDS` | 查看總覽及各管理資料列表；不包含修改權限 |
+| `ADMIN_AUDIT_ROLE_IDS` | 查看稽核紀錄 |
+| `ADMIN_APPLICATION_ROLE_IDS` | 查看及審核申請 |
+| `ADMIN_CASE_ROLE_IDS` | 查看案件、完整對話及處理案件 |
+| `ADMIN_SUGGESTION_ROLE_IDS` | 查看及處理匿名意見 |
+| `ADMIN_KNOWLEDGE_ROLE_IDS` | 查看、建立、編輯及封存知識庫文章 |
+
+細分角色只獲授權表格所列範圍；不同權限可分配予同一人。沒有任何授權角色的成員不能登入。若同時持有 `ADMIN_ROLE_IDS`，最高管理員權限優先。角色變更會在重新登入後生效；現有 session 最長 5 分鐘失效。
 
 ## 中文指令及使用指南
 - 指令、欄位名稱及選項已加入 Discord 繁體中文本地化；使用者的 Discord 介面設定為繁體中文時，指令選單會優先顯示中文名稱，程式內部仍使用原有英文識別名稱。
@@ -60,7 +75,7 @@ Discord 指令已整合為六個分類入口，避免在輸入 `/` 時一次顯�
 - 不使用 Message Content Intent。
 - 不將 Bot Token、OAuth Client Secret 或身份加密金鑰提交 Git；Public Key 是公開驗簽資料，已配置於 Worker variables。
 - 匿名身份披露只供獨立設定的最高權限角色使用，必須填寫理由並寫入獨立稽核表；不得宣稱絕對匿名。
-- 所有互動均限制於 `DISCORD_GUILD_ID` 指定伺服器；工作人員管理指令由後端檢查 `ADMIN_ROLE_IDS`，未設定名單時一律拒絕。
+- 所有互動均限制於 `DISCORD_GUILD_ID` 指定伺服器；工作人員管理指令由後端檢查 `ADMIN_ROLE_IDS`，未設定名單時一律拒絕。管理中心另支援上述細分角色權限，兩套權限互不自動授予。
 
 ## 目前驗收狀態
 本專案已部署至獨立 Worker，並已套用 D1 migrations。最近一次部署工作流程成功完成依賴安全審核、自動化測試、部署 preflight、資料庫遷移、Worker 部署、分類式 Slash Commands 註冊及健康檢查。

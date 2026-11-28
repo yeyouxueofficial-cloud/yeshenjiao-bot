@@ -365,3 +365,116 @@ test("OAuth callback rejects malformed token payloads without calling user endpo
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test("scoped dashboard roles can access only their assigned data domain", async () => {
+  const calls = [];
+  const DB = {
+    prepare(sql) {
+      calls.push(sql);
+      return {
+        bind() { return this; },
+        async first() {
+          if (sql.includes("admin_sessions")) return { user_id: "case-staff", roles_json: '["32345678901234567"]' };
+          return { count: 2 };
+        },
+        async all() { return { results: [{ id: "case-1" }] }; }
+      };
+    }
+  };
+  const env = { DB, ADMIN_CASE_ROLE_IDS: "32345678901234567" };
+  const caseResponse = await handleAdminRequest(new Request("https://worker.example/api/admin/cases", {
+    headers: { Cookie: "ys_admin_session=scoped-session" }
+  }), env);
+  assert.equal(caseResponse.status, 200);
+  assert.equal((await caseResponse.json()).items[0].id, "case-1");
+
+  const callsBeforeDeniedRequest = calls.length;
+  const applicationResponse = await handleAdminRequest(new Request("https://worker.example/api/admin/applications", {
+    headers: { Cookie: "ys_admin_session=scoped-session" }
+  }), env);
+  assert.equal(applicationResponse.status, 403);
+  assert.deepEqual(await applicationResponse.json(), { error: "forbidden" });
+  assert.equal(calls.length, callsBeforeDeniedRequest + 1);
+});
+
+test("legacy administrator roles retain full access while scoped roles cannot read the audit log", async () => {
+  const makeDb = rolesJson => ({
+    prepare(sql) { return {
+      bind() { return this; },
+      async first() {
+        if (sql.includes("admin_sessions")) return { user_id: "staff", roles_json: rolesJson };
+        return { count: 0 };
+      },
+      async all() { return { results: [] }; }
+    }; }
+  });
+  const scoped = await handleAdminRequest(new Request("https://worker.example/api/admin/audit", {
+    headers: { Cookie: "ys_admin_session=scoped" }
+  }), {
+    DB: makeDb('["42345678901234567"]'),
+    ADMIN_CASE_ROLE_IDS: "42345678901234567"
+  });
+  assert.equal(scoped.status, 403);
+
+  const owner = await handleAdminRequest(new Request("https://worker.example/api/admin/audit", {
+    headers: { Cookie: "ys_admin_session=owner" }
+  }), {
+    DB: makeDb('["52345678901234567"]'),
+    ADMIN_ROLE_IDS: "52345678901234567"
+  });
+  assert.equal(owner.status, 200);
+});
+
+
+test("read-only dashboard roles cannot perform mutations", async () => {
+  let batchCalls = 0;
+  const DB = {
+    prepare(sql) { return {
+      bind() { return this; },
+      async first() {
+        if (sql.includes("admin_sessions")) return { user_id: "reader", roles_json: '["62345678901234567"]' };
+        return { count: 0 };
+      },
+      async batch() { batchCalls++; return []; }
+    }; },
+    async batch() { batchCalls++; return []; }
+  };
+  const response = await handleAdminRequest(adminPost("/api/admin/applications/review", {
+    application_id: "app_1", status: "approved", note: ""
+  }), { DB, ADMIN_READ_ROLE_IDS: "62345678901234567" });
+  assert.equal(response.status, 403);
+  assert.equal(batchCalls, 0);
+});
+
+test("admin identity endpoint reports effective scoped permissions", async () => {
+  const DB = { prepare(sql) { return {
+    bind() { return this; },
+    async first() { return { user_id: "case-staff", roles_json: '["72345678901234567"]' }; }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/me", {
+    headers: { Cookie: "ys_admin_session=scoped-session" }
+  }), { DB, ADMIN_CASE_ROLE_IDS: "72345678901234567" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { user_id: "case-staff", permissions: ["cases"] });
+});
+
+
+test("deployment preflight validates optional granular admin role IDs", () => {
+  const errors = validateDeploymentConfig({
+    ADMIN_ROLE_IDS: "12345678901234567",
+    ADMIN_CASE_ROLE_IDS: "not-a-discord-role"
+  }, 'database_name = "yeshenjiao_bot"\nbinding = "DB"\ndatabase_id = "12345678-1234-1234-1234-123456789012"');
+  assert.ok(errors.includes("ADMIN_CASE_ROLE_IDS"));
+  assert.equal(errors.filter(error => error === "ADMIN_CASE_ROLE_IDS").length, 1);
+});
+
+
+test("dashboard client uses effective permissions to limit visible sections and writes", async () => {
+  const html = dashboardHtml();
+  assert.match(html, /currentPermissions=new Set\(\)/);
+  assert.match(html, /button\.hidden=!visible/);
+  assert.match(html, /if\(currentPermissions\.has\("read"\)\)tasks\.push\(loadOverview\(\)\)/);
+  assert.match(html, /applyWriteAccess\(\)/);
+  assert.match(html, /section\.querySelectorAll\("input:not\(\[type=search\]\),textarea,select"\)/);
+});

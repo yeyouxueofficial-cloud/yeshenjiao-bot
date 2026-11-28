@@ -24,7 +24,46 @@ const cookies = request => Object.fromEntries((request.headers.get("Cookie") || 
   const index = part.indexOf("=");
   return index < 0 ? ["", ""] : [part.slice(0, index).trim(), part.slice(index + 1).trim()];
 }).filter(([key]) => key));
-const allowedRoles = env => (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+const parseRoleIds = value => (value || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+const allowedRoles = env => parseRoleIds(env.ADMIN_ROLE_IDS);
+const ROLE_PERMISSION_ENV = Object.freeze({
+  read: "ADMIN_READ_ROLE_IDS",
+  audit: "ADMIN_AUDIT_ROLE_IDS",
+  applications: "ADMIN_APPLICATION_ROLE_IDS",
+  cases: "ADMIN_CASE_ROLE_IDS",
+  suggestions: "ADMIN_SUGGESTION_ROLE_IDS",
+  knowledge: "ADMIN_KNOWLEDGE_ROLE_IDS"
+});
+const configuredAdminRoles = env => [...new Set([
+  ...allowedRoles(env),
+  ...Object.values(ROLE_PERMISSION_ENV).flatMap(key => parseRoleIds(env[key]))
+])];
+const permissionFor = (method, path) => {
+  if (method === "GET" && path === "/api/admin/overview") return ["read"];
+  if (method === "GET" && path === "/api/admin/audit") return ["read", "audit"];
+  if (method === "GET" && path === "/api/admin/applications") return ["read", "applications"];
+  if (method === "POST" && path === "/api/admin/applications/review") return ["applications"];
+  if (method === "GET" && path === "/api/admin/cases") return ["read", "cases"];
+  if (method === "GET" && path === "/api/admin/cases/messages") return ["read", "cases"];
+  if (method === "POST" && path === "/api/admin/cases/update") return ["cases"];
+  if (method === "GET" && path === "/api/admin/suggestions") return ["read", "suggestions"];
+  if (method === "POST" && path === "/api/admin/suggestions/update") return ["suggestions"];
+  if (method === "GET" && path === "/api/admin/knowledge") return ["read", "knowledge"];
+  if (method === "POST" && ["/api/admin/knowledge/save", "/api/admin/knowledge/archive"].includes(path)) return ["knowledge"];
+  return [];
+};
+const effectivePermissions = (session, env) => {
+  if (session.roles.some(role => allowedRoles(env).includes(role))) {
+    return ["read", "audit", "applications", "cases", "suggestions", "knowledge", "admin"];
+  }
+  return Object.entries(ROLE_PERMISSION_ENV)
+    .filter(([, key]) => session.roles.some(role => parseRoleIds(env[key]).includes(role)))
+    .map(([permission]) => permission);
+};
+const hasPermission = (session, env, permissions) => {
+  if (session.roles.some(role => allowedRoles(env).includes(role))) return true;
+  return permissions.some(permission => session.roles.some(role => parseRoleIds(env[ROLE_PERMISSION_ENV[permission]]).includes(role)));
+};
 const pageArgs = (url, size = 50) => { const parsed = Number.parseInt(url.searchParams.get("page") || "1", 10); const page = Number.isFinite(parsed) ? Math.min(10000, Math.max(1, parsed)) : 1; return { page, size, offset: (page - 1) * size }; };
 
 async function sessionFor(request, env) {
@@ -35,7 +74,7 @@ async function sessionFor(request, env) {
   if (!row) return null;
   let roles = [];
   try { roles = JSON.parse(row.roles_json || "[]"); } catch { return null; }
-  if (!Array.isArray(roles) || !roles.some(role => allowedRoles(env).includes(role))) return null;
+  if (!Array.isArray(roles) || !roles.some(role => configuredAdminRoles(env).includes(role))) return null;
   return { userId: row.user_id, roles };
 }
 
@@ -51,8 +90,12 @@ async function parseBody(request) {
 async function api(request, env, url) {
   const session = await sessionFor(request, env);
   if (!session) return json({ error: "unauthorized" }, 401);
+  const requiredPermissions = permissionFor(request.method, url.pathname);
+  if (requiredPermissions.length && !hasPermission(session, env, requiredPermissions)) {
+    return json({ error: "forbidden" }, 403);
+  }
   if (request.method === "GET" && url.pathname === "/api/admin/me") {
-    return json({ user_id: session.userId });
+    return json({ user_id: session.userId, permissions: effectivePermissions(session, env) });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/overview") {
     const [applications, cases, suggestions, articles] = await Promise.all([
@@ -293,7 +336,7 @@ export async function handleAdminRequest(request, env) {
     if (typeof user?.id !== "string" || !Array.isArray(member?.roles)) {
       return redirect("/admin?error=guild_access", { "Set-Cookie": clearState });
     }
-    const allowed = allowedRoles(env);
+    const allowed = configuredAdminRoles(env);
     if (!allowed.length || !(member.roles || []).some(role => allowed.includes(role))) return redirect("/admin?error=forbidden", { "Set-Cookie": clearState });
     await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')").run();
     const sessionToken = randomToken(32);
