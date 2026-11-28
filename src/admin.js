@@ -244,7 +244,7 @@ async function api(request, env, url) {
       env.DB.prepare("INSERT INTO suggestion_events (id, guild_id, suggestion_id, actor_id, event_type, note) SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0")
         .bind(makeId("sge"), session.guildId, id, session.userId, status, publicReply),
       env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'suggestion.updated', 'suggestion', ?, ? WHERE changes() > 0")
-        .bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
+        .bind(makeId("aud"), session.guildId, session.userId, id, JSON.stringify({ status, source: "dashboard" }))
     ]);
     if (!result?.[0]?.meta?.changes) return json({ error: "not_found" }, 404);
     return json({ ok: true });
@@ -254,7 +254,7 @@ async function api(request, env, url) {
     const body = await parseBody(request);
     const id = safeText(body?.article_id, 64).trim();
     if (!id) return json({ error: "invalid_input" }, 400);
-    const current = await env.DB.prepare("SELECT id FROM knowledge_articles WHERE id=? AND guild_id=? AND status!='archived'").bind(id).first();
+    const current = await env.DB.prepare("SELECT id FROM knowledge_articles WHERE id=? AND guild_id=? AND status!='archived'").bind(id, session.guildId).first();
     if (!current) return json({ error: "not_found_or_archived" }, 404);
     await env.DB.batch([
       env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status!='archived'")
@@ -285,7 +285,7 @@ async function api(request, env, url) {
     const action = id ? "knowledge_article.updated" : "knowledge_article.created";
     const statements = [];
     if (id) {
-      const current = await env.DB.prepare("SELECT id FROM knowledge_articles WHERE id=? AND guild_id=? AND status!='archived'").bind(id).first();
+      const current = await env.DB.prepare("SELECT id FROM knowledge_articles WHERE id=? AND guild_id=? AND status!='archived'").bind(id, session.guildId).first();
       if (!current) return json({ error: "not_found" }, 404);
       statements.push(env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status!='archived'")
         .bind(category, title, text, JSON.stringify(roles), session.userId, id, session.guildId));
@@ -392,10 +392,10 @@ export async function handleAdminRequest(request, env) {
     const sessionToken = randomToken(32);
     const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO admin_sessions (session_hash, user_id, roles_json, expires_at) VALUES (?, ?, ?, ?)")
-        .bind(await sha256(sessionToken), user.id, JSON.stringify(member.roles || []), expiresAt),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'dashboard.login', 'admin_session', ?, ?)")
-        .bind(makeId("aud"), user.id, user.id, JSON.stringify({ source: "discord_oauth" }))
+      env.DB.prepare("INSERT INTO admin_sessions (session_hash, guild_id, user_id, roles_json, expires_at) VALUES (?, ?, ?, ?, ?)")
+        .bind(await sha256(sessionToken), env.DISCORD_GUILD_ID, user.id, JSON.stringify(member.roles || []), expiresAt),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'dashboard.login', 'admin_session', ?, ?)")
+        .bind(makeId("aud"), env.DISCORD_GUILD_ID, user.id, user.id, JSON.stringify({ source: "discord_oauth" }))
     ]);
     return redirect("/dashboard", { "Set-Cookie": [clearState, cookie("ys_admin_session", sessionToken, SESSION_SECONDS)] });
   }
@@ -404,15 +404,15 @@ export async function handleAdminRequest(request, env) {
     const token = cookies(request).ys_admin_session;
     if (token && env.DB) {
       const hash = await sha256(token);
-      const session = await env.DB.prepare("SELECT user_id FROM admin_sessions WHERE session_hash=?").bind(hash).first();
+      const session = await env.DB.prepare("SELECT user_id FROM admin_sessions WHERE session_hash=? AND guild_id=?").bind(hash, env.DISCORD_GUILD_ID).first();
       if (session?.user_id) {
         await env.DB.batch([
-          env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(hash),
-          env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'dashboard.logout', 'admin_session', ?, ?)")
-            .bind(makeId("aud"), session.user_id, session.user_id, JSON.stringify({ source: "dashboard" }))
+          env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=? AND guild_id=?").bind(hash, env.DISCORD_GUILD_ID),
+          env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'dashboard.logout', 'admin_session', ?, ?)")
+            .bind(makeId("aud"), env.DISCORD_GUILD_ID, session.user_id, session.user_id, JSON.stringify({ source: "dashboard" }))
         ]);
       } else {
-        await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(hash).run();
+        await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=? AND guild_id=?").bind(hash, env.DISCORD_GUILD_ID).run();
       }
     }
     return redirect("/dashboard", { "Set-Cookie": cookie("ys_admin_session", "", 0) });
