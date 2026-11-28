@@ -3,6 +3,7 @@ import { handleModerationCommand } from "./moderation.js";
 import { discordApiFetch } from "./discord-api.js";
 import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "./support-tickets.js";
 import { consumeRateLimit } from "./rate-limits.js";
+import { canManageModule, getGuildSettings, hasGuildRole } from "./guild-config.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -33,7 +34,9 @@ function hasD1First(env) {
   try { return typeof env.DB.prepare("SELECT 1").first === "function"; } catch { return false; }
 }
 
-function isStaff(interaction, env) {
+function isStaff(interaction, env, guildSettings = null) {
+  if (guildSettings) return canManageModule(interaction, guildSettings, "staff_role_ids_json");
+  // Temporary compatibility for the two existing Guilds while public tenant rollout is gated.
   const allowed = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(Boolean);
   const roles = interaction.member?.roles || [];
   return allowed.length > 0 && roles.some(role => allowed.includes(role));
@@ -115,6 +118,7 @@ async function encryptIdentity(userId, env) {
 }
 
 async function handleApplicationModalSubmit(interaction, env, userId) {
+  const guildId = interaction.guild_id;
   const customId = safeText(interaction.data?.custom_id, 100);
   if (!customId.startsWith("apply:")) return reply("無法識別這份表單，請重新使用 /apply。");
   const formKey = customId.slice(6);
@@ -159,7 +163,7 @@ export async function handleInteraction(interaction, env, ctx) {
       const limit = await consumeRateLimit(env, "discord-modal", interaction.guild_id + ":" + userId, 10, 60);
       if (!limit.allowed) return reply(`表單提交過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
     }
-    if (isSupportGuild) return handleSupportTicketModalSubmit(interaction, env, userId);
+    if (isSupportGuild) return handleSupportTicketModalSubmit(interaction, env, userId, guildSettings);
     return handleApplicationModalSubmit(interaction, env, userId);
   }
   const command = getCommandData(interaction);
@@ -170,6 +174,8 @@ export async function handleInteraction(interaction, env, ctx) {
     timeout: "mod-timeout", warn: "mod-warn"
   };
   const moderationCommand = moderationAliases[name] || name;
+  let guildSettings = null;
+  try { guildSettings = await getGuildSettings(env.DB, interaction.guild_id); } catch {}
   // The official support server is deliberately isolated from the legacy
   // single-guild data model. Only stateless public commands are enabled here.
   if (isSupportGuild) {
@@ -189,7 +195,7 @@ export async function handleInteraction(interaction, env, ctx) {
       "支援案件按伺服器範圍獨立記錄；主社群的申請、匿名意見及管理指令不會在此伺服器執行。\n" +
       "尚未列出的管理功能暫未開放，請使用 `/support` 聯絡團隊。"
     ].join("\n"));
-    if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"].includes(name)) return handleSupportTicketCommand(interaction, env, name, o, userId);
+    if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"].includes(name)) return handleSupportTicketCommand(interaction, env, name, o, userId, guildSettings);
     if (name === "support") return embedReply("夜神｜取得支援", [
       "請先在「🙋｜使用者提問」描述問題。",
       "如遇程式錯誤，請使用「🐛｜錯誤回報」並附上重現步驟。",
@@ -209,7 +215,7 @@ export async function handleInteraction(interaction, env, ctx) {
     "case-queue", "case-update",
     "suggest-queue", "suggest-update"
   ]);
-  if (staffCommands.has(name) && !isStaff(interaction, env)) {
+  if (staffCommands.has(name) && !isStaff(interaction, env, guildSettings)) {
     return reply("你沒有權限使用這項工作人員功能。");
   }
 
@@ -218,12 +224,12 @@ export async function handleInteraction(interaction, env, ctx) {
     if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
   }
 
-  if (moderationCommand.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, moderationCommand, o, userId));
+  if (moderationCommand.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, moderationCommand, o, userId, guildSettings));
 
   if (name === "ping") return reply("🏓 夜神運作正常。");
 
   if (name === "message-send") return deferSlowCommand(interaction, env, ctx, async () => {
-    if (!isStaff(interaction, env)) return reply("你沒有權限使用發送訊息功能。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限使用發送訊息功能。");
     const channelId = safeText(o.channel, 20).trim();
     const content = safeText(o.content, 6000).trim();
     const useEmbed = o.embed === true;
@@ -301,7 +307,7 @@ export async function handleInteraction(interaction, env, ctx) {
   ].join("\n"));
 
   if (name === "kb-create") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限編輯知識庫。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限編輯知識庫。");
     const category = safeText(o.category, 40).trim();
     const title = safeText(o.title, 100).trim();
     const body = safeText(o.body, 1700).trim();
@@ -320,7 +326,7 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "kb-edit") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限編輯知識庫。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限編輯知識庫。");
     const id = safeText(o.article_id, 64).trim();
     const category = safeText(o.category, 40).trim();
     const title = safeText(o.title, 100).trim();
@@ -344,7 +350,7 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "kb-archive") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限管理知識庫。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限管理知識庫。");
     const id = safeText(o.article_id, 64).trim();
     const results = await env.DB.batch([
       env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
@@ -373,7 +379,7 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "form-create") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限建立申請表。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限建立申請表。");
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
     const title = safeText(o.title, 100).trim();
     const description = safeText(o.description || "", 300).trim();
@@ -400,7 +406,7 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "form-edit") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限編輯申請表。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限編輯申請表。");
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
     const title = safeText(o.title, 100).trim();
     const description = safeText(o.description || "", 300).trim();
@@ -424,7 +430,7 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "form-toggle") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限管理申請表。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限管理申請表。");
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
     const enabled = o.enabled === "on" ? 1 : 0;
     const results = await env.DB.batch([
@@ -466,7 +472,7 @@ export async function handleInteraction(interaction, env, ctx) {
     const id = safeText(o.application_id, 64).trim();
     const item = await env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at, updated_at FROM applications WHERE id=?")
       .bind(id).first();
-    if (!item || (item.applicant_id !== userId && !isStaff(interaction, env))) return reply("找不到你有權查看的申請紀錄。");
+    if (!item || (item.applicant_id !== userId && !isStaff(interaction, env, guildSettings))) return reply("找不到你有權查看的申請紀錄。");
     let answers = {};
     try { answers = JSON.parse(item.answers_json || "{}"); } catch { answers = {}; }
     const answerText = Object.values(answers).map(value => `• ${safeText(value.label || "欄位", 45)}：${safeText(value.value || "", 450)}`).join("\n");
@@ -477,14 +483,14 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "application-queue") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限查看申請列表。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限查看申請列表。");
     const rows = await env.DB.prepare("SELECT id, applicant_id, form_key, status, created_at FROM applications WHERE status IN ('pending','reviewing','needs_info') ORDER BY created_at ASC LIMIT 15").all();
     if (!rows.results?.length) return reply("目前沒有待處理申請。");
     return embedReply("待處理申請", rows.results.map(row => `**${row.id}**｜${row.form_key}｜<@${row.applicant_id}>｜${row.status}｜${String(row.created_at).slice(0, 10)}`).join("\n"));
   }
 
   if (name === "application-review") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限執行申請審核。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限執行申請審核。");
     const id = safeText(o.application_id, 64).trim();
     const action = safeText(o.action, 20).trim();
     const note = safeText(o.note || "", 500).trim();
@@ -552,7 +558,7 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "case-staff-view") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限查看工作人員案件紀錄。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限查看工作人員案件紀錄。");
     const id = safeText(o.case_id, 64).trim();
     const item = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE id=?").bind(id).first();
     if (!item) return reply("找不到該服務案件。");
@@ -563,14 +569,14 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "case-queue") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限查看工作人員案件列表。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限查看工作人員案件列表。");
     const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE status NOT IN ('resolved','closed') ORDER BY updated_at ASC LIMIT 10").all();
     if (!rows.results?.length) return reply("目前沒有待處理案件。");
     return embedReply("待處理服務案件", rows.results.map(r => `**${r.id}**｜${safeText(r.category,25)}｜${safeText(r.subject,55)}｜${r.status}`).join("\n"));
   }
 
   if (name === "case-update") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限更新服務案件。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限更新服務案件。");
     const id = safeText(o.case_id, 64).trim();
     const status = safeText(o.status, 24).trim();
     const note = safeText(o.reply || "", 1000).trim();
@@ -617,14 +623,14 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "suggest-queue") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限查看意見箱。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限查看意見箱。");
     const rows = await env.DB.prepare("SELECT id, category, body, status, created_at FROM suggestions ORDER BY created_at DESC LIMIT 8").all();
     if (!rows.results?.length) return reply("目前沒有意見紀錄。");
     return embedReply("匿名意見列表", rows.results.map(r => `**${r.id}｜${safeText(r.category,30)}｜${r.status}**\n${safeText(r.body,180)}\n<${String(r.created_at).slice(0,10)}>`).join("\n\n"));
   }
 
   if (name === "suggest-update") {
-    if (!isStaff(interaction, env)) return reply("你沒有權限處理意見。");
+    if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限處理意見。");
     const id = safeText(o.suggestion_id, 64).trim();
     const status = safeText(o.status, 24).trim();
     const publicReply = safeText(o.public_reply || "", 500).trim();
