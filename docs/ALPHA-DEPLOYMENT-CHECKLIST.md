@@ -8,6 +8,8 @@
 - [ ] 已準備 Discord Application、Bot Token、Public Key、Client Secret
 - [ ] 已確認目標 Discord Guild ID
 - [ ] 已確認最高管理員身分組 ID（`ADMIN_ROLE_IDS`）
+- [ ] 已確認官方支援工作人員身分組 ID（`SUPPORT_STAFF_ROLE_IDS`；建議使用穩定 ID）
+- [ ] 已確認支援案件分類 ID（`SUPPORT_CATEGORY_ID`；建議使用穩定 ID）
 - [ ] 如需分工，已確認唯讀及各模組管理角色 ID（`ADMIN_READ_ROLE_IDS`、`ADMIN_AUDIT_ROLE_IDS`、`ADMIN_APPLICATION_ROLE_IDS`、`ADMIN_CASE_ROLE_IDS`、`ADMIN_SUGGESTION_ROLE_IDS`、`ADMIN_KNOWLEDGE_ROLE_IDS`）
 - [ ] 已確認最高權限身份披露身分組 ID（`IDENTITY_DISCLOSURE_ROLE_IDS`）
 - [ ] 已確認 Cloudflare 帳戶可部署 Worker，並可存取既有獨立 D1
@@ -42,6 +44,8 @@ Worker variables（可在 Cloudflare Dashboard 的 Worker Settings → Variables
 - `ADMIN_ROLE_IDS`（最高管理員；多個身分組以逗號分隔）
 - `ADMIN_READ_ROLE_IDS`、`ADMIN_AUDIT_ROLE_IDS`、`ADMIN_APPLICATION_ROLE_IDS`、`ADMIN_CASE_ROLE_IDS`、`ADMIN_SUGGESTION_ROLE_IDS`、`ADMIN_KNOWLEDGE_ROLE_IDS`（可選；按模組授權，詳見 `docs/SETUP.md`）
 - `IDENTITY_DISCLOSURE_ROLE_IDS`（多個最高權限身分組以逗號分隔）
+- `SUPPORT_STAFF_ROLE_IDS`（可選；官方支援工作人員身分組 ID，以逗號分隔；留空才使用名稱後備辨識）
+- `SUPPORT_CATEGORY_ID`（可選；官方支援案件分類 ID；留空才使用名稱後備辨識）
 - `DISCORD_CLIENT_ID`（必須與 `DISCORD_APPLICATION_ID` 相同）
 - `DASHBOARD_REDIRECT_URI`（`https://bot.yeshenstudio.workers.dev/auth/callback`）
 
@@ -120,6 +124,7 @@ npm run commands:register
 - [ ] `/狀態` 能正常回覆
 - [ ] 非指定伺服器的互動會被拒絕
 - [ ] 一般成員無法執行工作人員指令
+- [ ] 工作人員角色或案件分類改名後，已配置的 ID 仍能正常運作；錯誤或不存在的 ID 必須拒絕操作
 - [ ] 一般管理員無法使用 `/suggest-disclose`
 - [ ] 成員可建立申請、案件及匿名意見
 - [ ] 成員只能查閱自己的申請、案件及匿名意見狀態

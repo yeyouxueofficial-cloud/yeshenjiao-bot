@@ -88,3 +88,30 @@ test("the user-facing /狀態 command stays mapped to the fast ping handler", as
   assert.match(dispatcher, /\["ping", "help", "support", "apply", "ticket-open"\]/);
   assert.match(handler, /if \(name === "ping"\) return reply\("🏓 夜神運作正常。"\)/);
 });
+
+
+test("deployment preflight validates optional support role and category IDs", () => {
+  const env = {
+    DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
+    DISCORD_BOT_TOKEN: "token",
+    DISCORD_APPLICATION_ID: "12345678901234567",
+    DISCORD_CLIENT_ID: "12345678901234567",
+    DISCORD_CLIENT_SECRET: "secret",
+    DISCORD_GUILD_ID: "32345678901234567",
+    SUPPORT_GUILD_ID: "62345678901234567",
+    ADMIN_ROLE_IDS: "42345678901234567",
+    IDENTITY_DISCLOSURE_ROLE_IDS: "52345678901234567",
+    SUPPORT_STAFF_ROLE_IDS: "12345678901234567,invalid",
+    SUPPORT_CATEGORY_ID: "not-a-snowflake",
+    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
+    SUGGESTION_IDENTITY_KEY: Buffer.alloc(32, 1).toString("base64")
+  };
+  const config = '[ [d1_databases] ]\ndatabase_name = "yeshenjiao_bot"\nbinding = "DB"\ndatabase_id = "123e4567-e89b-12d3-a456-426614174000"';
+  const errors = validateDeploymentConfig(env, config);
+  assert.ok(errors.includes("SUPPORT_STAFF_ROLE_IDS"));
+  assert.ok(errors.includes("SUPPORT_CATEGORY_ID"));
+  env.SUPPORT_STAFF_ROLE_IDS = "12345678901234567,22345678901234567";
+  env.SUPPORT_CATEGORY_ID = "32345678901234567";
+  assert.ok(!validateDeploymentConfig(env, config).includes("SUPPORT_STAFF_ROLE_IDS"));
+  assert.ok(!validateDeploymentConfig(env, config).includes("SUPPORT_CATEGORY_ID"));
+});
