@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to 夜神小助手 are documented here. This project is currently deployed as an Alpha; a version label does not imply that every feature has completed live Discord acceptance.
+
+## [0.2.0-alpha.1] - 2026-11-28
+
+### Added
+- Granular dashboard permissions for read-only access, audit review, applications, support cases, suggestions and knowledge-base management.
+- Role-aware dashboard navigation and controls; server-side API authorization remains authoritative.
+- Deployment preflight validation for optional scoped administrator role IDs.
+
+### Improved
+- Support-ticket priority and closure transitions now use conditional database updates.
+- Ticket audit events are written only when the corresponding state transition succeeds.
+- Concurrent ticket operations return a conflict response rather than reporting a false success.
+
+### Security and compatibility
+- Existing ADMIN_ROLE_IDS remains the full-access administrator role.
+- Existing deployments keep their current access model until optional scoped role variables are configured.
+- No D1 schema migration or production data rewrite is required for these changes.
