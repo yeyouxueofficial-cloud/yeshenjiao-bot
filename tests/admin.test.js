@@ -17,8 +17,8 @@ test("case and suggestion status selectors preserve API values and show localize
   assert.ok(html.includes(">'+statusName(st)+'</option>'"));
 });
 
-test("admin dashboard is served with restrictive security headers", async () => {
-  const response = await handleAdminRequest(new Request("https://worker.example/admin"), {});
+test("admin dashboard is served at /dashboard with restrictive security headers", async () => {
+  const response = await handleAdminRequest(new Request("https://worker.example/dashboard"), {});
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type"), /text\/html/);
   const policy = response.headers.get("content-security-policy");
@@ -32,6 +32,12 @@ test("admin dashboard is served with restrictive security headers", async () => 
   assert.match(html, /使用 Discord 登入/);
   assert.match(html, new RegExp('<script nonce="' + nonce + '">'));
   assert.match(html, new RegExp('<style nonce="' + nonce + '">'));
+});
+
+test("legacy /admin URL redirects to /dashboard and preserves query parameters", async () => {
+  const response = await handleAdminRequest(new Request("https://worker.example/admin?error=oauth_state"), {});
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), "/dashboard?error=oauth_state");
 });
 
 test("admin login creates an OAuth state cookie and uses the configured redirect", async () => {
@@ -245,9 +251,10 @@ test("deployment preflight accepts a complete isolated bot configuration", () =>
 });
 
 test("deployment preflight reports placeholders and malformed role IDs", () => {
-  const errors = validateDeploymentConfig({ ADMIN_ROLE_IDS: "not-a-role" }, 'database_id = "REPLACE_WITH_NEW_BOT_D1_DATABASE_ID"');
+  const errors = validateDeploymentConfig({ ADMIN_ROLE_IDS: "not-a-role", MODERATOR_ROLE_IDS: "invalid-role" }, 'database_id = "REPLACE_WITH_NEW_BOT_D1_DATABASE_ID"');
   assert.ok(errors.includes("wrangler.toml:database_id"));
   assert.ok(errors.includes("ADMIN_ROLE_IDS"));
+  assert.ok(errors.includes("MODERATOR_ROLE_IDS"));
   assert.ok(errors.includes("IDENTITY_DISCLOSURE_ROLE_IDS"));
   assert.ok(errors.includes("SUGGESTION_IDENTITY_KEY"));
 });
