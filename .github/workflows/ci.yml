@@ -21,6 +21,8 @@ jobs:
       - run: npm audit --audit-level=high
       - run: node --check scripts/register-commands.mjs
       - run: node --check scripts/register-support-commands.mjs
+      - run: node --check scripts/bootstrap-support-server.mjs
+      - run: bash -n scripts/ci-failure-diagnostics.sh
       - run: node --check src/support-tickets.js
       - run: node --check src/discord-api.js
       - run: node --check src/rate-limits.js
