@@ -353,10 +353,10 @@ export async function handleInteraction(interaction, env, ctx) {
     if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限管理知識庫。");
     const id = safeText(o.article_id, 64).trim();
     const results = await env.DB.batch([
-      env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
+      env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status!='archived'")
         .bind(userId, id, interaction.guild_id),
       env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND guild_id=? AND status='archived' AND updated_by=?)")
-        .bind(makeId("aud"), userId, id, id, userId)
+        .bind(makeId("aud"), interaction.guild_id, userId, id, id, interaction.guild_id, userId)
     ]);
     if (!results[0]?.meta?.changes) return reply("找不到文章，或文章已封存。");
     return reply("文章已封存。");
