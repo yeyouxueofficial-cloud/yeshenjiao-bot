@@ -2,6 +2,16 @@
 
 All notable changes to 夜神小助手 are documented here. This project is currently deployed as an Alpha; a version label does not imply that every feature has completed live Discord acceptance.
 
+## [0.2.0-alpha.5] - 2026-11-28
+
+### Added
+- Staff-only `/案件隊列` command for the official support server, with priority ordering, a 10-ticket limit and data-minimized output.
+- Stable Discord role and category ID configuration for support staff authorization and ticket placement.
+- Bootstrap workflow output for the actual support role IDs and ticket category ID; those IDs are now configured in `wrangler.toml`.
+
+### Compatibility
+- Existing name-based fallback remains available only when the optional ID settings are empty; current production configuration uses stable IDs.
+
 ## [0.2.0-alpha.4] - 2026-11-28
 
 ### Security
