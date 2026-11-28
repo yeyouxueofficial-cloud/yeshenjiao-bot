@@ -84,12 +84,12 @@ function initTheme(){
 let currentPermissions=new Set();
 const canSee=section=>currentPermissions.has("read")||currentPermissions.has(section);
 function applyWriteAccess(){
-  const domains=[["applications","[data-review]"],["cases","[data-case], [data-case-messages]"],["suggestions","[data-suggest]"],["knowledge","[data-edit-kb], [data-archive-kb]"]];
+  const domains=[["applications","[data-review]"],["cases","[data-case]"],["suggestions","[data-suggest]"],["knowledge","[data-edit-kb], [data-archive-kb]"]];
   for(const [permission,selector] of domains){
     const allowed=currentPermissions.has(permission);
     document.querySelectorAll(selector).forEach(button=>button.hidden=!allowed);
     const section=$(permission);
-    if(section)section.querySelectorAll("input,textarea,select").forEach(control=>{control.disabled=!allowed;});
+    if(section)section.querySelectorAll("input:not([type=search]),textarea,select").forEach(control=>{control.disabled=!allowed;});
   }
   $("knowledgeForm").hidden=!currentPermissions.has("knowledge");
 }
