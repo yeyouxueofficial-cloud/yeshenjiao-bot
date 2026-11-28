@@ -89,7 +89,7 @@ test("tenant initialization creates one isolated settings, installation and free
         sql, args: [],
         bind(...args) {
           this.args = args;
-          if (!sql.startsWith("SELECT * FROM guild_settings")) statements.push({ sql, args });
+          if (!sql.startsWith("SELECT * FROM guild_settings")) this.args = args;
           return this;
         },
         async first() { return created ? { guild_id: "82345678901234567", setup_state: "needs_setup" } : null; },
