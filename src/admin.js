@@ -186,12 +186,12 @@ async function api(request, env, url) {
     // Claim the transition atomically: concurrent moderators cannot create duplicate
     // review events or audit records for a terminal application.
     const results = await env.DB.batch([
-      env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status NOT IN ('approved','rejected','withdrawn')")
-        .bind(status, session.userId, note, id),
-      env.DB.prepare("INSERT INTO application_events (id, application_id, actor_id, event_type, note) SELECT ?, ?, ?, ?, ? WHERE changes() > 0")
-        .bind(makeId("ape"), id, session.userId, status, note),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'application.reviewed', 'application', ?, ? WHERE changes() > 0")
-        .bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
+      env.DB.prepare("UPDATE applications SET status=?, reviewer_id=?, review_note=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND id=? AND status NOT IN ('approved','rejected','withdrawn')")
+        .bind(status, session.userId, note, session.guildId, id),
+      env.DB.prepare("INSERT INTO application_events (id, guild_id, application_id, actor_id, event_type, note) SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0")
+        .bind(makeId("ape"), session.guildId, id, session.userId, status, note),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'application.reviewed', 'application', ?, ? WHERE changes() > 0")
+        .bind(makeId("aud"), session.guildId, session.userId, id, JSON.stringify({ status, source: "dashboard" }))
     ]);
     if (!results?.[0]?.meta?.changes) return json({ error: "not_found_or_closed" }, 404);
     return json({ ok: true });
@@ -212,14 +212,14 @@ async function api(request, env, url) {
     const reply = safeText(body?.reply || "", 1000).trim();
     const internalNote = safeText(body?.internal_note || "", 1000).trim();
     if (!id || !["open", "in_progress", "waiting_member", "resolved", "closed"].includes(status)) return json({ error: "invalid_input" }, 400);
-    const exists = await env.DB.prepare("SELECT id FROM service_cases WHERE id=?").bind(id).first();
+    const exists = await env.DB.prepare("SELECT id FROM service_cases WHERE id=? AND guild_id=?").bind(id, session.guildId).first();
     if (!exists) return json({ error: "not_found" }, 404);
     const statements = [
-      env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status, session.userId, id)
+      env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND id=?").bind(status, session.userId, session.guildId, id)
     ];
-    if (reply) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) SELECT ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=?)").bind(makeId("cmsg"), id, session.userId, reply, id));
-    if (internalNote) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) SELECT ?, ?, ?, ?, 1 WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=?)").bind(makeId("cmsg"), id, session.userId, internalNote, id));
-    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'case.updated', 'service_case', ?, ? WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=?)").bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard", hasPublicReply: Boolean(reply), hasInternalNote: Boolean(internalNote) }), id));
+    if (reply) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, guild_id, case_id, author_id, body, internal) SELECT ?, ?, ?, ?, ?, 0 WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=? AND guild_id=?)").bind(makeId("cmsg"), session.guildId, id, session.userId, reply, id, session.guildId));
+    if (internalNote) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, guild_id, case_id, author_id, body, internal) SELECT ?, ?, ?, ?, ?, 1 WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=? AND guild_id=?)").bind(makeId("cmsg"), session.guildId, id, session.userId, internalNote, id, session.guildId));
+    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'case.updated', 'service_case', ?, ? WHERE EXISTS (SELECT 1 FROM service_cases WHERE id=? AND guild_id=?)").bind(makeId("aud"), session.guildId, session.userId, id, JSON.stringify({ status, source: "dashboard", hasPublicReply: Boolean(reply), hasInternalNote: Boolean(internalNote) }), id, session.guildId));
     const results = await env.DB.batch(statements);
     if (!results?.[0]?.meta?.changes) return json({ error: "not_found" }, 404);
     return json({ ok: true });
@@ -240,10 +240,10 @@ async function api(request, env, url) {
     const publicReply = safeText(body?.public_reply || "", 500).trim();
     if (!id || !["received", "reviewing", "planned", "declined", "completed"].includes(status)) return json({ error: "invalid_input" }, 400);
     const result = await env.DB.batch([
-      env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?").bind(status, publicReply || null, id),
-      env.DB.prepare("INSERT INTO suggestion_events (id, suggestion_id, actor_id, event_type, note) SELECT ?, ?, ?, ?, ? WHERE changes() > 0")
-        .bind(makeId("sge"), id, session.userId, status, publicReply),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'suggestion.updated', 'suggestion', ?, ? WHERE changes() > 0")
+      env.DB.prepare("UPDATE suggestions SET status=?, public_reply=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND id=?").bind(status, publicReply || null, session.guildId, id),
+      env.DB.prepare("INSERT INTO suggestion_events (id, guild_id, suggestion_id, actor_id, event_type, note) SELECT ?, ?, ?, ?, ?, ? WHERE changes() > 0")
+        .bind(makeId("sge"), session.guildId, id, session.userId, status, publicReply),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'suggestion.updated', 'suggestion', ?, ? WHERE changes() > 0")
         .bind(makeId("aud"), session.userId, id, JSON.stringify({ status, source: "dashboard" }))
     ]);
     if (!result?.[0]?.meta?.changes) return json({ error: "not_found" }, 404);
@@ -254,13 +254,13 @@ async function api(request, env, url) {
     const body = await parseBody(request);
     const id = safeText(body?.article_id, 64).trim();
     if (!id) return json({ error: "invalid_input" }, 400);
-    const current = await env.DB.prepare("SELECT id FROM knowledge_articles WHERE id=? AND status!='archived'").bind(id).first();
+    const current = await env.DB.prepare("SELECT id FROM knowledge_articles WHERE id=? AND guild_id=? AND status!='archived'").bind(id).first();
     if (!current) return json({ error: "not_found_or_archived" }, 404);
     await env.DB.batch([
-      env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
-        .bind(session.userId, id),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, ? WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status='archived' AND updated_by=?)")
-        .bind(makeId("aud"), session.userId, id, JSON.stringify({ source: "dashboard" }), id, session.userId)
+      env.DB.prepare("UPDATE knowledge_articles SET status='archived', updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status!='archived'")
+        .bind(session.userId, id, session.guildId),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'knowledge_article.archived', 'knowledge_article', ?, ? WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND guild_id=? AND status='archived' AND updated_by=?)")
+        .bind(makeId("aud"), session.guildId, session.userId, id, JSON.stringify({ source: "dashboard" }), id, session.guildId, session.userId)
     ]);
     return json({ ok: true });
   }
@@ -285,17 +285,17 @@ async function api(request, env, url) {
     const action = id ? "knowledge_article.updated" : "knowledge_article.created";
     const statements = [];
     if (id) {
-      const current = await env.DB.prepare("SELECT id FROM knowledge_articles WHERE id=? AND status!='archived'").bind(id).first();
+      const current = await env.DB.prepare("SELECT id FROM knowledge_articles WHERE id=? AND guild_id=? AND status!='archived'").bind(id).first();
       if (!current) return json({ error: "not_found" }, 404);
-      statements.push(env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND status!='archived'")
-        .bind(category, title, text, JSON.stringify(roles), session.userId, id));
+      statements.push(env.DB.prepare("UPDATE knowledge_articles SET category=?, title=?, body=?, visibility_role_ids_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status!='archived'")
+        .bind(category, title, text, JSON.stringify(roles), session.userId, id, session.guildId));
     } else {
       articleId = makeId("kb");
-      statements.push(env.DB.prepare("INSERT INTO knowledge_articles (id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .bind(articleId, category, title, text, JSON.stringify(roles), session.userId, session.userId));
+      statements.push(env.DB.prepare("INSERT INTO knowledge_articles (id, guild_id, category, title, body, visibility_role_ids_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(articleId, session.guildId, category, title, text, JSON.stringify(roles), session.userId, session.userId));
     }
-    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'knowledge_article', ?, ? WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND status!='archived' AND updated_by=?)")
-      .bind(makeId("aud"), session.userId, action, articleId, JSON.stringify({ source: "dashboard" }), articleId, session.userId));
+    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, ?, 'knowledge_article', ?, ? WHERE changes() > 0 AND EXISTS (SELECT 1 FROM knowledge_articles WHERE id=? AND guild_id=? AND status!='archived' AND updated_by=?)")
+      .bind(makeId("aud"), session.guildId, session.userId, action, articleId, JSON.stringify({ source: "dashboard" }), articleId, session.guildId, session.userId));
     await env.DB.batch(statements);
     return json({ ok: true });
   }
