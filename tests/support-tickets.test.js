@@ -337,3 +337,55 @@ test("concurrent ticket submission loses the atomic reservation without creating
     assert.equal(writes.filter(x => x.sql.includes("INSERT INTO support_tickets")).length, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("support ticket creation uses stable Discord role and category IDs after display names change", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests = [];
+  const staffRoleId = "12345678901234567";
+  const categoryId = "22345678901234567";
+  globalThis.fetch = async (url, options = {}) => {
+    const path = new URL(String(url)).pathname;
+    requests.push({ path, method: options.method || "GET", body: options.body ? JSON.parse(options.body) : null });
+    if (path.endsWith("/roles")) return Response.json([
+      { id: staffRoleId, name: "renamed-support-role" },
+      { id: "bot-role", name: "夜神" }
+    ]);
+    if (path.endsWith("/channels") && (options.method || "GET") === "GET") return Response.json([
+      { id: categoryId, type: 4, name: "renamed-ticket-category" }
+    ]);
+    if (path.endsWith("/users/@me")) return Response.json({ id: "bot-user" });
+    if (path.endsWith("/members/bot-user")) return Response.json({ roles: ["bot-role"] });
+    if (path.endsWith("/channels") && options.method === "POST") return Response.json({ id: "ticket-channel", name: "ticket-654321" });
+    if (path.endsWith("/messages") && options.method === "POST") return Response.json({ id: "message-2" });
+    throw new Error("Unexpected Discord request: " + options.method + " " + url);
+  };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [], bind(...args) { this.args = args; return this; },
+      async first() {
+        if (sql.includes("SELECT id, status FROM support_tickets")) return null;
+        if (sql.includes("INSERT INTO rate_limits")) {
+          const now = Math.floor(Date.now() / 1000);
+          return { hits: 2, window_started_at: now, expires_at: now + 3600 };
+        }
+        return null;
+      },
+      async run() { return { meta: { changes: 1 } }; }
+    }; },
+    async batch(items) { return items.map(() => ({ meta: { changes: 1 } })); }
+  };
+  try {
+    const response = await handleSupportTicketModalSubmit({
+      ...interaction,
+      data: { custom_id: "support-ticket:create:general", components: [
+        { components: [{ custom_id: "subject", value: "角色改名後仍可開單" }] },
+        { components: [{ custom_id: "description", value: "測試使用穩定 Discord ID 定位工作人員角色及案件分類。" }] }
+      ] }
+    }, { ...env, DB, SUPPORT_STAFF_ROLE_IDS: staffRoleId, SUPPORT_CATEGORY_ID: categoryId }, "member-1");
+    assert.match((await response.json()).data.content, /支援案件已建立/);
+    const createChannel = requests.find(x => x.method === "POST" && x.path.endsWith("/channels"));
+    assert.equal(createChannel.body.parent_id, categoryId);
+    assert.ok(createChannel.body.permission_overwrites.some(x => x.id === staffRoleId));
+  } finally { globalThis.fetch = originalFetch; }
+});
