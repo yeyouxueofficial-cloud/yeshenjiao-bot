@@ -33,3 +33,29 @@ export function validateDeploymentConfig(env, wranglerConfig) {
   } catch { errors.push("SUGGESTION_IDENTITY_KEY"); }
   return [...new Set(errors)];
 }
+
+/**
+ * Verify that the supplied Bot token belongs to the configured Discord
+ * application before migrations, secret updates, or deployment can run.
+ * Never include the token or Discord response body in thrown errors.
+ */
+export async function verifyDiscordBotIdentity(env, fetchImpl = fetch) {
+  if (!env?.DISCORD_BOT_TOKEN || !isDiscordSnowflake(env?.DISCORD_APPLICATION_ID)) {
+    throw new Error("discord_bot_identity_config_invalid");
+  }
+  let response;
+  try {
+    response = await fetchImpl("https://discord.com/api/v10/users/@me", {
+      headers: { Authorization: "Bot " + env.DISCORD_BOT_TOKEN },
+      signal: AbortSignal.timeout(8000)
+    });
+  } catch {
+    throw new Error("discord_bot_identity_request_failed");
+  }
+  if (!response.ok) throw new Error("discord_bot_identity_request_failed_" + response.status);
+  const user = await response.json().catch(() => null);
+  if (user?.bot !== true || user?.id !== env.DISCORD_APPLICATION_ID) {
+    throw new Error("discord_bot_identity_mismatch");
+  }
+  return true;
+}
