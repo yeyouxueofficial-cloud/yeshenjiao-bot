@@ -7,7 +7,8 @@ const REQUIRED_TABLES = [
   "service_case_messages", "suggestions", "suggestion_identity",
   "identity_disclosure_audit", "processed_interactions", "application_forms",
   "application_events", "suggestion_events", "admin_sessions",
-  "moderation_warnings", "support_tickets", "support_ticket_audit", "rate_limits"
+  "moderation_warnings", "support_tickets", "support_ticket_audit", "rate_limits",
+  "guild_settings", "guild_installations", "guild_entitlements"
 ];
 
 function healthEnv({ omitTable = null } = {}) {
