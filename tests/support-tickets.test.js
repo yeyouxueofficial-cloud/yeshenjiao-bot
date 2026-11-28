@@ -389,3 +389,68 @@ test("support ticket creation uses stable Discord role and category IDs after di
     assert.ok(createChannel.body.permission_overwrites.some(x => x.id === staffRoleId));
   } finally { globalThis.fetch = originalFetch; }
 });
+
+
+test("staff ticket queue is guild-scoped, priority ordered, limited and data-minimized", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  const rows = Array.from({ length: 10 }, (_, index) => ({
+    id: "tkt_" + index,
+    category: "bug",
+    subject: index === 0 ? "**@everyone** <@12345678901234567> | issue" : "Issue " + index,
+    status: "open",
+    priority: index === 0 ? "urgent" : "normal",
+    assigned_to: index % 2 ? "staff-1" : null,
+    created_at: "2026-11-28T10:00:00.000Z",
+    description: "PRIVATE_DESCRIPTION_MUST_NOT_APPEAR"
+  }));
+  let sql = "";
+  let args = [];
+  const DB = { prepare(statement) { sql = statement; return {
+    bind(...values) { args = values; return this; },
+    async all() { return { results: rows }; }
+  }; } };
+  try {
+    const response = await handleSupportTicketCommand({
+      ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
+    }, { ...env, DB }, "ticket-queue", {}, "staff-1");
+    const body = await response.json();
+    const content = body.data.content;
+    assert.deepEqual(body.data.allowed_mentions, { parse: [] });
+    assert.match(content, /官方支援案件隊列/);
+    assert.match(content, /緊急/);
+    assert.match(content, /尚未接手/);
+    assert.doesNotMatch(content, /PRIVATE_DESCRIPTION_MUST_NOT_APPEAR/);
+    assert.equal(args[0], interaction.guild_id);
+    assert.match(sql, /WHERE guild_id=\?/);
+    assert.match(sql, /ORDER BY CASE priority/);
+    assert.match(sql, /LIMIT 10/);
+    assert.doesNotMatch(content, /<@12345678901234567>/);
+    assert.match(content, /不會在隊列中展示成員描述或內部對話/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("non-staff cannot view the ticket queue and no ticket data is queried", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async url => {
+    const path = new URL(String(url)).pathname;
+    if (path.endsWith("/roles")) return Response.json([{ id: "support-role", name: "🎧｜支援專員" }]);
+    throw new Error("Unexpected request " + path);
+  };
+  const DB = { prepare() { throw new Error("queue query must not run for non-staff"); } };
+  try {
+    const response = await handleSupportTicketCommand(interaction, { ...env, DB }, "ticket-queue", {}, "member-1");
+    assert.match((await response.json()).data.content, /只有獲授權的支援工作人員/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("support command registry exposes the localized ticket queue", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const registry = await readFile(new URL("../scripts/register-support-commands.mjs", import.meta.url), "utf8");
+  assert.match(registry, /name: "ticket-queue"/);
+  assert.match(registry, /"zh-TW": "案件隊列"/);
+});
