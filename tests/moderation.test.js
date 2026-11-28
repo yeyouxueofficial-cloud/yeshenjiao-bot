@@ -99,7 +99,8 @@ test("warning revocation succeeds using only a warning ID and writes an audit re
   assert.match(await read(response), /已撤銷警告 warn_123/);
   assert.equal(writes.length, 2);
   assert.match(writes[0].sql, /UPDATE moderation_warnings/);
-  assert.equal(writes[1].args[2], "moderation.warning_revoked");
+  assert.equal(writes[1].args[3], "moderation.warning_revoked");
+  assert.equal(writes[1].args[1], "guild-allowed");
 });
 
 test("warning history accepts a valid Discord user ID", async () => {
