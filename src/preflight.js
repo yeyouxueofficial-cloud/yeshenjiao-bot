@@ -3,6 +3,17 @@ export const isDiscordSnowflake = value => /^\d{17,20}$/.test(value || "");
 export function validateDeploymentConfig(env, wranglerConfig) {
   const errors = [];
   const snowflake = isDiscordSnowflake;
+  const wranglerVars = {};
+  let inVars = false;
+  for (const line of wranglerConfig.split(/\r?\n/)) {
+    if (/^\s*\[vars\]\s*$/.test(line)) { inVars = true; continue; }
+    if (inVars && /^\s*\[/.test(line)) break;
+    if (inVars) {
+      const match = line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=\s*"([^"]*)"\s*$/);
+      if (match) wranglerVars[match[1]] = match[2];
+    }
+  }
+  const configValue = key => env[key] ?? wranglerVars[key] ?? "";
   const roles = value => {
     const ids = (value || "").split(",").map(x => x.trim()).filter(Boolean);
     return ids.length > 0 && ids.every(snowflake);
@@ -23,9 +34,9 @@ export function validateDeploymentConfig(env, wranglerConfig) {
   if (!snowflake(env.SUPPORT_GUILD_ID)) errors.push("SUPPORT_GUILD_ID");
   if (!roles(env.ADMIN_ROLE_IDS)) errors.push("ADMIN_ROLE_IDS");
   for (const key of ["ADMIN_READ_ROLE_IDS", "ADMIN_AUDIT_ROLE_IDS", "ADMIN_APPLICATION_ROLE_IDS", "ADMIN_CASE_ROLE_IDS", "ADMIN_SUGGESTION_ROLE_IDS", "ADMIN_KNOWLEDGE_ROLE_IDS", "SUPPORT_STAFF_ROLE_IDS"]) {
-    if (env[key] && !roles(env[key])) errors.push(key);
+    if (configValue(key) && !roles(configValue(key))) errors.push(key);
   }
-  if (env.SUPPORT_CATEGORY_ID && !snowflake(env.SUPPORT_CATEGORY_ID)) errors.push("SUPPORT_CATEGORY_ID");
+  if (configValue("SUPPORT_CATEGORY_ID") && !snowflake(configValue("SUPPORT_CATEGORY_ID"))) errors.push("SUPPORT_CATEGORY_ID");
   if (!roles(env.IDENTITY_DISCLOSURE_ROLE_IDS)) errors.push("IDENTITY_DISCLOSURE_ROLE_IDS");
   try {
     const redirect = new URL(env.DASHBOARD_REDIRECT_URI || "");
