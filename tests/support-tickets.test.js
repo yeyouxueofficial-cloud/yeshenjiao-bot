@@ -59,7 +59,10 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
         async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
       };
     },
-    async batch(items) { for (const item of items) writes.push({ sql: item.sql, args: item.args }); }
+    async batch(items) {
+      for (const item of items) writes.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
   };
   try {
     const response = await handleSupportTicketModalSubmit({
@@ -77,6 +80,10 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
     assert.equal(insert.args[1], interaction.guild_id);
     assert.equal(insert.args[2], "member-1");
     assert.equal(insert.args[3], "bug");
+    assert.match(insert.sql, /INSERT INTO support_tickets .* SELECT .* WHERE NOT EXISTS/);
+    assert.deepEqual(insert.args.slice(-2), [interaction.guild_id, "member-1"]);
+    const createAudit = writes.find(x => x.sql.includes("support_ticket_audit") && x.sql.includes("'created'"));
+    assert.match(createAudit.sql, /WHERE changes\(\) > 0/);
     const createChannel = requests.find(x => x.method === "POST" && x.url.endsWith("/channels"));
     assert.ok(createChannel);
     assert.equal(createChannel.body.parent_id, "support-category");
