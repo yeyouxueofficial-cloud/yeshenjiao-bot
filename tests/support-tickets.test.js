@@ -59,7 +59,10 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
         async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
       };
     },
-    async batch(items) { for (const item of items) writes.push({ sql: item.sql, args: item.args }); }
+    async batch(items) {
+      for (const item of items) writes.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
   };
   try {
     const response = await handleSupportTicketModalSubmit({
@@ -77,6 +80,10 @@ test("ticket modal creates a private channel, persists its guild-scoped record a
     assert.equal(insert.args[1], interaction.guild_id);
     assert.equal(insert.args[2], "member-1");
     assert.equal(insert.args[3], "bug");
+    assert.match(insert.sql, /INSERT INTO support_tickets .* SELECT .* WHERE NOT EXISTS/);
+    assert.deepEqual(insert.args.slice(-2), [interaction.guild_id, "member-1"]);
+    const createAudit = writes.find(x => x.sql.includes("support_ticket_audit") && x.sql.includes("'created'"));
+    assert.match(createAudit.sql, /WHERE changes\(\) > 0/);
     const createChannel = requests.find(x => x.method === "POST" && x.url.endsWith("/channels"));
     assert.ok(createChannel);
     assert.equal(createChannel.body.parent_id, "support-category");
@@ -283,5 +290,50 @@ test("priority update refuses a concurrent close and does not write a false audi
     assert.match((await response.json()).data.content, /已結束或剛被其他工作人員更新/);
     assert.equal(statements.length, 2);
     assert.match(statements[1].sql, /WHERE changes\(\) > 0/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test("concurrent ticket submission loses the atomic reservation without creating a second channel", async () => {
+  const originalFetch = globalThis.fetch;
+  let ticketLookups = 0;
+  const writes = [];
+  globalThis.fetch = async () => { throw new Error("Discord must not be called when reservation loses"); };
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          if (sql.includes("rate_limits")) {
+            const now = Math.floor(Date.now() / 1000);
+            return { hits: 1, window_started_at: now, expires_at: now + 3600 };
+          }
+          if (sql.includes("SELECT id, status FROM support_tickets")) {
+            ticketLookups++;
+            return ticketLookups === 1 ? null : { id: "tkt_existing", status: "open" };
+          }
+          return null;
+        },
+        async run() {
+          writes.push({ sql: this.sql, args: this.args });
+          if (this.sql.includes("INSERT INTO support_tickets")) return { meta: { changes: 0 } };
+          return { meta: { changes: 0 } };
+        }
+      };
+    }
+  };
+  try {
+    const response = await handleSupportTicketModalSubmit({
+      ...interaction,
+      data: { custom_id: "support-ticket:create:general", components: [
+        { components: [{ custom_id: "subject", value: "另一個支援問題" }] },
+        { components: [{ custom_id: "description", value: "這是另一個有效的支援問題描述。" }] }
+      ] }
+    }, { ...env, DB }, "member-1");
+    const content = (await response.json()).data.content;
+    assert.match(content, /你已有尚未結束的支援案件：tkt_existing/);
+    assert.equal(ticketLookups, 2);
+    assert.equal(writes.filter(x => x.sql.includes("INSERT INTO support_tickets")).length, 1);
   } finally { globalThis.fetch = originalFetch; }
 });
