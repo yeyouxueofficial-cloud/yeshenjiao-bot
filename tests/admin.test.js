@@ -476,5 +476,5 @@ test("dashboard client uses effective permissions to limit visible sections and 
   assert.match(html, /button\.hidden=!visible/);
   assert.match(html, /if\(currentPermissions\.has\("read"\)\)tasks\.push\(loadOverview\(\)\)/);
   assert.match(html, /applyWriteAccess\(\)/);
-  assert.match(html, /section\.querySelectorAll\("input,textarea,select"\)/);
+  assert.match(html, /section\.querySelectorAll\("input:not\(\[type=search\]\),textarea,select"\)/);
 });
