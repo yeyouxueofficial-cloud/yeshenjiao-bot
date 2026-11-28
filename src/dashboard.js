@@ -128,7 +128,7 @@ async function refresh(){
   await Promise.all(tasks);applyWriteAccess();
 }
 $("refresh").onclick=()=>refresh().catch(e=>$("globalError").textContent=e.message);
-$("logout").onclick=async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.href="/admin";};
+$("logout").onclick=async()=>{await fetch("/auth/logout",{method:"POST",credentials:"same-origin"});location.href="/dashboard";};
 $("kbClear").onclick=()=>{$("knowledgeForm").reset();$("articleId").value="";$("kbMessage").textContent="";};
 $("knowledgeForm").onsubmit=async e=>{e.preventDefault();try{const roles=$("kbRoles").value.split(",").map(x=>x.trim()).filter(Boolean);await api("/api/admin/knowledge/save",{method:"POST",body:JSON.stringify({article_id:$("articleId").value,category:$("kbCategory").value,title:$("kbTitle").value,body:$("kbBody").value,role_ids:roles})});$("kbMessage").textContent="已儲存。";$("knowledgeForm").reset();$("articleId").value="";await loadKnowledge();await loadOverview();}catch(err){$("kbMessage").textContent=err.message;}};
 initTheme();wireDashboardFilters();
