@@ -80,20 +80,27 @@ test("guild settings loader scopes every lookup to one valid guild ID", async ()
   assert.equal(calls.length, 1);
 });
 
-test("tenant initialization is idempotent and grants only the default free entitlement", async () => {
+test("tenant initialization creates one isolated settings, installation and free entitlement record", async () => {
   const statements = [];
+  let created = false;
   const db = {
     prepare(sql) {
       return {
+        sql, args: [],
         bind(...args) {
-          const item = { sql, args };
-          if (!sql.startsWith("SELECT * FROM guild_settings")) statements.push(item);
+          this.args = args;
+          if (!sql.startsWith("SELECT * FROM guild_settings")) statements.push({ sql, args });
           return this;
         },
-        async first() { return { guild_id: "82345678901234567", setup_state: "needs_setup" }; }
+        async first() { return created ? { guild_id: "82345678901234567", setup_state: "needs_setup" } : null; },
+        async run() { return { meta: { changes: 0 } }; }
       };
     },
-    async batch(batch) { return batch.map(() => ({ meta: { changes: 1 } })); }
+    async batch(batch) {
+      statements.push(...batch.map(x => ({ sql: x.sql, args: x.args })));
+      created = true;
+      return batch.map(() => ({ meta: { changes: 1 } }));
+    }
   };
   const result = await ensureGuildSettings(db, "82345678901234567", {
     installedBy: "92345678901234567",
