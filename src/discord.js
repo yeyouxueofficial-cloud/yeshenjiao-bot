@@ -547,12 +547,12 @@ export async function handleInteraction(interaction, env, ctx) {
     if (!owned) return reply("找不到屬於你的服務案件。");
     if (["resolved", "closed"].includes(owned.status)) return reply("此案件已結案，暫時不能追加訊息。");
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
-        .bind(makeId("cmsg"), id, userId, body),
-      env.DB.prepare("UPDATE service_cases SET status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
-        .bind(id),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'case.member_replied', 'service_case', ?, '{}')")
-        .bind(makeId("aud"), userId, id)
+      env.DB.prepare("INSERT INTO service_case_messages (id, guild_id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, ?, 0)")
+        .bind(makeId("cmsg"), interaction.guild_id, id, userId, body),
+      env.DB.prepare("UPDATE service_cases SET status='open', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND id=?")
+         .bind(interaction.guild_id, id),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'case.member_replied', 'service_case', ?, '{}')")
+        .bind(makeId("aud"), interaction.guild_id, userId, id)
     ]);
     return reply("已將補充訊息加入案件，工作人員會跟進。");
   }
@@ -560,17 +560,17 @@ export async function handleInteraction(interaction, env, ctx) {
   if (name === "case-staff-view") {
     if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限查看工作人員案件紀錄。");
     const id = safeText(o.case_id, 64).trim();
-    const item = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE id=?").bind(id).first();
+    const item = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE guild_id=? AND id=?").bind(interaction.guild_id, id).first();
     if (!item) return reply("找不到該服務案件。");
-    const messages = await env.DB.prepare("SELECT author_id, body, internal, created_at FROM service_case_messages WHERE case_id=? ORDER BY created_at ASC LIMIT 20")
-      .bind(id).all();
+    const messages = await env.DB.prepare("SELECT author_id, body, internal, created_at FROM service_case_messages WHERE guild_id=? AND case_id=? ORDER BY created_at ASC LIMIT 20")
+      .bind(interaction.guild_id, id).all();
     const history = (messages.results || []).map(m => `• ${m.internal ? "[內部備註]" : "[公開]"} ${m.author_id}：${safeText(m.body, 350)}`).join("\n");
     return embedReply("工作人員案件檢視｜" + id, `${safeText(item.category, 40)}｜${safeText(item.subject, 100)}｜${item.status}\n\n${history || "暫時沒有訊息"}`);
   }
 
   if (name === "case-queue") {
     if (!isStaff(interaction, env, guildSettings)) return reply("你沒有權限查看工作人員案件列表。");
-    const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE status NOT IN ('resolved','closed') ORDER BY updated_at ASC LIMIT 10").all();
+    const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE guild_id=? AND status NOT IN ('resolved','closed') ORDER BY updated_at ASC LIMIT 10").bind(interaction.guild_id).all();
     if (!rows.results?.length) return reply("目前沒有待處理案件。");
     return embedReply("待處理服務案件", rows.results.map(r => `**${r.id}**｜${safeText(r.category,25)}｜${safeText(r.subject,55)}｜${r.status}`).join("\n"));
   }
@@ -582,24 +582,24 @@ export async function handleInteraction(interaction, env, ctx) {
     const note = safeText(o.reply || "", 1000).trim();
     const internalNote = safeText(o.internal_note || "", 1000).trim();
     if (!["open","in_progress","waiting_member","resolved","closed"].includes(status)) return reply("案件狀態無效。");
-    const current = await env.DB.prepare("SELECT id FROM service_cases WHERE id=?").bind(id).first();
+    const current = await env.DB.prepare("SELECT id FROM service_cases WHERE guild_id=? AND id=?").bind(interaction.guild_id, id).first();
     if (!current) return reply("找不到該服務案件。");
     const statements = [
-      env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?")
-        .bind(status, userId, id)
+      env.DB.prepare("UPDATE service_cases SET status=?, assigned_to=COALESCE(assigned_to, ?), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND id=?")
+        .bind(status, userId, interaction.guild_id, id)
     ];
-    if (note) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 0)")
-      .bind(makeId("cmsg"), id, userId, note));
-    if (internalNote) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, 1)")
-      .bind(makeId("cmsg"), id, userId, internalNote));
-    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'case.updated', 'service_case', ?, ?)")
-      .bind(makeId("aud"), userId, id, JSON.stringify({ status, hasPublicReply: Boolean(note), hasInternalNote: Boolean(internalNote) })));
+    if (note) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, guild_id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, ?, 0)")
+      .bind(makeId("cmsg"), interaction.guild_id, id, userId, note));
+    if (internalNote) statements.push(env.DB.prepare("INSERT INTO service_case_messages (id, guild_id, case_id, author_id, body, internal) VALUES (?, ?, ?, ?, ?, 1)")
+      .bind(makeId("cmsg"), interaction.guild_id, id, userId, internalNote));
+    statements.push(env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'case.updated', 'service_case', ?, ?)")
+      .bind(makeId("aud"), interaction.guild_id, userId, id, JSON.stringify({ status, hasPublicReply: Boolean(note), hasInternalNote: Boolean(internalNote) })));
     await env.DB.batch(statements);
     return reply(`案件 ${id} 已更新為：${status}${note ? "，並已向成員留下公開回覆" : ""}${internalNote ? "，內部備註已記錄" : ""}。`);
   }
 
   if (name === "my-cases") {
-    const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE member_id=? ORDER BY updated_at DESC LIMIT 10").bind(userId).all();
+    const rows = await env.DB.prepare("SELECT id, category, subject, status FROM service_cases WHERE guild_id=? AND member_id=? ORDER BY updated_at DESC LIMIT 10").bind(interaction.guild_id, userId).all();
     if (!rows.results?.length) return reply("你目前沒有服務案件。");
     return embedReply("我的服務案件", rows.results.map(r => `**${r.id}**｜${safeText(r.category,30)}｜${safeText(r.subject,70)}｜${r.status}`).join("\n"));
   }
