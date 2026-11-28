@@ -66,19 +66,30 @@ export async function ensureGuildSettings(db, guildId, {
     throw new Error("guild_id_invalid");
   }
   const now = new Date().toISOString();
-  await db.batch([
-    db.prepare(
-      "INSERT OR IGNORE INTO guild_settings (guild_id, setup_state) VALUES (?, 'needs_setup')"
-    ).bind(guildId),
-    db.prepare(
-      "INSERT INTO guild_installations (guild_id, installed_by, bot_permissions, last_interaction_at, status, updated_at) VALUES (?, ?, ?, ?, 'active', ?) " +
-      "ON CONFLICT(guild_id) DO UPDATE SET last_interaction_at=excluded.last_interaction_at, status='active', updated_at=excluded.updated_at"
-    ).bind(guildId, installedBy, botPermissions, now, now),
-    db.prepare(
-      "INSERT OR IGNORE INTO guild_entitlements (guild_id, plan_key, subscription_status) VALUES (?, 'free', 'active')"
-    ).bind(guildId)
-  ]);
-  return getGuildSettings(db, guildId);
+  const existing = await getGuildSettings(db, guildId);
+  if (!existing) {
+    // Only the first verified interaction creates tenant rows. Normal command
+    // traffic performs a read, not three redundant D1 writes per interaction.
+    await db.batch([
+      db.prepare(
+        "INSERT OR IGNORE INTO guild_settings (guild_id, setup_state) VALUES (?, 'needs_setup')"
+      ).bind(guildId),
+      db.prepare(
+        "INSERT INTO guild_installations (guild_id, installed_by, bot_permissions, last_interaction_at, status, updated_at) VALUES (?, ?, ?, ?, 'active', ?) " +
+        "ON CONFLICT(guild_id) DO UPDATE SET status='active', updated_at=excluded.updated_at WHERE guild_installations.status!='active'"
+      ).bind(guildId, installedBy, botPermissions, now, now),
+      db.prepare(
+        "INSERT OR IGNORE INTO guild_entitlements (guild_id, plan_key, subscription_status) VALUES (?, 'free', 'active')"
+      ).bind(guildId)
+    ]);
+    return getGuildSettings(db, guildId);
+  }
+  // Re-activating a reinstalled Bot is a write only when the installation was
+  // explicitly marked unavailable/removed; normal traffic does not mutate D1.
+  await db.prepare(
+    "UPDATE guild_installations SET status='active', updated_at=? WHERE guild_id=? AND status!='active'"
+  ).bind(now, guildId).run();
+  return existing;
 }
 
 export function isGuildSetupComplete(settings) {
