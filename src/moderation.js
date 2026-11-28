@@ -12,13 +12,9 @@ const PERMISSIONS = {
 };
 const API = "https://discord.com/api/v10";
 
-function authorized(interaction, env, guildSettings = null) {
-  if (guildSettings) return canManageModule(interaction, guildSettings, "moderator_role_ids_json");
-  // Legacy two-Guild fallback remains only until the public tenant gate is removed.
-  const roles = interaction.member?.roles || [];
-  const allowed = [...(env.ADMIN_ROLE_IDS || "").split(","), ...(env.MODERATOR_ROLE_IDS || "").split(",")]
-    .map(x => x.trim()).filter(Boolean);
-  return allowed.some(id => roles.includes(id));
+function authorized(interaction, _env, guildSettings = null) {
+  // Never authorize moderation from environment-wide role IDs.
+  return Boolean(guildSettings) && canManageModule(interaction, guildSettings, "moderator_role_ids_json");
 }
 function hasPermission(interaction, permission) {
   try { return (BigInt(interaction.member?.permissions || "0") & permission) === permission; }
