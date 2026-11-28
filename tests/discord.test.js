@@ -13,6 +13,9 @@ function withRateLimitFixture(db) {
         if (String(sql).trim() === "SELECT 1") {
           return { first: async () => ({ ok: 1 }) };
         }
+        if (String(sql).includes("SELECT * FROM guild_settings WHERE guild_id=?")) {
+          return { bind() { return this; }, async first() { return null; } };
+        }
         if (String(sql).includes("INSERT INTO rate_limits")) {
           if (Object.hasOwn(target, "rateLimitHits")) return target.prepare(sql);
           return {
@@ -89,9 +92,10 @@ test("staff can send an embed only to a channel in the current guild with mentio
     assert.deepEqual(payload.allowed_mentions, { parse: [] });
     assert.equal(auditWrites.length, 1);
     assert.match(auditWrites[0].sql, /message\.sent/);
-    assert.equal(auditWrites[0].args[1], "staff-1");
-    assert.equal(auditWrites[0].args[2], "12345678901234567");
-    assert.doesNotMatch(auditWrites[0].args[3], /伺服器公告內容/);
+    assert.equal(auditWrites[0].args[1], "guild-allowed");
+    assert.equal(auditWrites[0].args[2], "staff-1");
+    assert.equal(auditWrites[0].args[3], "12345678901234567");
+    assert.doesNotMatch(auditWrites[0].args[4], /伺服器公告內容/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -379,7 +383,7 @@ test("application modal submit stores answers and event history", async () => {
     ] }
   }, { DISCORD_GUILD_ID: "guild-allowed", DB });
   assert.match(await read(response), /申請已提交/);
-  assert.ok(statements.some(x => x.sql.includes("INSERT INTO applications") && x.args[3].includes("希望加入")));
+  assert.ok(statements.some(x => x.sql.includes("INSERT INTO applications") && x.args[4].includes("希望加入")));
   assert.ok(statements.some(x => x.sql.includes("INSERT INTO application_events")));
   assert.ok(statements.some(x => x.sql.includes("INSERT INTO audit_logs")));
 });
@@ -421,7 +425,7 @@ test("staff can create a custom form with multiple validated fields", async () =
   assert.match(await read(response), /已建立/);
   const insert = writes.find(x => x.sql.includes("INSERT INTO application_forms"));
   assert.ok(insert);
-  const fields = JSON.parse(insert.args[3]);
+  const fields = JSON.parse(insert.args[4]);
   assert.equal(fields.length, 2);
   assert.equal(fields[0].label, "姓名");
   assert.equal(fields[1].style, "paragraph");
@@ -438,7 +442,7 @@ test("application queue is restricted to staff", async () => {
 });
 
 test("application queue lists pending application identifiers for staff", async () => {
-  const DB = { prepare(sql) { return { async all() { return { results: [
+  const DB = { prepare(sql) { return { bind() { return this; }, async all() { return { results: [
     { id: "app_123", applicant_id: "member-2", form_key: "volunteer", status: "pending", created_at: "2026-11-25T00:00:00Z" }
   ] }; } }; } };
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "application-queue", options: [] } }, {
@@ -473,8 +477,8 @@ test("case internal notes are stored separately from member-visible replies", as
     { name: "reply", value: "已收到" }, { name: "internal_note", value: "需要管理層跟進" }
   ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
   assert.match(await read(response), /內部備註已記錄/);
-  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "已收到" && x.sql.includes("VALUES (?, ?, ?, ?, 0)")));
-  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "需要管理層跟進" && x.sql.includes("VALUES (?, ?, ?, ?, 1)")));
+  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[4] === "已收到" && x.sql.includes("VALUES (?, ?, ?, ?, ?, 0)")));
+  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[4] === "需要管理層跟進" && x.sql.includes("VALUES (?, ?, ?, ?, ?, 1)")));
 });
 
 test("anonymous identity disclosure requires a dedicated role and a reason", async () => {
@@ -504,7 +508,7 @@ test("anonymous identity disclosure records the reason in a separate audit table
   ] } }, { DISCORD_GUILD_ID: "guild-allowed", IDENTITY_DISCLOSURE_ROLE_IDS: "root-role", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB });
   const content = await read(response);
   assert.match(content, /12345678901234567/);
-  assert.ok(writes.some(x => x.sql.includes("identity_disclosure_audit") && x.args[3].includes("安全風險")));
+  assert.ok(writes.some(x => x.sql.includes("identity_disclosure_audit") && x.args[4].includes("安全風險")));
 });
 
 test("staff can read internal case notes while ordinary members cannot use staff view", async () => {
@@ -637,10 +641,11 @@ test("grouped service-case creation writes the case, public opening message, and
   assert.equal(batches.length, 1);
   assert.equal(batches[0].length, 3);
   assert.match(batches[0][0].sql, /INSERT INTO service_cases/);
-  assert.ok(batches[0][1].sql.includes("VALUES (?, ?, ?, ?, 0)"));
+  assert.ok(batches[0][1].sql.includes("VALUES (?, ?, ?, ?, ?, 0)"));
   assert.match(batches[0][2].sql, /INSERT INTO audit_logs/);
-  assert.equal(batches[0][0].args[1], "member-1");
-  assert.equal(batches[0][1].args.length, 4);
+  assert.equal(batches[0][0].args[1], "guild-allowed");
+  assert.equal(batches[0][0].args[2], "member-1");
+  assert.equal(batches[0][1].args.length, 5);
 });
 
 test("grouped anonymous suggestion creation encrypts identity and never writes it to general audit logs", async () => {
@@ -672,8 +677,8 @@ test("grouped anonymous suggestion creation encrypts identity and never writes i
   assert.match(batches[0][1].sql, /INSERT INTO suggestion_identity/);
   assert.match(batches[0][2].sql, /INSERT INTO suggestion_events/);
   assert.equal(batches[0][1].args[1].includes("member-1"), false);
-  assert.equal(batches[0][2].args.length, 2);
-  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, NULL, 'received')"));
+  assert.equal(batches[0][2].args.length, 3);
+  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, ?, NULL, 'received')"));
   assert.equal(batches[0].some(x => /audit_logs/.test(x.sql)), false);
 });
 
