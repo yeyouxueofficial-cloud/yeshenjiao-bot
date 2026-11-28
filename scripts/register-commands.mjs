@@ -145,6 +145,25 @@ const commandGroups = [
   { name: "staff-tools", localizedName: "工作人員工具", description: "工作人員專用訊息及日常工具", commands: ["message-send"] }
 ];
 const commandByName = new Map(commands.map(command => [command.name, command]));
+// Keep the categorized moderation menu and restore the familiar direct shortcuts.
+// These aliases reuse the exact same option definitions and server-side handlers.
+const moderationAliases = [
+  { name: "ban", source: "mod-ban", description: "封鎖伺服器成員或伺服器外使用者（支援批量）" },
+  { name: "kick", source: "mod-kick", description: "將成員踢出伺服器（支援批量）" },
+  { name: "mute", source: "mod-voice-mute", description: "對語音頻道成員執行語音禁言（支援批量）" },
+  { name: "timeout", source: "mod-timeout", description: "暫時限制成員發言及互動，最多 28 日（支援批量）" },
+  { name: "warn", source: "mod-warn", description: "向成員發出正式警告（支援批量）" }
+];
+const directModerationCommands = moderationAliases.map(alias => {
+  const source = commandByName.get(alias.source);
+  const { name_localizations: _nameLocalizations, ...command } = source;
+  return {
+    ...command,
+    name: alias.name,
+    description: alias.description,
+    description_localizations: { "zh-TW": alias.description }
+  };
+});
 const assignedCommands = commandGroups.flatMap(group => group.commands);
 if (assignedCommands.length !== commands.length - 2 || new Set(assignedCommands).size !== assignedCommands.length ||
     commands.some(command => !["ping", "help"].includes(command.name) && !assignedCommands.includes(command.name))) {
@@ -152,6 +171,7 @@ if (assignedCommands.length !== commands.length - 2 || new Set(assignedCommands)
 }
 const registeredCommands = [
   ...commands.filter(command => ["ping", "help"].includes(command.name)),
+  ...directModerationCommands,
   ...commandGroups.map(group => ({
     type: 1,
     name: group.name,
