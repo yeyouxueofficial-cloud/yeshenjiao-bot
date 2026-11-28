@@ -223,10 +223,11 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     }
     const priority = options.priority;
     if (!["low", "normal", "high", "urgent"].includes(priority)) return reply("請選擇有效的案件優先級。");
-    await env.DB.batch([
-      env.DB.prepare("UPDATE support_tickets SET priority=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=?").bind(priority, ticket.id, interaction.guild_id),
-      env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) VALUES (?, ?, ?, ?, 'priority_changed', ?)").bind(makeId("sta"), interaction.guild_id, ticket.id, userId, JSON.stringify({ from: ticket.priority || "normal", to: priority }))
+    const priorityResults = await env.DB.batch([
+      env.DB.prepare("UPDATE support_tickets SET priority=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status IN ('open','in_progress')").bind(priority, ticket.id, interaction.guild_id),
+      env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action, details_json) SELECT ?, ?, ?, ?, 'priority_changed', ? WHERE changes() > 0").bind(makeId("sta"), interaction.guild_id, ticket.id, userId, JSON.stringify({ from: ticket.priority || "normal", to: priority }))
     ]);
+    if (!priorityResults?.[0]?.meta?.changes) return reply("此案件已結束或剛被其他工作人員更新，請重新查看狀態。");
     const labels = { low: "低", normal: "一般", high: "高", urgent: "緊急" };
     return reply("案件 " + ticket.id + " 的優先級已更新為：" + labels[priority] + "。");
   }
@@ -249,10 +250,11 @@ export async function handleSupportTicketCommand(interaction, env, name, options
         body: JSON.stringify({ type: 1, allow: perm("VIEW_CHANNEL", "READ_MESSAGE_HISTORY"), deny: PERM.SEND_MESSAGES })
       });
       if (!lock.ok) return reply("無法鎖定案件頻道，請檢查 Bot 的管理頻道權限。");
-      await env.DB.batch([
+      const closeResults = await env.DB.batch([
         env.DB.prepare("UPDATE support_tickets SET status='closed', closed_at=COALESCE(closed_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')), updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND guild_id=? AND status IN ('creating','open','in_progress')").bind(ticket.id, interaction.guild_id),
-        env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action) VALUES (?, ?, ?, ?, 'closed')").bind(makeId("sta"), interaction.guild_id, ticket.id, userId)
+        env.DB.prepare("INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action) SELECT ?, ?, ?, ?, 'closed' WHERE changes() > 0").bind(makeId("sta"), interaction.guild_id, ticket.id, userId)
       ]);
+      if (!closeResults?.[0]?.meta?.changes) return reply("此案件已由其他操作關閉，請重新查看狀態。");
       return reply("支援案件已關閉：" + ticket.id);
     } catch (error) {
       console.error("support_ticket_close_failed", { name: error?.name || "Error" });
