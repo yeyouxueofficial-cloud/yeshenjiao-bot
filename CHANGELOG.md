@@ -9,6 +9,11 @@ All notable changes to 夜神小助手 are documented here. This project is curr
 - Stable Discord role and category ID configuration for support staff authorization and ticket placement.
 - Bootstrap workflow output for the actual support role IDs and ticket category ID; those IDs are now configured in `wrangler.toml`.
 
+### Restored
+- Add direct `/ban`, `/kick`, `/mute`, `/timeout`, and `/warn` shortcuts while retaining the categorized moderation menu.
+- Keep direct shortcuts behind the existing role, native Discord permission, role hierarchy, and audit checks.
+- Make `/dashboard` the canonical management URL and redirect legacy `/admin` links without breaking OAuth callback routing.
+
 ### Compatibility
 - Existing name-based fallback remains available only when the optional ID settings are empty; current production configuration uses stable IDs.
 
