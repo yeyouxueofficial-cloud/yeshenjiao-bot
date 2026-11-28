@@ -54,6 +54,8 @@ test("public pages use a per-response nonce CSP without unsafe-inline", async ()
 
 test("dashboard and API routes are not consumed by the public-site router", async () => {
   assert.equal(publicSiteResponse(new Request("https://bot.example/admin")), null);
+  assert.equal(publicSiteResponse(new Request("https://bot.example/dashboard")), null);
+  assert.equal(publicSiteResponse(new Request("https://bot.example/dashboard?error=oauth_state")), null);
   assert.equal(publicSiteResponse(new Request("https://bot.example/api/admin/me")), null);
   assert.equal(publicSiteResponse(new Request("https://bot.example/", { method: "POST" })), null);
 });
