@@ -2,6 +2,18 @@
 
 All notable changes to 夜神小助手 are documented here. This project is currently deployed as an Alpha; a version label does not imply that every feature has completed live Discord acceptance.
 
+## Unreleased — Public multi-server foundation
+
+### Added
+- Add per-Guild configuration, installation metadata, and free/internal entitlement scaffolding.
+- Backfill existing tenant records into the original primary Guild and preserve the official support server as a separate internal tenant.
+- Add Guild-scoped authorization helpers for Guild Owner, Administrator, Manage Guild, and configured Guild roles.
+- Define public multi-tenant architecture and staged launch gates.
+
+### Safety
+- Keep the existing two-Guild allowlist in place until all command, modal, dashboard, and data queries are tenant-scoped and cross-Guild tests pass.
+- No public invitation rollout or paid subscription activation in this change.
+
 ## [0.2.0-alpha.6] - 2026-11-28
 
 ### Accessibility and website
