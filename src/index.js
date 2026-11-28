@@ -4,6 +4,14 @@ import { handleAdminRequest } from "./admin.js";
 import { publicSiteResponse } from "./public-site.js";
 import { legalResponse } from "./legal.js";
 
+const REQUIRED_D1_TABLES = [
+  "audit_logs", "knowledge_articles", "applications", "service_cases",
+  "service_case_messages", "suggestions", "suggestion_identity",
+  "identity_disclosure_audit", "processed_interactions", "application_forms",
+  "application_events", "suggestion_events", "admin_sessions",
+  "moderation_warnings", "support_tickets", "support_ticket_audit", "rate_limits"
+];
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -18,11 +26,20 @@ export default {
       let databaseSchemaReady = false;
       try {
         databaseReady = Boolean((await env.DB?.prepare("SELECT 1 AS ok").first())?.ok === 1);
-        const schema = await env.DB?.prepare("SELECT COUNT(*) AS count FROM sqlite_master WHERE type='table' AND name IN ('audit_logs','knowledge_articles','applications','service_cases','service_case_messages','suggestions','suggestion_identity','identity_disclosure_audit','processed_interactions','application_forms','application_events','suggestion_events','admin_sessions','moderation_warnings','support_tickets','support_ticket_audit','rate_limits')").first();
-        databaseSchemaReady = Number(schema?.count) >= 17;
+        if (env.DB) {
+          const placeholders = REQUIRED_D1_TABLES.map(() => "?").join(",");
+          const schema = await env.DB.prepare(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name IN (" + placeholders + ")"
+          ).bind(...REQUIRED_D1_TABLES).all();
+          const existingTables = new Set((schema?.results || []).map(row => row.name));
+          databaseSchemaReady = REQUIRED_D1_TABLES.every(name => existingTables.has(name));
+        }
       } catch {}
       let redirectReady = false;
-      try { const redirect = new URL(env.DASHBOARD_REDIRECT_URI || ""); redirectReady = redirect.protocol === "https:" && redirect.pathname === "/auth/callback"; } catch {}
+      try {
+        const redirect = new URL(env.DASHBOARD_REDIRECT_URI || "");
+        redirectReady = redirect.protocol === "https:" && redirect.pathname === "/auth/callback";
+      } catch {}
       const checks = {
         database: databaseReady,
         databaseSchema: databaseSchemaReady,
@@ -37,9 +54,15 @@ export default {
         discordBotToken: Boolean(env.DISCORD_BOT_TOKEN),
         dashboardRedirectUri: redirectReady
       };
-      const missing = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
-      const configured = missing.length === 0;
-      return json({ ok: configured, status: configured ? "ready" : "not_configured", name: env.BOT_NAME || "夜神", version: env.BOT_VERSION || "v0.1.0", checks, missing }, configured ? 200 : 503);
+      const configured = Object.values(checks).every(Boolean);
+      // This endpoint is public: expose readiness only, never internal component
+      // names, missing secret names, table names, or environment diagnostics.
+      return json({
+        ok: configured,
+        status: configured ? "ready" : "not_configured",
+        name: env.BOT_NAME || "夜神",
+        version: env.BOT_VERSION || "v0.1.0"
+      }, configured ? 200 : 503);
     }
     const legal = legalResponse(request);
     if (legal) return legal;
