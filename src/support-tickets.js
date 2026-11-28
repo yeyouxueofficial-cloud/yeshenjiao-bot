@@ -8,25 +8,41 @@ const perm = (...names) => names.reduce((sum, name) => sum | BigInt(PERM[name]),
 const STAFF_ROLES = ["👑｜伺服器負責人", "🛠️｜開發團隊", "🛡️｜管理員", "🔨｜版主", "🎧｜支援專員"];
 const CATEGORY_NAMES = { general: "一般支援", bug: "錯誤回報", feature: "功能建議" };
 
-function configuredDiscordIds(value, settingName) {
+function configuredDiscordIds(value, settingName, allowEmpty = true) {
   const raw = String(value ?? "").trim();
-  if (!raw) return null;
-  const values = raw.split(",").map(item => item.trim()).filter(Boolean);
-  if (!values.length || values.some(value => !/^\d{17,20}$/.test(value))) {
+  if (!raw) return allowEmpty ? null : new Set();
+  let values;
+  if (raw.startsWith("[")) {
+    try {
+      values = JSON.parse(raw);
+    } catch {
+      throw new Error(settingName + "_invalid");
+    }
+    if (!Array.isArray(values)) throw new Error(settingName + "_invalid");
+  } else {
+    values = raw.split(",").map(item => item.trim()).filter(Boolean);
+  }
+  if (values.some(value => typeof value !== "string" || !/^\d{17,20}$/.test(value))) {
     throw new Error(settingName + "_invalid");
   }
   return new Set(values);
 }
-function resolveStaffRoleIds(roles, env) {
-  const configured = configuredDiscordIds(env.SUPPORT_STAFF_ROLE_IDS, "support_staff_role_ids");
+function resolveStaffRoleIds(roles, env, guildSettings = null) {
+  // Tenant settings are authoritative, including an explicitly empty list.
+  const configured = guildSettings
+    ? configuredDiscordIds(guildSettings.staff_role_ids_json || "[]", "guild_staff_role_ids", false)
+    : configuredDiscordIds(env.SUPPORT_STAFF_ROLE_IDS, "support_staff_role_ids");
   if (!configured) return roles.filter(role => STAFF_ROLES.includes(role.name)).map(role => role.id);
   const matched = roles.filter(role => configured.has(role.id));
   if (matched.length !== configured.size) throw new Error("support_staff_role_ids_unavailable");
   return matched.map(role => role.id);
 }
-function resolveSupportCategory(channels, env) {
-  const configuredId = String(env.SUPPORT_CATEGORY_ID ?? "").trim();
-  if (!configuredId) return channels.find(channel => channel.type === 4 && channel.name === "🛟｜支援服務");
+function resolveSupportCategory(channels, env, guildSettings = null) {
+  const configuredId = String(guildSettings ? (guildSettings.ticket_category_id || "") : (env.SUPPORT_CATEGORY_ID || "")).trim();
+  if (!configuredId) {
+    if (guildSettings) return null;
+    return channels.find(channel => channel.type === 4 && channel.name === "🛟｜支援服務");
+  }
   if (!/^\d{17,20}$/.test(configuredId)) throw new Error("support_category_id_invalid");
   const category = channels.find(channel => channel.type === 4 && channel.id === configuredId);
   if (!category) throw new Error("support_category_id_unavailable");
@@ -56,13 +72,13 @@ async function discord(env, path, options = {}) {
     }
   });
 }
-async function getStaffRoleIds(env, guildId) {
+async function getStaffRoleIds(env, guildId, guildSettings = null) {
   const response = await discord(env, "/guilds/" + guildId + "/roles");
   if (!response.ok) throw new Error("support_roles_unavailable");
   const roles = await response.json();
-  return resolveStaffRoleIds(roles, env);
+  return resolveStaffRoleIds(roles, env, guildSettings);
 }
-async function getSupportContext(env, guildId) {
+async function getSupportContext(env, guildId, guildSettings = null) {
   const [rolesResponse, channelsResponse, meResponse] = await Promise.all([
     discord(env, "/guilds/" + guildId + "/roles"),
     discord(env, "/guilds/" + guildId + "/channels"),
@@ -75,8 +91,8 @@ async function getSupportContext(env, guildId) {
   const member = await memberResponse.json();
   const botRoleIds = new Set(member.roles || []);
   const botRole = roles.find(role => botRoleIds.has(role.id));
-  const staffRoleIds = resolveStaffRoleIds(roles, env);
-  const category = resolveSupportCategory(channels, env);
+  const staffRoleIds = resolveStaffRoleIds(roles, env, guildSettings);
+  const category = resolveSupportCategory(channels, env, guildSettings);
   if (!category) throw new Error("support_category_missing");
   if (!botRole) throw new Error("bot_role_missing");
   return { category, staffRoleIds, botRoleId: botRole.id };
@@ -90,7 +106,7 @@ function modalValues(interaction) {
   return values;
 }
 
-export async function handleSupportTicketModalSubmit(interaction, env, userId) {
+export async function handleSupportTicketModalSubmit(interaction, env, userId, guildSettings = null) {
   const customId = safeText(interaction.data?.custom_id, 120);
   const match = /^support-ticket:create:(general|bug|feature)$/.exec(customId);
   if (!match) return reply("無法識別支援表單，請重新使用 /ticket-open。");
@@ -143,7 +159,7 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
 
   let channel = null;
   try {
-    const context = await getSupportContext(env, guildId);
+    const context = await getSupportContext(env, guildId, guildSettings);
     const overwrites = [
       { id: guildId, type: 0, allow: "0", deny: PERM.VIEW_CHANNEL },
       { id: userId, type: 1, allow: perm("VIEW_CHANNEL", "SEND_MESSAGES", "READ_MESSAGE_HISTORY", "ATTACH_FILES", "EMBED_LINKS"), deny: "0" },
@@ -188,10 +204,10 @@ export async function handleSupportTicketModalSubmit(interaction, env, userId) {
   }
 }
 
-export async function handleSupportTicketCommand(interaction, env, name, options = {}, userId) {
+export async function handleSupportTicketCommand(interaction, env, name, options = {}, userId, guildSettings = null) {
   if (name === "ticket-queue") {
     let staffRoleIds = [];
-    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id); } catch {}
+    try { staffRoleIds = await getStaffRoleIds(env, interaction.guild_id, guildSettings); } catch {}
     if (!(interaction.member?.roles || []).some(id => staffRoleIds.includes(id))) {
       return reply("只有獲授權的支援工作人員可以查看案件隊列。");
     }
@@ -314,7 +330,7 @@ export async function handleSupportTicketCommand(interaction, env, name, options
     ).bind(interaction.guild_id, channelId).first();
     if (!ticket) return reply("目前頻道不是有效的支援案件。");
     let staffRoleIds = [];
-    try { staffRoleIds = (await getSupportContext(env, interaction.guild_id)).staffRoleIds; } catch {}
+    try { staffRoleIds = (await getSupportContext(env, interaction.guild_id, guildSettings)).staffRoleIds; } catch {}
     const roles = interaction.member?.roles || [];
     const isStaff = roles.some(id => staffRoleIds.includes(id));
     if (!isStaff && ticket.user_id !== userId) return reply("你沒有權限關閉這個案件。");
