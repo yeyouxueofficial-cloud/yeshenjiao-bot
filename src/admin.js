@@ -304,7 +304,11 @@ async function api(request, env, url) {
 
 export async function handleAdminRequest(request, env) {
   const url = new URL(request.url);
+  // /dashboard is canonical; /admin remains a backwards-compatible redirect.
   if (url.pathname === "/admin" && request.method === "GET") {
+    return redirect("/dashboard" + url.search);
+  }
+  if (url.pathname === "/dashboard" && request.method === "GET") {
     const nonce = randomToken(18);
     return new Response(dashboardHtml(nonce), { status: 200, headers: {
       "Content-Type": "text/html; charset=utf-8",
@@ -333,9 +337,9 @@ export async function handleAdminRequest(request, env) {
     const code = url.searchParams.get("code");
     const stateCookie = cookies(request).ys_oauth_state;
     const clearState = cookie("ys_oauth_state", "", 0);
-    if (!state || !code || !stateCookie || state !== stateCookie) return redirect("/admin?error=oauth_state", { "Set-Cookie": clearState });
+    if (!state || !code || !stateCookie || state !== stateCookie) return redirect("/dashboard?error=oauth_state", { "Set-Cookie": clearState });
     if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DASHBOARD_REDIRECT_URI || !env.DISCORD_GUILD_ID || !env.DB) {
-      return redirect("/admin?error=oauth_config", { "Set-Cookie": clearState });
+      return redirect("/dashboard?error=oauth_config", { "Set-Cookie": clearState });
     }
     // Bound external OAuth calls so a Discord network stall cannot consume the
     // Worker request budget or leave the browser waiting indefinitely.
@@ -354,12 +358,12 @@ export async function handleAdminRequest(request, env) {
         signal: AbortSignal.timeout(8000)
       });
     } catch {
-      return redirect("/admin?error=oauth_exchange", { "Set-Cookie": clearState });
+      return redirect("/dashboard?error=oauth_exchange", { "Set-Cookie": clearState });
     }
-    if (!tokenResponse.ok) return redirect("/admin?error=oauth_exchange", { "Set-Cookie": clearState });
+    if (!tokenResponse.ok) return redirect("/dashboard?error=oauth_exchange", { "Set-Cookie": clearState });
     const token = await tokenResponse.json().catch(() => null);
     if (typeof token?.access_token !== "string" || !token.access_token) {
-      return redirect("/admin?error=oauth_exchange", { "Set-Cookie": clearState });
+      return redirect("/dashboard?error=oauth_exchange", { "Set-Cookie": clearState });
     }
     let userResponse, memberResponse;
     try {
@@ -374,16 +378,16 @@ export async function handleAdminRequest(request, env) {
         })
       ]);
     } catch {
-      return redirect("/admin?error=guild_access", { "Set-Cookie": clearState });
+      return redirect("/dashboard?error=guild_access", { "Set-Cookie": clearState });
     }
-    if (!userResponse.ok || !memberResponse.ok) return redirect("/admin?error=guild_access", { "Set-Cookie": clearState });
+    if (!userResponse.ok || !memberResponse.ok) return redirect("/dashboard?error=guild_access", { "Set-Cookie": clearState });
     const user = await userResponse.json().catch(() => null);
     const member = await memberResponse.json().catch(() => null);
     if (typeof user?.id !== "string" || !Array.isArray(member?.roles)) {
-      return redirect("/admin?error=guild_access", { "Set-Cookie": clearState });
+      return redirect("/dashboard?error=guild_access", { "Set-Cookie": clearState });
     }
     const allowed = configuredAdminRoles(env);
-    if (!allowed.length || !(member.roles || []).some(role => allowed.includes(role))) return redirect("/admin?error=forbidden", { "Set-Cookie": clearState });
+    if (!allowed.length || !(member.roles || []).some(role => allowed.includes(role))) return redirect("/dashboard?error=forbidden", { "Set-Cookie": clearState });
     await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')").run();
     const sessionToken = randomToken(32);
     const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
@@ -393,7 +397,7 @@ export async function handleAdminRequest(request, env) {
       env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'dashboard.login', 'admin_session', ?, ?)")
         .bind(makeId("aud"), user.id, user.id, JSON.stringify({ source: "discord_oauth" }))
     ]);
-    return redirect("/admin", { "Set-Cookie": [clearState, cookie("ys_admin_session", sessionToken, SESSION_SECONDS)] });
+    return redirect("/dashboard", { "Set-Cookie": [clearState, cookie("ys_admin_session", sessionToken, SESSION_SECONDS)] });
   }
   if (url.pathname === "/auth/logout" && request.method === "POST") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
@@ -411,7 +415,7 @@ export async function handleAdminRequest(request, env) {
         await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(hash).run();
       }
     }
-    return redirect("/admin", { "Set-Cookie": cookie("ys_admin_session", "", 0) });
+    return redirect("/dashboard", { "Set-Cookie": cookie("ys_admin_session", "", 0) });
   }
   if (url.pathname.startsWith("/api/admin/")) return api(request, env, url);
   return null;
