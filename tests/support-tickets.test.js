@@ -418,16 +418,18 @@ test("staff ticket queue is guild-scoped, priority ordered, limited and data-min
     const response = await handleSupportTicketCommand({
       ...interaction, member: { user: { id: "staff-1" }, roles: ["support-role"] }
     }, { ...env, DB }, "ticket-queue", {}, "staff-1");
-    const content = (await response.json()).data.content;
+    const body = await response.json();
+    const content = body.data.content;
+    assert.deepEqual(body.data.allowed_mentions, { parse: [] });
     assert.match(content, /官方支援案件隊列/);
     assert.match(content, /緊急/);
     assert.match(content, /尚未接手/);
-    assert.match(content, /PRIVATE_DESCRIPTION_MUST_NOT_APPEAR/);
+    assert.doesNotMatch(content, /PRIVATE_DESCRIPTION_MUST_NOT_APPEAR/);
     assert.equal(args[0], interaction.guild_id);
     assert.match(sql, /WHERE guild_id=\?/);
     assert.match(sql, /ORDER BY CASE priority/);
     assert.match(sql, /LIMIT 10/);
-    assert.doesNotMatch(content, /<@12345678901234567>|@everyone|\*\*/);
+    assert.doesNotMatch(content, /<@12345678901234567>|\*\*/);
     assert.match(content, /不會在隊列中展示成員描述或內部對話/);
   } finally { globalThis.fetch = originalFetch; }
 });
