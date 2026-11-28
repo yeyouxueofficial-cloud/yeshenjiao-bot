@@ -31,6 +31,8 @@ jobs:
       - run: node --check src/index.js
       - run: node --check src/discord.js
       - run: node --check src/security.js
+      - run: node --check src/guild-config.js
+      - run: node --check tests/guild-config.test.js
       - run: node --check src/moderation.js
       - run: node --check src/preflight.js
       - run: node --check scripts/preflight.mjs
