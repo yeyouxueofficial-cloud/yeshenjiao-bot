@@ -394,10 +394,10 @@ export async function handleInteraction(interaction, env, ctx) {
     }
     try {
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO application_forms (form_key, title, description, schema_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?)")
-          .bind(formKey, title, description, JSON.stringify(fields), userId, userId),
-        env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, 'application_form.created', 'application_form', ?, '{}')")
-          .bind(makeId("aud"), userId, formKey)
+        env.DB.prepare("INSERT INTO application_forms (guild_id, form_key, title, description, schema_json, created_by, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)")
+          .bind(interaction.guild_id, formKey, title, description, JSON.stringify(fields), userId, userId),
+        env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'application_form.created', 'application_form', ?, '{}')")
+          .bind(makeId("aud"), interaction.guild_id, userId, formKey)
       ]);
     } catch {
       return reply("建立失敗：表單代號可能已存在。");
@@ -420,10 +420,10 @@ export async function handleInteraction(interaction, env, ctx) {
       return reply("欄位格式無效。請用「欄位名稱:short」或「欄位名稱:paragraph」設定 1 至 5 個欄位，以分號分隔。");
     }
     const results = await env.DB.batch([
-      env.DB.prepare("UPDATE application_forms SET title=?, description=?, schema_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
-        .bind(title, description, JSON.stringify(fields), userId, formKey),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'application_form.updated', 'application_form', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM application_forms WHERE form_key=? AND updated_by=?)")
-        .bind(makeId("aud"), userId, formKey, formKey, userId)
+      env.DB.prepare("UPDATE application_forms SET title=?, description=?, schema_json=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND form_key=?")
+        .bind(title, description, JSON.stringify(fields), userId, interaction.guild_id, formKey),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'application_form.updated', 'application_form', ?, '{}' WHERE changes() > 0 AND EXISTS (SELECT 1 FROM application_forms WHERE guild_id=? AND form_key=? AND updated_by=?)")
+        .bind(makeId("aud"), interaction.guild_id, userId, formKey, interaction.guild_id, formKey, userId)
     ]);
     if (!results[0]?.meta?.changes) return reply("找不到該申請表。");
     return reply(`申請表「${title}」已更新。`);
@@ -434,10 +434,10 @@ export async function handleInteraction(interaction, env, ctx) {
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
     const enabled = o.enabled === "on" ? 1 : 0;
     const results = await env.DB.batch([
-      env.DB.prepare("UPDATE application_forms SET enabled=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE form_key=?")
-        .bind(enabled, userId, formKey),
-      env.DB.prepare("INSERT INTO audit_logs (id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, 'application_form.toggled', 'application_form', ?, ? WHERE EXISTS (SELECT 1 FROM application_forms WHERE form_key=? AND updated_by=?)")
-        .bind(makeId("aud"), userId, formKey, JSON.stringify({ enabled: Boolean(enabled) }), formKey, userId)
+      env.DB.prepare("UPDATE application_forms SET enabled=?, updated_by=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=? AND form_key=?")
+        .bind(enabled, userId, interaction.guild_id, formKey),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'application_form.toggled', 'application_form', ?, ? WHERE EXISTS (SELECT 1 FROM application_forms WHERE guild_id=? AND form_key=? AND updated_by=?)")
+        .bind(makeId("aud"), interaction.guild_id, userId, formKey, JSON.stringify({ enabled: Boolean(enabled) }), interaction.guild_id, formKey, userId)
     ]);
     if (!results[0]?.meta?.changes) return reply("找不到該申請表。");
     return reply(`申請表 ${formKey} 已${enabled ? "開放" : "暫停"}。`);
@@ -446,7 +446,7 @@ export async function handleInteraction(interaction, env, ctx) {
   if (name === "apply") {
     const formKey = safeText(o.form_key, 40).trim().toLowerCase();
     if (!/^[a-z0-9_-]{2,40}$/.test(formKey)) return reply("請提供有效的表單代號。");
-    const form = await env.DB.prepare("SELECT form_key, title, description, schema_json FROM application_forms WHERE form_key=? AND enabled=1").bind(formKey).first();
+    const form = await env.DB.prepare("SELECT form_key, title, description, schema_json FROM application_forms WHERE guild_id=? AND form_key=? AND enabled=1").bind(interaction.guild_id, formKey).first();
     if (!form) return reply("找不到這份申請表，或該表單目前未開放。");
     let schema;
     try { schema = JSON.parse(form.schema_json || "[]"); } catch { return reply("表單設定有誤，請聯絡管理員。"); }
@@ -463,21 +463,21 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "my-applications") {
-    const rows = await env.DB.prepare("SELECT id, form_key, status, review_note, created_at FROM applications WHERE applicant_id=? ORDER BY created_at DESC LIMIT 5").bind(userId).all();
+    const rows = await env.DB.prepare("SELECT id, form_key, status, review_note, created_at FROM applications WHERE guild_id=? AND applicant_id=? ORDER BY created_at DESC LIMIT 5").bind(interaction.guild_id, userId).all();
     if (!rows.results?.length) return reply("你目前沒有申請紀錄。");
     return embedReply("我的申請紀錄", rows.results.map(r => `**${r.id}**｜${r.form_key}｜${r.status}｜${String(r.created_at).slice(0,10)}${r.review_note ? `\n說明：${safeText(r.review_note, 350)}` : ""}`).join("\n\n"));
   }
 
   if (name === "application-view") {
     const id = safeText(o.application_id, 64).trim();
-    const item = await env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at, updated_at FROM applications WHERE id=?")
-      .bind(id).first();
+    const item = await env.DB.prepare("SELECT id, applicant_id, form_key, answers_json, status, review_note, created_at, updated_at FROM applications WHERE guild_id=? AND id=?")
+      .bind(interaction.guild_id, id).first();
     if (!item || (item.applicant_id !== userId && !isStaff(interaction, env, guildSettings))) return reply("找不到你有權查看的申請紀錄。");
     let answers = {};
     try { answers = JSON.parse(item.answers_json || "{}"); } catch { answers = {}; }
     const answerText = Object.values(answers).map(value => `• ${safeText(value.label || "欄位", 45)}：${safeText(value.value || "", 450)}`).join("\n");
-    const events = await env.DB.prepare("SELECT event_type, note, created_at FROM application_events WHERE application_id=? ORDER BY created_at DESC LIMIT 8")
-      .bind(id).all();
+    const events = await env.DB.prepare("SELECT event_type, note, created_at FROM application_events WHERE guild_id=? AND application_id=? ORDER BY created_at DESC LIMIT 8")
+      .bind(interaction.guild_id, id).all();
     const eventText = (events.results || []).map(event => `• ${event.event_type}｜${String(event.created_at).slice(0, 10)}${event.note ? "｜" + safeText(event.note, 180) : ""}`).join("\n");
     return embedReply("申請詳情｜" + item.id, `表單：${safeText(item.form_key, 40)}\n狀態：${item.status}\n提交日期：${String(item.created_at).slice(0, 10)}\n\n**申請內容**\n${answerText || "沒有可顯示的回答"}\n\n**處理紀錄**\n${eventText || "暫無紀錄"}${item.review_note ? "\n\n審核說明：" + safeText(item.review_note, 350) : ""}`);
   }
