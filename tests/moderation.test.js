@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { handleModerationCommand } from "../src/moderation.js";
 
 const base = {
-  guild_id: "guild-allowed",
+  guild_id: "12345678901234567",
   member: { user: { id: "11111111111111111" }, roles: ["mod-role"], permissions: ((1n << 40n) | (1n << 1n) | (1n << 2n)).toString() }
 };
-const envBase = { DISCORD_GUILD_ID: "guild-allowed", DISCORD_APPLICATION_ID: "bot-user", ADMIN_ROLE_IDS: "admin-role", MODERATOR_ROLE_IDS: "mod-role", DISCORD_BOT_TOKEN: "token", DB: {} };
+const envBase = { DISCORD_GUILD_ID: "12345678901234567", DISCORD_APPLICATION_ID: "bot-user", ADMIN_ROLE_IDS: "admin-role", MODERATOR_ROLE_IDS: "mod-role", DISCORD_BOT_TOKEN: "token", DB: {} };
 const read = async response => (await response.json()).data.content;
 const hierarchyFetch = async url => {
   const path = String(url);
-  if (path.endsWith("/guilds/guild-allowed")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
+  if (path.endsWith("/guilds/12345678901234567")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
   if (path.endsWith("/roles")) return new Response(JSON.stringify([
     { id: "mod-role", position: 2 }, { id: "target-role", position: 1 }, { id: "bot-role", position: 3 }
   ]), { status: 200 });
@@ -129,7 +129,7 @@ test("member picker value is accepted as the selected member ID", async () => {
   globalThis.fetch = async (url, init = {}) => {
     const path = String(url);
     calls.push({ path, method: init.method || "GET" });
-    if (path.endsWith("/guilds/guild-allowed")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
+    if (path.endsWith("/guilds/12345678901234567")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
     if (path.endsWith("/roles")) return new Response(JSON.stringify([{ id: "mod-role", position: 2 }, { id: "target-role", position: 1 }, { id: "bot-role", position: 3 }]), { status: 200 });
     if (path.endsWith("/members/12345678901234567")) return new Response(JSON.stringify({ roles: ["target-role"] }), { status: 200 });
     if (path.endsWith("/members/bot-user")) return new Response(JSON.stringify({ roles: ["bot-role"] }), { status: 200 });
@@ -151,7 +151,7 @@ test("batch ban supports IDs for users outside the guild and records each result
   const banTargets = [];
   globalThis.fetch = async (url, init = {}) => {
     const path = String(url);
-    if (path.endsWith("/guilds/guild-allowed")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
+    if (path.endsWith("/guilds/12345678901234567")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
     if (path.endsWith("/roles")) return new Response(JSON.stringify([{ id: "mod-role", position: 2 }, { id: "bot-role", position: 3 }]), { status: 200 });
     if (path.endsWith("/members/bot-user")) return new Response(JSON.stringify({ roles: ["bot-role"] }), { status: 200 });
     if (/\/members\/\d+$/.test(path)) return new Response(JSON.stringify({ message: "Unknown Member" }), { status: 404 });
@@ -189,7 +189,7 @@ test("batch timeout applies the selected duration independently to each member",
   const timedOut = [];
   globalThis.fetch = async (url, init = {}) => {
     const path = String(url);
-    if (path.endsWith("/guilds/guild-allowed")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
+    if (path.endsWith("/guilds/12345678901234567")) return new Response(JSON.stringify({ owner_id: "99999999999999999" }), { status: 200 });
     if (path.endsWith("/roles")) return new Response(JSON.stringify([{ id: "mod-role", position: 2 }, { id: "target-role", position: 1 }, { id: "bot-role", position: 3 }]), { status: 200 });
     if (path.endsWith("/members/bot-user")) return new Response(JSON.stringify({ roles: ["bot-role"] }), { status: 200 });
     if (/\/members\/\d+$/.test(path)) {
