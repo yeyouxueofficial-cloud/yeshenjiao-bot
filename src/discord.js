@@ -153,7 +153,7 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
 export async function handleInteraction(interaction, env, ctx) {
   if (interaction.type === 1) return json({ type: 1 });
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
-  if (!/^\\d{17,20}$/.test(interaction.guild_id || "")) return reply("夜神只支援已安裝於 Discord 伺服器的互動。");
+  if (!/^\d{17,20}$/.test(interaction.guild_id || "")) return reply("夜神只支援已安裝於 Discord 伺服器的互動。");
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
 
@@ -206,11 +206,11 @@ export async function handleInteraction(interaction, env, ctx) {
     ];
     const values = roleFields.map(([option]) => {
       const value = o[option] || null;
-      return value && /^\\d{17,20}$/.test(value) ? JSON.stringify([value]) : null;
+      return value && /^\d{17,20}$/.test(value) ? JSON.stringify([value]) : null;
     });
     if (roleFields.some(([option], index) => o[option] && !values[index])) return reply("身分組選擇無效，請重新執行 /setup。");
     const categoryId = o.ticket_category || null;
-    if (categoryId && !/^\\d{17,20}$/.test(categoryId)) return reply("案件分類頻道無效，請重新選擇。");
+    if (categoryId && !/^\d{17,20}$/.test(categoryId)) return reply("案件分類頻道無效，請重新選擇。");
     try {
       await env.DB.prepare(
         "UPDATE guild_settings SET admin_role_ids_json=COALESCE(?,admin_role_ids_json), moderator_role_ids_json=COALESCE(?,moderator_role_ids_json), staff_role_ids_json=COALESCE(?,staff_role_ids_json), identity_disclosure_role_ids_json=COALESCE(?,identity_disclosure_role_ids_json), ticket_category_id=COALESCE(?,ticket_category_id), setup_state='ready', updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=?"
@@ -226,7 +226,7 @@ export async function handleInteraction(interaction, env, ctx) {
     "使用 /help 查看功能。",
     "如已設定支援案件分類，可使用 /ticket-open 建立私人案件。",
     "請勿在公開頻道張貼密碼、Token 或私人資料。"
-  ].join("\\n"));
+  ].join("\n"));
 
   if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"].includes(name)) {
     if (!guildSettings || !isGuildSetupComplete(guildSettings)) return reply("請先由伺服器管理員執行 /setup 完成設定。");
@@ -245,7 +245,7 @@ export async function handleInteraction(interaction, env, ctx) {
     "• 工作人員：使用 /ticket-queue 及 /ticket-metrics",
     "",
     "每個伺服器的案件、角色及設定均獨立保存。"
-  ].join("\\n"));
+  ].join("\n"));
 
   // Reject staff-only operations before touching D1. This keeps unauthorized
   // interactions side-effect free and avoids leaking database availability.
