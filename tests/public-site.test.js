@@ -92,3 +92,26 @@ test("unknown public paths return a real 404 response", async () => {
   assert.equal(response.status, 404);
   assert.match(await response.text(), /找不到這個頁面/);
 });
+
+
+test("public pages provide a keyboard-accessible navigation and main landmark", async () => {
+  const response = publicSiteResponse(new Request("https://bot.example/"));
+  const html = await response.text();
+  assert.match(html, /class="skip" href="#main-content"/);
+  assert.match(html, /<main id="main-content" tabindex="-1">/);
+  assert.match(html, /aria-controls="links"/);
+  assert.match(html, /aria-label="主要導覽"/);
+  assert.match(html, /event\.key==="Escape"/);
+  assert.match(html, /setMenuOpen\(false\)/);
+  assert.match(html, /prefers-reduced-motion:reduce/);
+  assert.match(html, /:focus-visible/);
+});
+
+test("public metadata is page-specific and unknown pages are noindex", async () => {
+  const featureHtml = await publicSiteResponse(new Request("https://bot.example/features")).text();
+  assert.match(featureHtml, /<meta name="robots" content="index, follow">/);
+  assert.match(featureHtml, /<meta name="description" content="從成員服務、申請審核到伺服器管理/);
+  assert.match(featureHtml, /og:site_name/);
+  const missingHtml = await publicSiteResponse(new Request("https://bot.example/not-a-real-page")).text();
+  assert.match(missingHtml, /<meta name="robots" content="noindex, nofollow">/);
+});
