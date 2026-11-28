@@ -16,6 +16,7 @@
 - Cloudflare D1：獨立資料庫及 SQL migrations。
 - Discord API：主社群及官方支援社群各自註冊 Slash Commands；Modal 提交及慢速操作採先確認、後處理，避免超出 Discord 互動確認期限。
 - Web Crypto：Discord Ed25519 簽章驗證及 AES-256-GCM 身份加密。
+- Deployment preflight：正式部署前會核對 Discord Bot Token 的實際帳戶 ID，避免錯誤 Bot Token 被用來部署或註冊指令。
 
 ## 開發及發布狀態
 
