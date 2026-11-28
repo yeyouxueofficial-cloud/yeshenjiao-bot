@@ -48,7 +48,7 @@ function withRateLimitFixture(db, env = {}) {
           };
         }
         if (/INSERT OR IGNORE INTO guild_settings|INSERT INTO guild_installations|INSERT OR IGNORE INTO guild_entitlements|UPDATE guild_installations/.test(query)) {
-          return { sql: query, args: [], bind(...args) { this.args = args; return this; } };
+          return { sql: query, args: [], bind(...args) { this.args = args; return this; }, async run() { return { meta: { changes: 0 } }; } };
         }
         if (query.includes("INSERT INTO rate_limits")) {
           if (Object.hasOwn(object, "rateLimitHits") && typeof object.prepare === "function") return object.prepare(sql);
