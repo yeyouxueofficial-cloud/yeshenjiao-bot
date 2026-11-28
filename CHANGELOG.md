@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0-alpha.5] - 2026-11-28
+
+### Restored
+- Restore direct `/ban`, `/kick`, `/mute`, `/timeout`, and `/warn` shortcuts while retaining the categorized moderation menu.
+- Route shortcuts through the existing moderation authorization, Discord permission, hierarchy, and audit checks.
+
+### Improved
+- Make `/dashboard` the canonical management URL; preserve `/admin` as a backward-compatible redirect.
+- Validate optional `MODERATOR_ROLE_IDS` during deployment preflight and document its permission boundary.
+
+
 All notable changes to 夜神小助手 are documented here. This project is currently deployed as an Alpha; a version label does not imply that every feature has completed live Discord acceptance.
 
 ## [0.2.0-alpha.4] - 2026-11-28
