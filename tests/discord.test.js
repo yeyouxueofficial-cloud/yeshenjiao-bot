@@ -4,12 +4,27 @@ import { handleInteraction as handleInteractionImpl } from "../src/discord.js";
 
 // Supply the D1 rate-limit statements that lightweight per-test DB stubs omit.
 // Explicit rate-limit tests opt into their own hit count through rateLimitHits.
+const ROLE_FIXTURES = Object.freeze({
+  "staff-role": "12345678901234568",
+  "root-role": "12345678901234569",
+  "role-secret": "12345678901234570"
+});
+const normalizeRole = value => ROLE_FIXTURES[value] || value;
+const normalizeRoleList = value => String(value || "").split(",").map(x => x.trim()).filter(Boolean).map(normalizeRole).join(",");
+
 function withRateLimitFixture(db, env = {}) {
   const target = db || {};
   return new Proxy(target, {
     get(object, property, receiver) {
-      if (property === "batch" && typeof object.batch !== "function") {
-        return async statements => statements.map(() => ({ meta: { changes: 1 } }));
+      if (property === "batch") {
+        return async statements => {
+          const tenantSetup = statements.filter(item => /INSERT OR IGNORE INTO guild_settings|INSERT INTO guild_installations|INSERT OR IGNORE INTO guild_entitlements/.test(String(item.sql)));
+          const actual = statements.filter(item => !tenantSetup.includes(item));
+          if (!actual.length) return statements.map(() => ({ meta: { changes: 1 } }));
+          return typeof object.batch === "function"
+            ? object.batch(actual)
+            : actual.map(() => ({ meta: { changes: 1 } }));
+        };
       }
       if (property !== "prepare") return Reflect.get(object, property, receiver);
       return sql => {
@@ -20,7 +35,7 @@ function withRateLimitFixture(db, env = {}) {
           return {
             bind(value) { guildId = value; return this; },
             async first() {
-              const ids = value => JSON.stringify(String(value || "").split(",").map(x => x.trim()).filter(Boolean));
+              const ids = value => JSON.stringify(normalizeRoleList(value).split(",").filter(Boolean));
               return {
                 guild_id: guildId, owner_user_id: null, setup_state: "ready",
                 admin_role_ids_json: ids(env.ADMIN_ROLE_IDS),
@@ -32,11 +47,11 @@ function withRateLimitFixture(db, env = {}) {
             }
           };
         }
-        if (query.startsWith("INSERT OR IGNORE INTO guild_settings") || query.includes("guild_installations") || query.includes("guild_entitlements")) {
-          return { bind() { return this; } };
+        if (/INSERT OR IGNORE INTO guild_settings|INSERT INTO guild_installations|INSERT OR IGNORE INTO guild_entitlements/.test(query)) {
+          return { sql: query, args: [], bind(...args) { this.args = args; return this; } };
         }
         if (query.includes("INSERT INTO rate_limits")) {
-          if (Object.hasOwn(object, "rateLimitHits")) return object.prepare(sql);
+          if (Object.hasOwn(object, "rateLimitHits") && typeof object.prepare === "function") return object.prepare(sql);
           return {
             bind() { return this; },
             async first() {
@@ -58,8 +73,19 @@ function withRateLimitFixture(db, env = {}) {
   });
 }
 
-const handleInteraction = (interaction, env = {}, ctx) =>
-  handleInteractionImpl(interaction, { ...env, DB: withRateLimitFixture(env.DB, env) }, ctx);
+const handleInteraction = (interaction, env = {}, ctx) => {
+  const normalizedEnv = {
+    ...env,
+    ADMIN_ROLE_IDS: normalizeRoleList(env.ADMIN_ROLE_IDS),
+    MODERATOR_ROLE_IDS: normalizeRoleList(env.MODERATOR_ROLE_IDS),
+    SUPPORT_STAFF_ROLE_IDS: normalizeRoleList(env.SUPPORT_STAFF_ROLE_IDS),
+    IDENTITY_DISCLOSURE_ROLE_IDS: normalizeRoleList(env.IDENTITY_DISCLOSURE_ROLE_IDS)
+  };
+  const normalizedInteraction = interaction?.member
+    ? { ...interaction, member: { ...interaction.member, roles: (interaction.member.roles || []).map(normalizeRole) } }
+    : interaction;
+  return handleInteractionImpl(normalizedInteraction, { ...normalizedEnv, DB: withRateLimitFixture(env.DB, normalizedEnv) }, ctx);
+};
 
 const base = {
   type: 2,
@@ -280,7 +306,7 @@ test("member case reply is blocked after closure", async () => {
 
 test("knowledge articles restricted to roles are hidden from other members", async () => {
   const DB = { prepare() { return { bind() { return this; }, async all() { return { results: [
-    { id: "kb_private", category: "內部", title: "內部資料", body: "不可見", visibility_role_ids_json: '["role-secret"]' }
+    { id: "kb_private", category: "內部", title: "內部資料", body: "不可見", visibility_role_ids_json: '["12345678901234570"]' }
   ] }; } }; } };
   const response = await handleInteraction({ ...base, data: { name: "kb-search", options: [{ name: "keyword", value: "資料" }] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /找不到你有權查看/);
@@ -288,9 +314,9 @@ test("knowledge articles restricted to roles are hidden from other members", asy
 
 test("knowledge articles are visible to members with an allowed role", async () => {
   const DB = { prepare() { return { bind() { return this; }, async all() { return { results: [
-    { id: "kb_private", category: "內部", title: "內部資料", body: "可見內容", visibility_role_ids_json: '["role-secret"]' }
+    { id: "kb_private", category: "內部", title: "內部資料", body: "可見內容", visibility_role_ids_json: '["12345678901234570"]' }
   ] }; } }; } };
-  const response = await handleInteraction({ ...base, member: { user: { id: "member-1" }, roles: ["role-secret"] }, data: { name: "kb-search", options: [{ name: "keyword", value: "資料" }] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
+  const response = await handleInteraction({ ...base, member: { user: { id: "member-1" }, roles: ["12345678901234570"] }, data: { name: "kb-search", options: [{ name: "keyword", value: "資料" }] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /可見內容/);
 });
 
