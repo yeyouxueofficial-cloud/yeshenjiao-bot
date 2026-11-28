@@ -160,8 +160,10 @@ export async function bootstrapSupportServer({ token, guildId, inviteCode, fetch
     return channel;
   };
 
+  let supportCategoryId = null;
   for (const categorySpec of PUBLIC_CATEGORIES) {
     const category = await createCategory(categorySpec.name, false);
+    if (categorySpec.name === "🛟｜支援服務") supportCategoryId = category.id;
     for (const [name, key] of categorySpec.channels) {
       const mode = ["rules", "announcements", "changelog", "status", "bot-info", "guide", "commands", "faq", "service-notices"].includes(key) ? "read-only" : "chat";
       await createTextChannel(category, name, mode);
@@ -211,7 +213,15 @@ export async function bootstrapSupportServer({ token, guildId, inviteCode, fetch
   log(`Published ${publishedPosts} starter messages; existing official posts were preserved.`);
   log(`Support server: ${guild.name} (${guildId})`);
   log(`Created ${createdRoles.length} roles and ${createdChannels.length} channels/categories; existing resources were preserved.`);
-  return { guildId, guildName: guild.name, createdRoles, createdChannels, roleColorsUpdated, roleNames: SUPPORT_ROLES.map(role => role.name) };
+  const staffRoleIds = SUPPORT_ROLES.slice(0, 5).map(spec => roleByName.get(spec.name)?.id).filter(Boolean);
+  if (staffRoleIds.length !== 5 || !supportCategoryId) throw new Error("support_server_configuration_ids_incomplete");
+  log("Resolved support staff role IDs and ticket category ID for stable Worker configuration.");
+  return {
+    guildId, guildName: guild.name, createdRoles, createdChannels, roleColorsUpdated,
+    roleNames: SUPPORT_ROLES.map(role => role.name),
+    staffRoleIds,
+    supportCategoryId
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
