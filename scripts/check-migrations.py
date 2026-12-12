@@ -86,6 +86,13 @@ session_pk = [
 if session_pk != ["session_hash", "guild_id"]:
     raise SystemExit("Admin sessions must support one session hash across multiple Guilds.")
 
+module_default = next(
+    row[4] for row in db.execute("PRAGMA table_info(guild_settings)")
+    if row[1] == "enabled_modules_json"
+)
+if not module_default or '"staff_tools":true' not in module_default:
+    raise SystemExit("New Guilds must receive the complete default feature-module set.")
+
 db.execute(
     "INSERT INTO admin_sessions (session_hash, guild_id, user_id, expires_at) VALUES (?, ?, ?, ?)",
     ("same-session", legacy_guild, "dashboard-user", "2099-01-01T00:00:00Z"),
