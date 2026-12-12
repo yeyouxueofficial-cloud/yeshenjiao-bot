@@ -26,6 +26,13 @@
 - 將現有主社群管理／身份披露角色，及官方支援伺服器工作人員角色／支援分類，分別保留在各自的租戶資料中。
 - 新租戶的預設 entitlement 是 `free`；現有夜神營運租戶標記為 `internal`。這只是資料模型，不代表已完成收費、訂閱或方案限制。
 
+### Guild 功能模組開關
+
+- `enabled_modules_json` 是每個 Guild 獨立的模組設定；目前支援伺服器管理、申請、服務案件、匿名意見、知識庫、私人支援案件及工作人員工具。
+- Slash command 與 Modal 在執行前先檢查所屬模組；停用模組不會進入業務處理 handler。
+- Dashboard 的「功能模組」頁面只更新目前 session Guild 的設定，並寫入 Guild-scoped audit log。
+- 新伺服器預設啟用免費基礎模組；此階段只提供開關，尚未實施付費方案限制、配額或帳單流程。
+
 ### Migration 0009
 
 - 將 `admin_sessions` 的唯一鍵由單一 `session_hash` 改為複合鍵 `(session_hash, guild_id)`，保留既有 session 資料。
