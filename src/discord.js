@@ -304,7 +304,8 @@ export async function handleInteraction(interaction, env, ctx) {
     return reply("你沒有權限使用這項工作人員功能。");
   }
 
-  if (interaction.type === 2 && !["ping", "help"].includes(name)) {
+  const isKnownCommand = Boolean(MODULE_BY_COMMAND[moderationCommand] || MODULE_BY_COMMAND[name] || ["setup", "support"].includes(name));
+  if (interaction.type === 2 && isKnownCommand && !["ping", "help"].includes(name)) {
     try {
       if (!hasD1First(env)) return reply("夜神服務暫時無法使用，請稍後再試。");
       const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
