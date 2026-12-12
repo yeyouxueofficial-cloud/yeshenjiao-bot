@@ -8,7 +8,7 @@ export function dashboardHtml(nonce = "") {
 <title>夜神｜管理中心</title>
 <style nonce="${nonce}">
 :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:light dark;--line:color-mix(in srgb,CanvasText 18%,transparent);--panel:color-mix(in srgb,Canvas 94%,CanvasText 6%);--accent:#fff}
-*{box-sizing:border-box}body{margin:0;background:Canvas;color:CanvasText}header{position:sticky;top:0;background:Canvas;border-bottom:1px solid var(--line);padding:14px max(18px,calc((100vw - 1100px)/2));display:flex;align-items:center;justify-content:space-between;z-index:2}main{max-width:1100px;margin:24px auto;padding:0 18px}h1{font-size:22px;margin:0}h2{font-size:18px;margin:24px 0 12px}.muted{opacity:.7;font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.stat{font-size:28px;font-weight:700}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button,button{border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:transparent;color:inherit;cursor:pointer}.tabs button.active,button.primary{background:var(--accent);color:white;border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}input,textarea,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:Canvas;color:CanvasText;margin:4px 0 10px}textarea{min-height:90px;resize:vertical}label{font-size:13px;display:block}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.item{border-top:1px solid var(--line);padding:14px 0}.item:first-child{border-top:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.danger{color:#888}.hidden{display:none!important}.error{color:#888}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 8px;font-size:12px}.login{max-width:440px;margin:12vh auto;text-align:center}.login p{line-height:1.6}.section{display:none}.section.active{display:block}.item pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+*{box-sizing:border-box}body{margin:0;background:Canvas;color:CanvasText}header{position:sticky;top:0;background:Canvas;border-bottom:1px solid var(--line);padding:14px max(18px,calc((100vw - 1100px)/2));display:flex;align-items:center;justify-content:space-between;z-index:2}#guildSelectWrap{display:flex;align-items:center;gap:8px;white-space:nowrap}#guildSelect{width:auto;min-width:150px;max-width:260px;margin:0}main{max-width:1100px;margin:24px auto;padding:0 18px}h1{font-size:22px;margin:0}h2{font-size:18px;margin:24px 0 12px}.muted{opacity:.7;font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.stat{font-size:28px;font-weight:700}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}.tabs button,button{border:1px solid var(--line);border-radius:9px;padding:9px 13px;background:transparent;color:inherit;cursor:pointer}.tabs button.active,button.primary{background:var(--accent);color:white;border-color:var(--accent)}button:disabled{opacity:.5;cursor:not-allowed}input,textarea,select{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:Canvas;color:CanvasText;margin:4px 0 10px}textarea{min-height:90px;resize:vertical}label{font-size:13px;display:block}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.item{border-top:1px solid var(--line);padding:14px 0}.item:first-child{border-top:0}.actions{display:flex;gap:8px;flex-wrap:wrap}.danger{color:#888}.hidden{display:none!important}.error{color:#888}.pill{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:2px 8px;font-size:12px}.login{max-width:440px;margin:12vh auto;text-align:center}.login p{line-height:1.6}.section{display:none}.section.active{display:block}.item pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}.toolbar{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
 
 .section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.section-head h2{margin:12px 0}.section-head input{max-width:320px;margin:0}
 .tabs{position:sticky;top:65px;background:Canvas;padding:10px 0;z-index:1;overflow-x:auto;flex-wrap:nowrap}.tabs button{white-space:nowrap}
@@ -21,9 +21,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 </style>
 </head>
 <body>
-<header><div><h1>夜神</h1><div class="muted">官方支援社群・管理中心</div></div><div class="actions"><span id="who" class="muted"></span><button id="themeToggle" type="button" aria-label="切換主題">切換主題</button><button id="logout" class="hidden">登出</button></div></header>
+<header><div><h1>夜神</h1><div class="muted">多伺服器管理中心</div></div><div class="actions"><label id="guildSelectWrap" class="hidden">管理伺服器<select id="guildSelect" aria-label="切換管理伺服器"></select></label><span id="who" class="muted"></span><button id="themeToggle" type="button" aria-label="切換主題">切換主題</button><button id="logout" class="hidden">登出</button></div></header>
 <main>
-<section id="login" class="panel login"><h2>工作人員登入</h2><p>使用 Discord 帳戶登入。只有已設定管理身分組的伺服器成員可以進入管理中心。</p><a class="login-link primary" href="/auth/login">使用 Discord 登入</a><p id="loginError" class="error"></p></section>
+<section id="login" class="panel login"><h2>工作人員登入</h2><p>使用 Discord 帳戶登入。只有已安裝夜神，且你擁有管理權限的伺服器會顯示於管理中心。</p><a class="login-link primary" href="/auth/login">使用 Discord 登入</a><p id="loginError" class="error"></p></section>
 <section id="app" class="hidden">
 <div class="toolbar"><div><strong>管理總覽</strong><div class="muted">管理操作會記錄於稽核紀錄</div></div><button id="refresh">重新整理</button></div>
 <div id="overview" class="grid"></div>
@@ -97,8 +97,26 @@ function applyWriteAccess(){
 const API_ERRORS={not_found_or_closed:"此申請已結案或不存在，無法再執行審核。紀錄已重新整理。",not_found:"找不到這筆紀錄。",invalid_input:"提交資料不完整或格式不正確。",origin_not_allowed:"安全檢查未通過，請重新載入頁面。",unauthorized:"登入已失效，請重新登入。",forbidden:"你沒有權限執行此操作。",rate_limited:"操作太頻繁，請稍後再試。"};
 async function api(path,options={}){const response=await fetch(path,{credentials:"same-origin",...options,headers:{"Content-Type":"application/json",...(options.headers||{})}});if(response.status===401){showLogin("登入已失效，請重新登入。");throw new Error("登入已失效");}const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(API_ERRORS[data.error]||"操作未能完成，請稍後重試。");return data;}
 function showLogin(error=""){ $("login").classList.remove("hidden");$("app").classList.add("hidden");$("logout").classList.add("hidden");$("loginError").textContent=error;}
+async function loadGuilds(currentGuildId){
+  const data=await api("/api/admin/guilds");
+  const select=$("guildSelect");
+  const items=Array.isArray(data.items)?data.items:[];
+  select.innerHTML=items.map(item=>'<option value="'+esc(item.id)+'">'+esc(item.name||item.id)+'</option>').join("");
+  select.value=currentGuildId||data.current_guild_id||"";
+  $("guildSelectWrap").classList.toggle("hidden",items.length<2);
+  select.onchange=async()=>{
+    select.disabled=true;
+    try{
+      await api("/api/admin/select-guild",{method:"POST",body:JSON.stringify({guild_id:select.value})});
+      location.reload();
+    }catch(error){
+      $("globalError").textContent=error.message;
+      select.disabled=false;
+    }
+  };
+}
 function showApp(user){
-  $("login").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("who").textContent="Discord："+user.user_id;
+  $("login").classList.add("hidden");$("app").classList.remove("hidden");$("logout").classList.remove("hidden");$("who").textContent="Discord："+user.user_id+" · "+(user.guild_name||user.guild_id||"");
   currentPermissions=new Set(Array.isArray(user.permissions)?user.permissions:[]);
   document.querySelectorAll("[data-tab]").forEach(button=>{
     const visible=canSee(button.dataset.tab);button.hidden=!visible;
@@ -164,7 +182,7 @@ $("logout").onclick=async()=>{await fetch("/auth/logout",{method:"POST",credenti
 $("kbClear").onclick=()=>{$("knowledgeForm").reset();$("articleId").value="";$("kbMessage").textContent="";};
 $("knowledgeForm").onsubmit=async e=>{e.preventDefault();try{const roles=$("kbRoles").value.split(",").map(x=>x.trim()).filter(Boolean);await api("/api/admin/knowledge/save",{method:"POST",body:JSON.stringify({article_id:$("articleId").value,category:$("kbCategory").value,title:$("kbTitle").value,body:$("kbBody").value,role_ids:roles})});$("kbMessage").textContent="已儲存。";$("knowledgeForm").reset();$("articleId").value="";await loadKnowledge();await loadOverview();}catch(err){$("kbMessage").textContent=err.message;}};
 initTheme();wireDashboardFilters();
-(async()=>{try{const me=await api("/api/admin/me");showApp(me);await refresh();}catch(e){showLogin(new URLSearchParams(location.search).get("error")||"");}})();
+(async()=>{try{const me=await api("/api/admin/me");showApp(me);await loadGuilds(me.guild_id);await refresh();}catch(e){showLogin(new URLSearchParams(location.search).get("error")||"");}})();
 </script>
 </body></html>`;
 }
