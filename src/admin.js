@@ -142,7 +142,7 @@ async function api(request, env, url) {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
     const body = await parseBody(request);
     const guildId = safeText(body?.guild_id, 20).trim();
-    if (!/^\\d{17,20}$/.test(guildId)) return json({ error: "invalid_input" }, 400);
+    if (!/^\d{17,20}$/.test(guildId)) return json({ error: "invalid_input" }, 400);
     const allowed = await env.DB.prepare(
       "SELECT guild_id FROM admin_sessions WHERE session_hash=? AND guild_id=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')"
     ).bind(session.sessionHash, guildId).first();
@@ -439,7 +439,7 @@ export async function handleAdminRequest(request, env) {
 
     const manageable = [];
     for (const guild of userGuilds) {
-      if (!guild || !/^\\d{17,20}$/.test(guild.id || "") || !installedIds.has(guild.id)) continue;
+      if (!guild || !/^\d{17,20}$/.test(guild.id || "") || !installedIds.has(guild.id)) continue;
       let isManager = guild.owner === true;
       try {
         const permissions = BigInt(guild.permissions || "0");
