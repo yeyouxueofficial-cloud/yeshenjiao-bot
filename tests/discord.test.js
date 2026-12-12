@@ -115,8 +115,9 @@ test("official support guild accepts support ticket modal submissions", async ()
     SUPPORT_STAFF_ROLE_IDS: "12345678901234568",
     SUPPORT_CATEGORY_ID: "12345678901234569"
   });
-  assert.match(await read(response), /資料不足/);
-  assert.doesNotMatch(await read(response), /尚未在官方支援中心啟用/);
+  const message = await read(response);
+  assert.match(message, /資料不足/);
+  assert.doesNotMatch(message, /尚未在官方支援中心啟用/);
 });
 
 test("/help responds with a categorized Discord embed", async () => {
