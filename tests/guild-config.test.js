@@ -174,6 +174,6 @@ test("a verified interaction reactivates a previously removed guild installation
   });
   assert.equal(result.guild_id, "82345678901234567");
   assert.equal(writes, 1);
-  assert.match(repairSql, /ON CONFLICT\\(guild_id\\) DO UPDATE SET status='active'/);
+  assert.match(repairSql, /ON CONFLICT\(guild_id\) DO UPDATE SET status='active'/);
   assert.deepEqual(repairArgs.slice(0, 3), ["82345678901234567", "92345678901234567", "274877975552"]);
 });
