@@ -84,7 +84,18 @@ export async function ensureGuildSettings(db, guildId, {
     ]);
     return getGuildSettings(db, guildId);
   }
-  // Existing tenants perform no write on ordinary interactions.
+  // Existing tenants perform no write on ordinary interactions. If the
+  // installation row is absent or was marked removed/unavailable, however,
+  // the next verified Guild interaction repairs that lifecycle state.
+  const installation = await db.prepare(
+    "SELECT status FROM guild_installations WHERE guild_id=?"
+  ).bind(guildId).first();
+  if (!installation || installation.status !== "active") {
+    await db.prepare(
+      "INSERT INTO guild_installations (guild_id, installed_by, bot_permissions, last_interaction_at, status, updated_at) VALUES (?, ?, ?, ?, 'active', ?) " +
+      "ON CONFLICT(guild_id) DO UPDATE SET status='active', installed_by=COALESCE(excluded.installed_by, guild_installations.installed_by), bot_permissions=COALESCE(excluded.bot_permissions, guild_installations.bot_permissions), last_interaction_at=excluded.last_interaction_at, updated_at=excluded.updated_at"
+    ).bind(guildId, installedBy, botPermissions, now, now).run();
+  }
   return existing;
 }
 
