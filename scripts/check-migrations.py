@@ -64,7 +64,7 @@ required_columns = {
     "suggestion_identity": {"guild_id", "suggestion_id", "encrypted_identity"},
     "identity_disclosure_audit": {"id", "guild_id", "suggestion_id", "requester_id", "reason", "decision"},
     "suggestion_events": {"id", "guild_id", "suggestion_id", "actor_id", "event_type", "note"},
-    "admin_sessions": {"session_hash", "guild_id", "user_id", "roles_json", "expires_at"},
+    "admin_sessions": {"session_hash", "guild_id", "guild_name", "user_id", "roles_json", "expires_at"},
     "audit_logs": {"id", "guild_id", "actor_id", "action", "target_type", "target_id", "details_json"},
     "knowledge_articles": {"id", "guild_id", "category", "title", "body", "visibility_role_ids_json", "status"},
     "guild_settings": {"guild_id", "owner_user_id", "admin_role_ids_json", "moderator_role_ids_json", "staff_role_ids_json", "identity_disclosure_role_ids_json", "ticket_category_id", "enabled_modules_json", "setup_state"},
