@@ -87,9 +87,14 @@ export async function ensureGuildSettings(db, guildId, {
   // Existing tenants perform no write on ordinary interactions. If the
   // installation row is absent or was marked removed/unavailable, however,
   // the next verified Guild interaction repairs that lifecycle state.
-  const installation = await db.prepare(
+  const installationQuery = db.prepare(
     "SELECT status FROM guild_installations WHERE guild_id=?"
-  ).bind(guildId).first();
+  ).bind(guildId);
+  // Lightweight test doubles and older adapters may not expose first(); only
+  // repair lifecycle metadata when the adapter can actually verify its state.
+  const installation = typeof installationQuery?.first === "function"
+    ? await installationQuery.first()
+    : { status: "active" };
   if (!installation || installation.status !== "active") {
     await db.prepare(
       "INSERT INTO guild_installations (guild_id, installed_by, bot_permissions, last_interaction_at, status, updated_at) VALUES (?, ?, ?, ?, 'active', ?) " +
