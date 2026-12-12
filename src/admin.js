@@ -129,6 +129,29 @@ async function parseBody(request) {
 async function api(request, env, url) {
   const session = await sessionFor(request, env);
   if (!session) return json({ error: "unauthorized" }, 401);
+  if (request.method === "GET" && url.pathname === "/api/admin/guilds") {
+    const rows = await env.DB.prepare(
+      "SELECT guild_id, guild_name FROM admin_sessions WHERE session_hash=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') ORDER BY guild_name, guild_id"
+    ).bind(session.sessionHash).all();
+    return json({
+      items: (rows.results || []).map(row => ({ id: row.guild_id, name: row.guild_name || row.guild_id })),
+      current_guild_id: session.guildId
+    });
+  }
+  if (request.method === "POST" && url.pathname === "/api/admin/select-guild") {
+    if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
+    const body = await parseBody(request);
+    const guildId = safeText(body?.guild_id, 20).trim();
+    if (!/^\\d{17,20}$/.test(guildId)) return json({ error: "invalid_input" }, 400);
+    const allowed = await env.DB.prepare(
+      "SELECT guild_id FROM admin_sessions WHERE session_hash=? AND guild_id=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')"
+    ).bind(session.sessionHash, guildId).first();
+    if (!allowed) return json({ error: "forbidden" }, 403);
+    return json({ ok: true, guild_id: guildId }, 200, {
+      "Set-Cookie": cookie("ys_admin_guild", guildId, SESSION_SECONDS),
+      "Cache-Control": "no-store"
+    });
+  }
   const requiredPermissions = permissionFor(request.method, url.pathname);
   if (requiredPermissions.length && !hasPermission(session, env, requiredPermissions)) {
     return json({ error: "forbidden" }, 403);
@@ -148,7 +171,7 @@ async function api(request, env, url) {
     if (!limit.allowed) return json({ error: "rate_limited", retry_after: limit.retryAfter }, 429);
   }
   if (request.method === "GET" && url.pathname === "/api/admin/me") {
-    return json({ user_id: session.userId, permissions: effectivePermissions(session, env) });
+    return json({ user_id: session.userId, guild_id: session.guildId, guild_name: session.guildName, permissions: effectivePermissions(session, env) });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/overview") {
     const [applications, cases, suggestions, articles] = await Promise.all([
