@@ -482,18 +482,23 @@ export async function handleAdminRequest(request, env) {
     const token = cookies(request).ys_admin_session;
     if (token && env.DB) {
       const hash = await sha256(token);
-      const session = await env.DB.prepare("SELECT user_id FROM admin_sessions WHERE session_hash=? AND guild_id=?").bind(hash, env.DISCORD_GUILD_ID).first();
-      if (session?.user_id) {
+      const session = await env.DB.prepare(
+        "SELECT user_id, guild_id FROM admin_sessions WHERE session_hash=? ORDER BY guild_id LIMIT 1"
+      ).bind(hash).first();
+      if (session?.user_id && session.guild_id) {
         await env.DB.batch([
-          env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=? AND guild_id=?").bind(hash, env.DISCORD_GUILD_ID),
+          env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(hash),
           env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'dashboard.logout', 'admin_session', ?, ?)")
-            .bind(makeId("aud"), env.DISCORD_GUILD_ID, session.user_id, session.user_id, JSON.stringify({ source: "dashboard" }))
+            .bind(makeId("aud"), session.guild_id, session.user_id, session.user_id, JSON.stringify({ source: "dashboard" }))
         ]);
       } else {
-        await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=? AND guild_id=?").bind(hash, env.DISCORD_GUILD_ID).run();
+        await env.DB.prepare("DELETE FROM admin_sessions WHERE session_hash=?").bind(hash).run();
       }
     }
-    return redirect("/dashboard", { "Set-Cookie": cookie("ys_admin_session", "", 0) });
+    return redirect("/dashboard", { "Set-Cookie": [
+      cookie("ys_admin_session", "", 0),
+      cookie("ys_admin_guild", "", 0)
+    ] });
   }
   if (url.pathname.startsWith("/api/admin/")) return api(request, env, url);
   return null;
