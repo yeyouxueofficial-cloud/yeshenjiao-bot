@@ -84,13 +84,15 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
     const value = String(url);
     if (value.includes("/oauth2/token")) return new Response(JSON.stringify({ access_token: "oauth-access-token" }), { status: 200 });
     if (value.endsWith("/users/@me")) return new Response(JSON.stringify({ id: "12345678901234567" }), { status: 200 });
-    if (value.includes("/users/@me/guilds/")) return new Response(JSON.stringify({ roles: ["12345678901234567"] }), { status: 200 });
+    if (value.includes("/users/@me/guilds?")) return new Response(JSON.stringify([{ id: "22345678901234567", name: "Primary Guild", owner: false, permissions: "0" }]), { status: 200 });
+    if (value.includes("/users/@me/guilds/22345678901234567/member")) return new Response(JSON.stringify({ roles: ["12345678901234567"] }), { status: 200 });
     throw new Error("Unexpected OAuth request " + value);
   };
   const DB = {
     prepare(sql) { return {
       sql, args: [],
       bind(...args) { this.args = args; return this; },
+      async all() { return { results: [{ guild_id: "22345678901234567" }] }; },
       async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
     }; },
     async batch(items) { for (const item of items) writes.push({ sql: item.sql, args: item.args }); return items.map(() => ({ meta: { changes: 1 } })); }
@@ -106,10 +108,12 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
     assert.equal(response.status, 302);
     assert.equal(response.headers.get("location"), "/dashboard");
     assert.match(response.headers.get("set-cookie"), /ys_admin_session=.*Max-Age=300/);
+    assert.match(response.headers.get("set-cookie"), /ys_admin_guild=22345678901234567/);
     const insert = writes.find(x => x.sql.includes("INSERT INTO admin_sessions"));
     assert.ok(insert);
     assert.equal(insert.args[1], "22345678901234567");
-    assert.equal(insert.args[2], "12345678901234567");
+    assert.equal(insert.args[2], "Primary Guild");
+    assert.equal(insert.args[3], "12345678901234567");
     assert.equal(insert.args[0].length, 64);
   } finally {
     globalThis.fetch = originalFetch;
@@ -214,7 +218,7 @@ test("dashboard logout deletes the session and records an audit event", async ()
     prepare(sql) { return {
       sql, args: [],
       bind(...args) { this.args = args; return this; },
-      async first() { return { user_id: "12345678901234567" }; },
+      async first() { return { user_id: "12345678901234567", guild_id: "12345678901234567" }; },
       async run() { statements.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
     }; },
     async batch(items) { for (const item of items) statements.push({ sql: item.sql, args: item.args }); return items.map(() => ({ meta: { changes: 1 } })); }
@@ -469,7 +473,7 @@ test("admin identity endpoint reports effective scoped permissions", async () =>
     headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
   }), { DB, ADMIN_CASE_ROLE_IDS: "72345678901234567" });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { user_id: "case-staff", permissions: ["cases"] });
+  assert.deepEqual(await response.json(), { user_id: "case-staff", guild_id: "12345678901234567", guild_name: "", permissions: ["cases"] });
 });
 
 
@@ -486,6 +490,8 @@ test("deployment preflight validates optional granular admin role IDs", () => {
 test("dashboard client uses effective permissions to limit visible sections and writes", async () => {
   const html = dashboardHtml();
   assert.match(html, /currentPermissions=new Set\(\)/);
+  assert.match(html, /id="guildSelect"/);
+  assert.match(html, /api\\("/api/admin/guilds"\\)/);
   assert.match(html, /button\.hidden=!visible/);
   assert.match(html, /if\(currentPermissions\.has\("read"\)\)tasks\.push\(loadOverview\(\)\)/);
   assert.match(html, /applyWriteAccess\(\)/);
