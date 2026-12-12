@@ -477,6 +477,60 @@ test("admin identity endpoint reports effective scoped permissions", async () =>
 });
 
 
+test("dashboard exposes only Guilds attached to the authenticated session", async () => {
+  const DB = { prepare(sql) { return {
+    args: [],
+    bind(...args) { this.args = args; return this; },
+    async first() {
+      if (sql.includes("SELECT user_id")) return {
+        user_id: "staff-1", guild_id: "12345678901234567", guild_name: "Guild A",
+        roles_json: '["__guild_manager__"]'
+      };
+      return null;
+    },
+    async all() {
+      return { results: [
+        { guild_id: "12345678901234567", guild_name: "Guild A" },
+        { guild_id: "22345678901234567", guild_name: "Guild B" }
+      ] };
+    }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/guilds", {
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
+  }), { DB });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    items: [
+      { id: "12345678901234567", name: "Guild A" },
+      { id: "22345678901234567", name: "Guild B" }
+    ],
+    current_guild_id: "12345678901234567"
+  });
+});
+
+test("dashboard Guild selection requires a matching session row and sets a short-lived selection cookie", async () => {
+  const DB = { prepare(sql) { return {
+    args: [],
+    bind(...args) { this.args = args; return this; },
+    async first() {
+      if (sql.includes("SELECT user_id")) return {
+        user_id: "staff-1", guild_id: "12345678901234567", guild_name: "Guild A",
+        roles_json: '["__guild_manager__"]'
+      };
+      if (sql.includes("SELECT guild_id FROM admin_sessions")) {
+        return this.args[1] === "22345678901234567" ? { guild_id: this.args[1] } : null;
+      }
+      return null;
+    }
+  }; } };
+  const response = await handleAdminRequest(adminPost("/api/admin/select-guild", {
+    guild_id: "22345678901234567"
+  }), { DB });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, guild_id: "22345678901234567" });
+  assert.match(response.headers.get("set-cookie"), /ys_admin_guild=22345678901234567;.*Max-Age=300/);
+});
+
 test("deployment preflight validates optional granular admin role IDs", () => {
   const errors = validateDeploymentConfig({
     ADMIN_ROLE_IDS: "12345678901234567",
