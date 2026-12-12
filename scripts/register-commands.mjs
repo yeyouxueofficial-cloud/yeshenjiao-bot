@@ -144,7 +144,7 @@ const commandLabels = {
   "my-cases": "我的服務案件", "suggest-status": "意見查詢",
   suggest: "匿名提交意見", "suggest-disclose": "披露匿名身份",
   "suggest-queue": "匿名意見列表", "suggest-update": "更新匿名意見",
-  setup: "初始化設定", support: "取得支援", "ticket-open": "建立案件",
+  setup: "伺服器設定", support: "取得支援", "ticket-open": "建立案件",
   "ticket-close": "關閉案件", "ticket-claim": "接手案件",
   "ticket-priority": "案件優先級", "ticket-metrics": "案件統計", "ticket-queue": "案件隊列"
 };
