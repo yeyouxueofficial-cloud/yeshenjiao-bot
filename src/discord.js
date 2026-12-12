@@ -3,7 +3,25 @@ import { handleModerationCommand } from "./moderation.js";
 import { discordApiFetch } from "./discord-api.js";
 import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "./support-tickets.js";
 import { consumeRateLimit } from "./rate-limits.js";
-import { canManageModule, ensureGuildSettings, hasGuildManagementPermission, hasGuildRole, isGuildSetupComplete } from "./guild-config.js";
+import { canManageModule, ensureGuildSettings, hasGuildManagementPermission, hasGuildRole, isGuildModuleEnabled, isGuildSetupComplete } from "./guild-config.js";
+const MODULE_BY_COMMAND = Object.freeze({
+  "mod-warn": "moderation", "mod-warnings": "moderation", "mod-revoke-warn": "moderation",
+  "mod-timeout": "moderation", "mod-untimeout": "moderation", "mod-kick": "moderation",
+  "mod-ban": "moderation", "mod-unban": "moderation", "mod-voice-mute": "moderation",
+  "mod-voice-unmute": "moderation", "mod-purge": "moderation",
+  "ban": "moderation", "kick": "moderation", "mute": "moderation", "timeout": "moderation", "warn": "moderation",
+  "apply": "applications", "my-applications": "applications", "form-create": "applications",
+  "form-edit": "applications", "form-toggle": "applications", "application-view": "applications",
+  "application-queue": "applications", "application-review": "applications",
+  "case-create": "cases", "case-view": "cases", "case-reply": "cases", "my-cases": "cases",
+  "case-staff-view": "cases", "case-queue": "cases", "case-update": "cases",
+  "suggest": "feedback", "suggest-status": "feedback", "suggest-queue": "feedback",
+  "suggest-update": "feedback", "suggest-disclose": "feedback",
+  "kb-search": "knowledge", "kb-create": "knowledge", "kb-edit": "knowledge", "kb-archive": "knowledge",
+  "ticket-open": "support_tickets", "ticket-close": "support_tickets", "ticket-claim": "support_tickets",
+  "ticket-priority": "support_tickets", "ticket-metrics": "support_tickets", "ticket-queue": "support_tickets",
+  "message-send": "staff_tools"
+});
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -189,6 +207,13 @@ export async function handleInteraction(interaction, env, ctx) {
     }
     if (!guildSettings) return reply("無法載入本伺服器設定，請稍後再試。");
     if (guildSettings.setup_state === "suspended") return reply("此伺服器的夜神服務目前已暫停，請聯絡管理員。");
+  }
+
+  const moduleKey = interaction.type === 5
+    ? (safeText(interaction.data?.custom_id, 120).startsWith("support-ticket:") ? "support_tickets" : "applications")
+    : (MODULE_BY_COMMAND[moderationCommand] || MODULE_BY_COMMAND[name]);
+  if (moduleKey && guildSettings && !isGuildModuleEnabled(guildSettings, moduleKey)) {
+    return reply("此功能已由本伺服器管理員停用。如需使用，請聯絡伺服器管理員。");
   }
 
   if (interaction.type === 5) {
