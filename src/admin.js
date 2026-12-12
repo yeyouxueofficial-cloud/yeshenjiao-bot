@@ -54,7 +54,7 @@ const permissionFor = (method, path) => {
   return [];
 };
 const effectivePermissions = (session, env) => {
-  if (session.roles.some(role => allowedRoles(env).includes(role))) {
+  if (session.roles.includes("__guild_manager__") || session.roles.some(role => allowedRoles(env).includes(role))) {
     return ["read", "audit", "applications", "cases", "suggestions", "knowledge", "admin"];
   }
   return Object.entries(ROLE_PERMISSION_ENV)
@@ -62,23 +62,30 @@ const effectivePermissions = (session, env) => {
     .map(([permission]) => permission);
 };
 const hasPermission = (session, env, permissions) => {
-  if (session.roles.some(role => allowedRoles(env).includes(role))) return true;
+  if (session.roles.includes("__guild_manager__") || session.roles.some(role => allowedRoles(env).includes(role))) return true;
   return permissions.some(permission => session.roles.some(role => parseRoleIds(env[ROLE_PERMISSION_ENV[permission]]).includes(role)));
 };
 const pageArgs = (url, size = 50) => { const parsed = Number.parseInt(url.searchParams.get("page") || "1", 10); const page = Number.isFinite(parsed) ? Math.min(10000, Math.max(1, parsed)) : 1; return { page, size, offset: (page - 1) * size }; };
 
 async function sessionFor(request, env) {
-  const token = cookies(request).ys_admin_session;
+  const jar = cookies(request);
+  const token = jar.ys_admin_session;
   // Session tokens are 32 random bytes encoded as 43 base64url characters.
-  // Reject malformed or oversized cookie values before hashing them.
+  // The selected Guild cookie is untrusted and must match a live session row.
   if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token) || !env.DB) return null;
-  const row = await env.DB.prepare("SELECT user_id, roles_json, guild_id FROM admin_sessions WHERE session_hash=? AND guild_id=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')")
-    .bind(await sha256(token), env.DISCORD_GUILD_ID).first();
+  const sessionHash = await sha256(token);
+  const selectedGuild = jar.ys_admin_guild;
+  const row = selectedGuild
+    ? await env.DB.prepare("SELECT user_id, roles_json, guild_id, guild_name FROM admin_sessions WHERE session_hash=? AND guild_id=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')")
+        .bind(sessionHash, selectedGuild).first()
+    : await env.DB.prepare("SELECT user_id, roles_json, guild_id, guild_name FROM admin_sessions WHERE session_hash=? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') ORDER BY guild_id LIMIT 1")
+        .bind(sessionHash).first();
   if (!row) return null;
   let roles = [];
   try { roles = JSON.parse(row.roles_json || "[]"); } catch { return null; }
-  if (!Array.isArray(roles) || !roles.some(role => configuredAdminRoles(env).includes(role))) return null;
-  return { userId: row.user_id, roles, guildId: row.guild_id };
+  const manager = Array.isArray(roles) && roles.includes("__guild_manager__");
+  if (!Array.isArray(roles) || (!manager && !roles.some(role => configuredAdminRoles(env).includes(role)))) return null;
+  return { userId: row.user_id, roles, guildId: row.guild_id, guildName: row.guild_name || "", sessionHash };
 }
 
 async function parseBody(request) {
