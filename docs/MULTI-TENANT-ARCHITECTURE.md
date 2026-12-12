@@ -26,6 +26,13 @@
 - 將現有主社群管理／身份披露角色，及官方支援伺服器工作人員角色／支援分類，分別保留在各自的租戶資料中。
 - 新租戶的預設 entitlement 是 `free`；現有夜神營運租戶標記為 `internal`。這只是資料模型，不代表已完成收費、訂閱或方案限制。
 
+### Migration 0009
+
+- 將 `admin_sessions` 的唯一鍵由單一 `session_hash` 改為複合鍵 `(session_hash, guild_id)`，保留既有 session 資料。
+- 一次 Discord OAuth 登入可建立多個已安裝且使用者有管理權限的 Guild session row。
+- 保存 Guild 顯示名稱，供 Dashboard 伺服器選擇器顯示。
+- Dashboard 切換 Guild 時，只接受該 session hash 已授權的 Guild；切換值不會直接作為資料查詢的租戶來源。
+
 ### 授權 helper
 
 `src/guild-config.js` 提供 Guild-scoped settings 讀取、角色 ID 解析、Guild Owner／Administrator／Manage Guild 權限檢查、模組角色判斷及冪等租戶初始化。這些 helper 尚未全面接管舊 command handlers；舊的單一 Guild gate 仍保留，避免在資料查詢改造前意外接受外部伺服器。
