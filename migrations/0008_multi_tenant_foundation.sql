@@ -64,7 +64,7 @@ CREATE TABLE guild_settings (
   staff_role_ids_json TEXT NOT NULL DEFAULT '[]',
   identity_disclosure_role_ids_json TEXT NOT NULL DEFAULT '[]',
   ticket_category_id TEXT,
-  enabled_modules_json TEXT NOT NULL DEFAULT '{"moderation":true,"applications":true,"cases":true,"feedback":true,"knowledge":true,"support_tickets":true}',
+  enabled_modules_json TEXT NOT NULL DEFAULT '{"moderation":true,"applications":true,"cases":true,"feedback":true,"knowledge":true,"support_tickets":true,"staff_tools":true}',
   locale TEXT NOT NULL DEFAULT 'zh-TW',
   setup_state TEXT NOT NULL DEFAULT 'needs_setup' CHECK(setup_state IN ('needs_setup','ready','suspended')),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
