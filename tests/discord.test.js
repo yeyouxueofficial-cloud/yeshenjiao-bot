@@ -104,6 +104,21 @@ const read = async response => {
   return data.content ?? (data.embeds || []).map(embed => [embed.title, embed.description].filter(Boolean).join("\\n")).join("\\n");
 };
 
+test("official support guild accepts support ticket modal submissions", async () => {
+  const response = await handleInteraction({
+    ...base,
+    type: 5,
+    guild_id: "1575467272695451788",
+    data: { custom_id: "support-ticket:create:bug", components: [] }
+  }, {
+    SUPPORT_GUILD_ID: "1575467272695451788",
+    SUPPORT_STAFF_ROLE_IDS: "12345678901234568",
+    SUPPORT_CATEGORY_ID: "12345678901234569"
+  });
+  assert.match(await read(response), /資料不足/);
+  assert.doesNotMatch(await read(response), /尚未在官方支援中心啟用/);
+});
+
 test("/help responds with a categorized Discord embed", async () => {
   const response = await handleInteraction({ ...base, data: { name: "help", options: [] } }, { DISCORD_GUILD_ID: "12345678901234567" });
   const body = await response.json();
