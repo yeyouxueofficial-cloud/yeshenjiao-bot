@@ -656,9 +656,10 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (name === "suggest-disclose") {
-    const disclosureAllowed = guildSettings
-      ? hasGuildRole(interaction, guildSettings, "identity_disclosure_role_ids_json")
-      : (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").some(roleId => interaction.member?.roles?.includes(roleId.trim()));
+    // Identity disclosure authority is strictly Guild-scoped; never fall back
+    // to a platform-wide environment role list.
+    const disclosureAllowed = Boolean(guildSettings) &&
+      hasGuildRole(interaction, guildSettings, "identity_disclosure_role_ids_json");
     if (!disclosureAllowed) return reply("你沒有權限執行匿名身份披露。");
     const id = safeText(o.suggestion_id, 64).trim();
     const reason = safeText(o.reason, 500).trim();
