@@ -235,3 +235,23 @@ if (!response.ok) {
   process.exit(1);
 }
 console.log("Registered", (await response.json()).length, scope === "global" ? "global guild-install commands." : "guild commands.");
+
+if (scope === "global" && process.env.CLEAR_LEGACY_GUILD_COMMANDS === "true") {
+  const legacyGuildIds = [...new Set([guildId, process.env.SUPPORT_GUILD_ID].filter(isDiscordSnowflake))];
+  for (const legacyGuildId of legacyGuildIds) {
+    const cleanup = await fetch(
+      `https://discord.com/api/v10/applications/${appId}/guilds/${legacyGuildId}/commands`,
+      {
+        method: "PUT",
+        headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+        body: "[]"
+      }
+    );
+    if (!cleanup.ok) {
+      console.error("Legacy Guild command cleanup failed:", cleanup.status);
+      process.exit(1);
+    }
+    await cleanup.json();
+  }
+  console.log("Cleared legacy Guild-scoped commands for", legacyGuildIds.length, "configured internal Guilds.");
+}
