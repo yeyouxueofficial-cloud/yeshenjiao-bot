@@ -44,6 +44,20 @@ test("deployment preflight requires Discord OAuth client ID to match application
   assert.ok(!validateDeploymentConfig(env, config).includes("DISCORD_CLIENT_ID_must_match_DISCORD_APPLICATION_ID"));
 });
 
+test("public multi-tenant deployment does not require a fixed Guild or global role IDs", () => {
+  const env = {
+    DISCORD_APPLICATION_PUBLIC_KEY: "a".repeat(64),
+    DISCORD_BOT_TOKEN: "token",
+    DISCORD_APPLICATION_ID: "12345678901234567",
+    DISCORD_CLIENT_ID: "12345678901234567",
+    DISCORD_CLIENT_SECRET: "secret",
+    DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback",
+    SUGGESTION_IDENTITY_KEY: Buffer.alloc(32, 1).toString("base64")
+  };
+  const config = '[ [d1_databases] ]\\ndatabase_name = "yeshenjiao_bot"\\nbinding = "DB"\\ndatabase_id = "123e4567-e89b-12d3-a456-426614174000"';
+  assert.deepEqual(validateDeploymentConfig(env, config), []);
+});
+
 test("deployment preflight accepts only the configured Discord bot identity", async () => {
   const env = { DISCORD_BOT_TOKEN: "never-log-this-token", DISCORD_APPLICATION_ID: "12345678901234567" };
   let request;
