@@ -75,6 +75,19 @@ test("moderation commands provide a Discord member picker and bounded batch ID i
 });
 
 
+test("server setup command uses the localized server settings label", () => {
+  assert.ok(commands.includes('setup: "伺服器設定"'));
+});
+
+test("global registration can remove legacy Guild-scoped command duplicates", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/deploy-alpha.yml", import.meta.url), "utf8");
+  assert.ok(commands.includes('process.env.CLEAR_LEGACY_GUILD_COMMANDS === "true"'));
+  assert.ok(commands.includes('body: "[]"'));
+  assert.ok(workflow.includes('CLEAR_LEGACY_GUILD_COMMANDS: "true"'));
+  assert.ok(workflow.includes('DISCORD_GUILD_ID: "982514140943896656"'));
+  assert.ok(workflow.includes('SUPPORT_GUILD_ID: "1575467272695451788"'));
+});
+
 test("public command registration is restricted to Guild Install contexts", () => {
   assert.ok(commands.includes('const scope = process.env.DISCORD_COMMAND_SCOPE || "guild"'));
   assert.ok(commands.includes("integration_types: [0], contexts: [0]"));
