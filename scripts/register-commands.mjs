@@ -3,12 +3,13 @@ import { isDiscordSnowflake } from "../src/preflight.js";
 const token = process.env.DISCORD_BOT_TOKEN;
 const appId = process.env.DISCORD_APPLICATION_ID;
 const guildId = process.env.DISCORD_GUILD_ID;
-if (!token || !appId || !guildId) {
-  console.error("Required: DISCORD_BOT_TOKEN, DISCORD_APPLICATION_ID, DISCORD_GUILD_ID");
+const scope = process.env.DISCORD_COMMAND_SCOPE || "guild";
+if (!token || !appId || (scope !== "global" && !guildId)) {
+  console.error("Required: DISCORD_BOT_TOKEN, DISCORD_APPLICATION_ID, and DISCORD_GUILD_ID for guild scope.");
   process.exit(1);
 }
-if (!isDiscordSnowflake(appId) || !isDiscordSnowflake(guildId)) {
-  console.error("DISCORD_APPLICATION_ID and DISCORD_GUILD_ID must be valid Discord snowflake IDs.");
+if (!isDiscordSnowflake(appId) || (scope !== "global" && !isDiscordSnowflake(guildId)) || !["guild", "global"].includes(scope)) {
+  console.error("Invalid Discord application ID, guild ID, or command scope.");
   process.exit(1);
 }
 const str = (name, description, required = true, max_length = 1500) => ({ name, description, type: 3, required, max_length });
@@ -106,7 +107,29 @@ const commands = [
       { name: "計劃處理", value: "planned" }, { name: "不予採納", value: "declined" }, { name: "已完成", value: "completed" }
     ] },
     str("public_reply", "公開回覆（可留空）", false, 500)
-  ] }
+  ] },
+  { name: "setup", description: "初始化並設定本伺服器的夜神", options: [
+    { name: "admin_role", description: "本伺服器管理員身分組", type: 8, required: false },
+    { name: "moderator_role", description: "本伺服器版主身分組", type: 8, required: false },
+    { name: "staff_role", description: "本伺服器工作人員身分組", type: 8, required: false },
+    { name: "identity_role", description: "可按理由披露匿名身份的最高權限身分組", type: 8, required: false },
+    { name: "ticket_category", description: "私人支援案件分類頻道", type: 7, required: false, channel_types: [4] }
+  ] },
+  { name: "support", description: "查看夜神支援及私人案件資訊" },
+  { name: "ticket-open", description: "建立私人支援案件", options: [
+    { name: "category", description: "案件類別", type: 3, required: true, choices: [
+      { name: "一般支援", value: "general" }, { name: "錯誤回報", value: "bug" }, { name: "功能建議", value: "feature" }
+    ] }
+  ] },
+  { name: "ticket-close", description: "關閉目前的私人支援案件" },
+  { name: "ticket-claim", description: "接手目前的私人支援案件" },
+  { name: "ticket-priority", description: "設定目前支援案件優先級", options: [
+    { name: "priority", description: "案件優先級", type: 3, required: true, choices: [
+      { name: "低", value: "low" }, { name: "一般", value: "normal" }, { name: "高", value: "high" }, { name: "緊急", value: "urgent" }
+    ] }
+  ] },
+  { name: "ticket-metrics", description: "查看支援案件聚合統計" },
+  { name: "ticket-queue", description: "查看支援案件優先級隊列" }
 ];
 
 const commandLabels = {
@@ -120,7 +143,10 @@ const commandLabels = {
   "case-queue": "服務案件列表", "case-update": "更新服務案件",
   "my-cases": "我的服務案件", "suggest-status": "意見查詢",
   suggest: "匿名提交意見", "suggest-disclose": "披露匿名身份",
-  "suggest-queue": "匿名意見列表", "suggest-update": "更新匿名意見"
+  "suggest-queue": "匿名意見列表", "suggest-update": "更新匿名意見",
+  setup: "伺服器設定", support: "取得支援", "ticket-open": "建立案件",
+  "ticket-close": "關閉案件", "ticket-claim": "接手案件",
+  "ticket-priority": "案件優先級", "ticket-metrics": "案件統計", "ticket-queue": "案件隊列"
 };
 for (const command of commands) {
   const localizedName = commandLabels[command.name];
@@ -142,7 +168,9 @@ const commandGroups = [
   { name: "feedback", localizedName: "匿名意見", description: "匿名提交意見及工作人員處理", commands: ["suggest", "suggest-status", "suggest-queue", "suggest-update", "suggest-disclose"] },
   { name: "knowledge", localizedName: "知識庫", description: "搜尋及管理伺服器知識文章", commands: ["kb-search", "kb-create", "kb-edit", "kb-archive"] },
   { name: "moderation", localizedName: "伺服器管理", description: "警告、禁言及伺服器秩序管理", commands: ["mod-warn", "mod-warnings", "mod-revoke-warn", "mod-timeout", "mod-untimeout", "mod-kick", "mod-ban", "mod-unban", "mod-voice-mute", "mod-voice-unmute", "mod-purge"] },
-  { name: "staff-tools", localizedName: "工作人員工具", description: "工作人員專用訊息及日常工具", commands: ["message-send"] }
+  { name: "staff-tools", localizedName: "工作人員工具", description: "工作人員專用訊息及日常工具", commands: ["message-send"] },
+  { name: "server-settings", localizedName: "伺服器設定", description: "初始化及設定本伺服器", commands: ["setup"] },
+  { name: "support", localizedName: "支援中心", description: "建立及管理本伺服器私人支援案件", commands: ["support", "ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"] }
 ];
 const commandByName = new Map(commands.map(command => [command.name, command]));
 // Keep the categorized moderation menu and restore the familiar direct shortcuts.
@@ -191,13 +219,39 @@ for (const command of commands) {
     process.exit(1);
   }
 }
-const response = await fetch(`https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`, {
+const commandUrl = scope === "global"
+  ? `https://discord.com/api/v10/applications/${appId}/commands`
+  : `https://discord.com/api/v10/applications/${appId}/guilds/${guildId}/commands`;
+const commandPayload = scope === "global"
+  ? registeredCommands.map(command => ({ ...command, integration_types: [0], contexts: [0] }))
+  : registeredCommands;
+const response = await fetch(commandUrl, {
   method: "PUT",
   headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
-  body: JSON.stringify(registeredCommands)
+  body: JSON.stringify(commandPayload)
 });
 if (!response.ok) {
   console.error("Discord command registration failed:", response.status, await response.text());
   process.exit(1);
 }
-console.log("Registered", (await response.json()).length, "guild commands.");
+console.log("Registered", (await response.json()).length, scope === "global" ? "global guild-install commands." : "guild commands.");
+
+if (scope === "global" && process.env.CLEAR_LEGACY_GUILD_COMMANDS === "true") {
+  const legacyGuildIds = [...new Set([guildId, process.env.SUPPORT_GUILD_ID].filter(isDiscordSnowflake))];
+  for (const legacyGuildId of legacyGuildIds) {
+    const cleanup = await fetch(
+      `https://discord.com/api/v10/applications/${appId}/guilds/${legacyGuildId}/commands`,
+      {
+        method: "PUT",
+        headers: { Authorization: `Bot ${token}`, "Content-Type": "application/json" },
+        body: "[]"
+      }
+    );
+    if (!cleanup.ok) {
+      console.error("Legacy Guild command cleanup failed:", cleanup.status);
+      process.exit(1);
+    }
+    await cleanup.json();
+  }
+  console.log("Cleared legacy Guild-scoped commands for", legacyGuildIds.length, "configured internal Guilds.");
+}

@@ -15,7 +15,7 @@ test("slash commands localize names and descriptions with Discord-safe option id
     "form-create", "form-edit", "form-toggle", "my-applications", "application-view",
     "application-queue", "application-review", "case-create", "case-view", "case-reply",
     "case-staff-view", "case-queue", "case-update", "my-cases", "suggest-status",
-    "suggest", "suggest-disclose", "suggest-queue", "suggest-update"
+    "suggest", "suggest-disclose", "suggest-queue", "suggest-update", "setup", "support", "ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"
   ]) { const key = name.includes("-") ? '"' + name + '":' : name + ":"; assert.ok(commands.includes(key), "Missing command localization: " + name); }
 });
 
@@ -44,7 +44,9 @@ test("slash commands are grouped into concise service categories", () => {
     'name: "feedback", localizedName: "匿名意見"',
     'name: "knowledge", localizedName: "知識庫"',
     'name: "moderation", localizedName: "伺服器管理"',
-    'name: "staff-tools", localizedName: "工作人員工具"'
+    'name: "staff-tools", localizedName: "工作人員工具"',
+    'name: "server-settings", localizedName: "伺服器設定"',
+    'name: "support", localizedName: "支援中心"'
   ]) assert.ok(commands.includes(group), "Missing command group: " + group);
   assert.match(commands, /type: 1,\s*name: group\.name,[\s\S]*options: group\.commands\.map/);
   assert.match(commands, /registeredCommands/);
@@ -70,4 +72,26 @@ test("moderation commands provide a Discord member picker and bounded batch ID i
     assert.ok(line.includes("confirmOption"), "Missing batch confirmation in " + name);
   }
   assert.ok(commands.includes("伺服器外使用者"));
+});
+
+
+test("server setup command uses the localized server settings label", () => {
+  assert.ok(commands.includes('setup: "伺服器設定"'));
+});
+
+test("global registration can remove legacy Guild-scoped command duplicates", async () => {
+  const workflow = await readFile(new URL("../.github/workflows/deploy-alpha.yml", import.meta.url), "utf8");
+  assert.ok(commands.includes('process.env.CLEAR_LEGACY_GUILD_COMMANDS === "true"'));
+  assert.ok(commands.includes('body: "[]"'));
+  assert.ok(workflow.includes('CLEAR_LEGACY_GUILD_COMMANDS: "true"'));
+  assert.ok(workflow.includes('DISCORD_GUILD_ID: "982514140943896656"'));
+  assert.ok(workflow.includes('SUPPORT_GUILD_ID: "1575467272695451788"'));
+});
+
+test("public command registration is restricted to Guild Install contexts", () => {
+  assert.ok(commands.includes('const scope = process.env.DISCORD_COMMAND_SCOPE || "guild"'));
+  assert.ok(commands.includes("integration_types: [0], contexts: [0]"));
+  assert.ok(commands.includes("/applications/${appId}/commands"));
+  assert.ok(commands.includes('commands: ["setup"]'));
+  assert.ok(commands.includes('commands: ["support", "ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"]'));
 });

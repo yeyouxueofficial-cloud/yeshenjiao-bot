@@ -61,6 +61,27 @@ test("health endpoint reports ready only when every required setting and exact D
   assert.deepEqual(Object.keys(body).sort(), ["name", "ok", "status", "version"]);
 });
 
+test("public multi-tenant health is ready without fixed Guild IDs or global role lists", async () => {
+  const env = healthEnv();
+  delete env.DISCORD_GUILD_ID;
+  delete env.SUPPORT_GUILD_ID;
+  delete env.ADMIN_ROLE_IDS;
+  delete env.IDENTITY_DISCLOSURE_ROLE_IDS;
+  const response = await worker.fetch(new Request("https://worker.example/health"), env);
+  const body = await response.json();
+  assert.equal(response.status, 200);
+  assert.equal(body.ok, true);
+  assert.equal(body.status, "ready");
+});
+
+test("health rejects malformed optional legacy Guild configuration", async () => {
+  const env = healthEnv();
+  env.DISCORD_GUILD_ID = "not-a-snowflake";
+  const response = await worker.fetch(new Request("https://worker.example/health"), env);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).ok, false);
+});
+
 test("interactions endpoint rejects oversized requests before signature processing", async () => {
   const response = await worker.fetch(new Request("https://worker.example/interactions", {
     method: "POST", headers: { "Content-Type": "application/json", "Content-Length": "70000" }, body: "{}"

@@ -4,17 +4,61 @@ import { handleInteraction as handleInteractionImpl } from "../src/discord.js";
 
 // Supply the D1 rate-limit statements that lightweight per-test DB stubs omit.
 // Explicit rate-limit tests opt into their own hit count through rateLimitHits.
-function withRateLimitFixture(db) {
-  if (!db) return db;
-  return new Proxy(db, {
-    get(target, property, receiver) {
-      if (property !== "prepare") return Reflect.get(target, property, receiver);
+const ROLE_FIXTURES = Object.freeze({
+  "staff-role": "12345678901234568",
+  "root-role": "12345678901234569",
+  "role-secret": "12345678901234570"
+});
+const normalizeRole = value => ROLE_FIXTURES[value] || value;
+const normalizeRoleList = value => String(value || "").split(",").map(x => x.trim()).filter(Boolean).map(normalizeRole).join(",");
+
+function withRateLimitFixture(db, env = {}) {
+  const target = db || {};
+  return new Proxy(target, {
+    get(object, property, receiver) {
+      if (property === "batch") {
+        return async statements => {
+          const tenantSetup = statements.filter(item => /INSERT OR IGNORE INTO guild_settings|INSERT INTO guild_installations|INSERT OR IGNORE INTO guild_entitlements/.test(String(item.sql)));
+          const actual = statements.filter(item => !tenantSetup.includes(item));
+          if (!actual.length) return statements.map(() => ({ meta: { changes: 1 } }));
+          return typeof object.batch === "function"
+            ? object.batch(actual)
+            : actual.map(() => ({ meta: { changes: 1 } }));
+        };
+      }
+      if (property !== "prepare") return Reflect.get(object, property, receiver);
       return sql => {
-        if (String(sql).trim() === "SELECT 1") {
-          return { first: async () => ({ ok: 1 }) };
+        const query = String(sql).trim();
+        if (query === "SELECT 1") return { first: async () => ({ ok: 1 }) };
+        if (query.startsWith("SELECT status FROM guild_installations WHERE guild_id=?")) {
+          return {
+            bind() { return this; },
+            async first() { return { status: "active" }; }
+          };
         }
-        if (String(sql).includes("INSERT INTO rate_limits")) {
-          if (Object.hasOwn(target, "rateLimitHits")) return target.prepare(sql);
+        if (query.startsWith("SELECT * FROM guild_settings WHERE guild_id=?")) {
+          let guildId = null;
+          return {
+            bind(value) { guildId = value; return this; },
+            async first() {
+              const ids = value => JSON.stringify(normalizeRoleList(value).split(",").filter(Boolean));
+              return {
+                guild_id: guildId, owner_user_id: null, setup_state: "ready",
+                admin_role_ids_json: ids(env.ADMIN_ROLE_IDS),
+                moderator_role_ids_json: ids(env.MODERATOR_ROLE_IDS),
+                staff_role_ids_json: ids(env.SUPPORT_STAFF_ROLE_IDS),
+                identity_disclosure_role_ids_json: ids(env.IDENTITY_DISCLOSURE_ROLE_IDS),
+                ticket_category_id: env.SUPPORT_CATEGORY_ID || null,
+                enabled_modules_json: env.ENABLED_MODULES_JSON || JSON.stringify({ moderation: true, applications: true, cases: true, feedback: true, knowledge: true, support_tickets: true, staff_tools: true })
+              };
+            }
+          };
+        }
+        if (/INSERT OR IGNORE INTO guild_settings|INSERT INTO guild_installations|INSERT OR IGNORE INTO guild_entitlements|UPDATE guild_installations/.test(query)) {
+          return { sql: query, args: [], bind(...args) { this.args = args; return this; }, async run() { return { meta: { changes: 0 } }; } };
+        }
+        if (query.includes("INSERT INTO rate_limits")) {
+          if (Object.hasOwn(object, "rateLimitHits") && typeof object.prepare === "function") return object.prepare(sql);
           return {
             bind() { return this; },
             async first() {
@@ -23,21 +67,36 @@ function withRateLimitFixture(db) {
             }
           };
         }
-        if (String(sql).includes("DELETE FROM rate_limits")) {
-          return { async run() { return { meta: { changes: 0 } }; } };
-        }
-        return target.prepare(sql);
+        if (query.includes("DELETE FROM rate_limits")) return { async run() { return { meta: { changes: 0 } }; } };
+        if (typeof object.prepare === "function") return object.prepare(sql);
+        return {
+          bind() { return this; },
+          async first() { return null; },
+          async all() { return { results: [] }; },
+          async run() { return { meta: { changes: 0 } }; }
+        };
       };
     }
   });
 }
 
-const handleInteraction = (interaction, env, ctx) =>
-  handleInteractionImpl(interaction, env?.DB ? { ...env, DB: withRateLimitFixture(env.DB) } : env, ctx);
+const handleInteraction = (interaction, env = {}, ctx) => {
+  const normalizedEnv = {
+    ...env,
+    ADMIN_ROLE_IDS: normalizeRoleList(env.ADMIN_ROLE_IDS),
+    MODERATOR_ROLE_IDS: normalizeRoleList(env.MODERATOR_ROLE_IDS),
+    SUPPORT_STAFF_ROLE_IDS: normalizeRoleList(env.SUPPORT_STAFF_ROLE_IDS),
+    IDENTITY_DISCLOSURE_ROLE_IDS: normalizeRoleList(env.IDENTITY_DISCLOSURE_ROLE_IDS)
+  };
+  const normalizedInteraction = interaction?.member
+    ? { ...interaction, member: { ...interaction.member, roles: (interaction.member.roles || []).map(normalizeRole) } }
+    : interaction;
+  return handleInteractionImpl(normalizedInteraction, { ...normalizedEnv, DB: withRateLimitFixture(env.DB, normalizedEnv) }, ctx);
+};
 
 const base = {
   type: 2,
-  guild_id: "guild-allowed",
+  guild_id: "12345678901234567",
   member: { user: { id: "member-1" }, roles: [] },
   data: { name: "ping", options: [] }
 };
@@ -46,8 +105,52 @@ const read = async response => {
   return data.content ?? (data.embeds || []).map(embed => [embed.title, embed.description].filter(Boolean).join("\\n")).join("\\n");
 };
 
+test("official support guild accepts support ticket modal submissions", async () => {
+  const response = await handleInteraction({
+    ...base,
+    type: 5,
+    guild_id: "1575467272695451788",
+    data: { custom_id: "support-ticket:create:bug", components: [] }
+  }, {
+    SUPPORT_GUILD_ID: "1575467272695451788",
+    SUPPORT_STAFF_ROLE_IDS: "12345678901234568",
+    SUPPORT_CATEGORY_ID: "12345678901234569"
+  });
+  const message = await read(response);
+  assert.match(message, /資料不足/);
+  assert.doesNotMatch(message, /尚未在官方支援中心啟用/);
+});
+
+test("disabled feature modules are blocked per Guild before handlers execute", async () => {
+  const response = await handleInteraction({
+    ...base,
+    data: { name: "kb-search", options: [{ name: "query", value: "test" }] }
+  }, {
+    ENABLED_MODULES_JSON: JSON.stringify({
+      moderation: true, applications: true, cases: true, feedback: true,
+      knowledge: false, support_tickets: true, staff_tools: true
+    })
+  });
+  assert.match(await read(response), /此功能已由本伺服器管理員停用/);
+});
+
+test("known commands fail closed with a safe reply when D1 rate-limit storage fails", async () => {
+  const DB = {
+    rateLimitHits: 1,
+    prepare(sql) {
+      if (String(sql).includes("INSERT INTO rate_limits")) throw new Error("simulated D1 outage");
+      throw new Error("unexpected direct D1 query: " + sql);
+    }
+  };
+  const response = await handleInteraction({
+    ...base,
+    data: { name: "kb-search", options: [{ name: "query", value: "test" }] }
+  }, { DB });
+  assert.match(await read(response), /夜神服務目前繁忙/);
+});
+
 test("/help responds with a categorized Discord embed", async () => {
-  const response = await handleInteraction({ ...base, data: { name: "help", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed" });
+  const response = await handleInteraction({ ...base, data: { name: "help", options: [] } }, { DISCORD_GUILD_ID: "12345678901234567" });
   const body = await response.json();
   assert.equal(body.data.flags, 64);
   assert.equal(body.data.embeds[0].color, 0xFFFFFF);
@@ -62,7 +165,7 @@ test("staff-only message sending rejects members before calling Discord API", as
   try {
     const response = await handleInteraction({ ...base, data: { name: "message-send", options: [
       { name: "channel", value: "12345678901234567" }, { name: "content", value: "測試" }, { name: "embed", value: true }
-    ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token" });
+    ] } }, { DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token" });
     assert.match(await read(response), /沒有權限/);
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -74,13 +177,13 @@ test("staff can send an embed only to a channel in the current guild with mentio
   const DB = { prepare(sql) { return { sql, args: [], bind(...args) { this.args = args; return this; }, async run() { auditWrites.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; } }; } };
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
-    if (calls.length === 1) return new Response(JSON.stringify({ id: "12345678901234567", guild_id: "guild-allowed", type: 0 }), { status: 200 });
+    if (calls.length === 1) return new Response(JSON.stringify({ id: "12345678901234567", guild_id: "12345678901234567", type: 0 }), { status: 200 });
     return new Response(JSON.stringify({ id: "98765432109876543" }), { status: 200 });
   };
   try {
     const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "message-send", options: [
       { name: "channel", value: "12345678901234567" }, { name: "content", value: "伺服器公告內容" }, { name: "embed", value: true }
-    ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token", DB });
+    ] } }, { DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token", DB });
     const body = await response.json();
     assert.match(body.data.embeds[0].description, /成功發送/);
     assert.equal(calls.length, 2);
@@ -89,9 +192,9 @@ test("staff can send an embed only to a channel in the current guild with mentio
     assert.deepEqual(payload.allowed_mentions, { parse: [] });
     assert.equal(auditWrites.length, 1);
     assert.match(auditWrites[0].sql, /message\.sent/);
-    assert.equal(auditWrites[0].args[1], "staff-1");
-    assert.equal(auditWrites[0].args[2], "12345678901234567");
-    assert.doesNotMatch(auditWrites[0].args[3], /伺服器公告內容/);
+    assert.equal(auditWrites[0].args[2], "staff-1");
+    assert.equal(auditWrites[0].args[3], "12345678901234567");
+    assert.doesNotMatch(auditWrites[0].args[4], /伺服器公告內容/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
@@ -103,7 +206,7 @@ test("slow message-send commands defer immediately and edit the original respons
   globalThis.fetch = async (url, options = {}) => {
     calls.push({ url: String(url), options });
     if (String(url).endsWith("/channels/12345678901234567")) {
-      return new Response(JSON.stringify({ id: "12345678901234567", guild_id: "guild-allowed", type: 0 }), { status: 200 });
+      return new Response(JSON.stringify({ id: "12345678901234567", guild_id: "12345678901234567", type: 0 }), { status: 200 });
     }
     if (String(url).endsWith("/messages")) return new Response(JSON.stringify({ id: "98765432109876543" }), { status: 200 });
     if (String(url).includes("/webhooks/12345678901234567/interaction-secret/messages/@original")) {
@@ -123,11 +226,13 @@ test("slow message-send commands defer immediately and edit the original respons
         { name: "embed", value: false }
       ] }
     }, {
-      DISCORD_GUILD_ID: "guild-allowed",
+      DISCORD_GUILD_ID: "12345678901234567",
       ADMIN_ROLE_IDS: "staff-role",
       DISCORD_BOT_TOKEN: "bot-token"
     }, { waitUntil(promise) { background = promise; } });
-    assert.deepEqual(await response.json(), { type: 5, data: { flags: 64 } });
+    const acknowledgement = await response.json();
+    assert.equal(acknowledgement.type, 5);
+    assert.equal(acknowledgement.data.flags, 64);
     assert.ok(background, "background task should be registered");
     await background;
     const edit = calls.find(x => x.url.includes("/webhooks/"));
@@ -158,7 +263,7 @@ test("slow moderation commands also acknowledge first and complete in the backgr
         { name: "reason", value: "測試" }
       ] }
     }, {
-      DISCORD_GUILD_ID: "guild-allowed",
+      DISCORD_GUILD_ID: "12345678901234567",
       ADMIN_ROLE_IDS: "staff-role",
       DISCORD_BOT_TOKEN: "bot-token",
       DB: {}
@@ -186,7 +291,7 @@ test("direct /warn shortcut reaches the same moderation authorization handler", 
         { name: "reason", value: "測試" }
       ] }
     }, {
-      DISCORD_GUILD_ID: "guild-allowed",
+      DISCORD_GUILD_ID: "12345678901234567",
       ADMIN_ROLE_IDS: "staff-role",
       DISCORD_BOT_TOKEN: "bot-token",
       DB: {}
@@ -204,27 +309,35 @@ test("message sending refuses channels outside the configured guild", async () =
   try {
     const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "message-send", options: [
       { name: "channel", value: "12345678901234567" }, { name: "content", value: "不應發送" }, { name: "embed", value: false }
-    ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token" });
+    ] } }, { DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DISCORD_BOT_TOKEN: "bot-token" });
     assert.match(await read(response), /只能向本伺服器/);
   } finally { globalThis.fetch = originalFetch; }
 });
 
 test("ping responds inside the configured guild", async () => {
-  const response = await handleInteraction(base, { DISCORD_GUILD_ID: "guild-allowed" });
+  const response = await handleInteraction(base, { DISCORD_GUILD_ID: "12345678901234567" });
   assert.match(await read(response), /運作正常/);
 });
 
-test("commands from another guild are rejected before database access", async () => {
-  const response = await handleInteraction({ ...base, guild_id: "other", data: { name: "kb-search", options: [{ name: "keyword", value: "x" }] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", DB: { prepare() { throw new Error("database should not be accessed"); } }
-  });
-  assert.match(await read(response), /指定伺服器/);
+test("a new guild initializes its own tenant and searches only its own knowledge base", async () => {
+  const queries = [];
+  const DB = {
+    prepare(sql) {
+      queries.push(String(sql));
+      return { bind(...args) { this.args = args; return this; }, async all() { return { results: [] }; } };
+    }
+  };
+  const response = await handleInteraction({ ...base, guild_id: "22345678901234567", data: { name: "kb-search", options: [{ name: "keyword", value: "x" }] } }, { DB });
+  assert.match(await read(response), /找不到你有權查看/);
+  const search = queries.find(sql => sql.includes("FROM knowledge_articles"));
+  assert.ok(search);
+  assert.match(search, /guild_id=\?/);
 });
 
 test("staff-only commands reject members without an allowed role", async () => {
   const response = await handleInteraction({ ...base, data: { name: "kb-create", options: [
     { name: "category", value: "test" }, { name: "title", value: "test" }, { name: "body", value: "test" }
-  ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB: { prepare() { throw new Error("database should not be accessed"); } } });
+  ] } }, { DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB: { prepare() { throw new Error("database should not be accessed"); } } });
   assert.match(await read(response), /沒有權限/);
 });
 
@@ -232,7 +345,7 @@ test("case reply cannot access another member's case", async () => {
   const DB = { prepare() { return { bind() { return this; }, async first() { return null; } }; } };
   const response = await handleInteraction({ ...base, data: { name: "case-reply", options: [
     { name: "case_id", value: "case_private" }, { name: "message", value: "補充資料" }
-  ] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  ] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /屬於你的服務案件/);
 });
 
@@ -240,23 +353,23 @@ test("member case reply is blocked after closure", async () => {
   const DB = { prepare() { return { bind() { return this; }, async first() { return { id: "case_123", status: "resolved" }; } }; } };
   const response = await handleInteraction({ ...base, data: { name: "case-reply", options: [
     { name: "case_id", value: "case_123" }, { name: "message", value: "再補充" }
-  ] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  ] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /已結案/);
 });
 
 test("knowledge articles restricted to roles are hidden from other members", async () => {
   const DB = { prepare() { return { bind() { return this; }, async all() { return { results: [
-    { id: "kb_private", category: "內部", title: "內部資料", body: "不可見", visibility_role_ids_json: '["role-secret"]' }
+    { id: "kb_private", category: "內部", title: "內部資料", body: "不可見", visibility_role_ids_json: '["12345678901234570"]' }
   ] }; } }; } };
-  const response = await handleInteraction({ ...base, data: { name: "kb-search", options: [{ name: "keyword", value: "資料" }] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  const response = await handleInteraction({ ...base, data: { name: "kb-search", options: [{ name: "keyword", value: "資料" }] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /找不到你有權查看/);
 });
 
 test("knowledge articles are visible to members with an allowed role", async () => {
   const DB = { prepare() { return { bind() { return this; }, async all() { return { results: [
-    { id: "kb_private", category: "內部", title: "內部資料", body: "可見內容", visibility_role_ids_json: '["role-secret"]' }
+    { id: "kb_private", category: "內部", title: "內部資料", body: "可見內容", visibility_role_ids_json: '["12345678901234570"]' }
   ] }; } }; } };
-  const response = await handleInteraction({ ...base, member: { user: { id: "member-1" }, roles: ["role-secret"] }, data: { name: "kb-search", options: [{ name: "keyword", value: "資料" }] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  const response = await handleInteraction({ ...base, member: { user: { id: "member-1" }, roles: ["12345678901234570"] }, data: { name: "kb-search", options: [{ name: "keyword", value: "資料" }] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /可見內容/);
 });
 
@@ -278,7 +391,7 @@ test("anonymous suggestion submitter can privately check their own status", asyn
     return { status: "reviewing", public_reply: "已收到，正在處理", created_at: "2026-11-25T00:00:00Z", encrypted_identity: encrypted };
   } }; } };
   const response = await handleInteraction({ ...base, data: { name: "suggest-status", options: [{ name: "suggestion_id", value: "sug_private" }] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB
+    DISCORD_GUILD_ID: "12345678901234567", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB
   });
   const content = await read(response);
   assert.match(content, /reviewing/);
@@ -293,7 +406,7 @@ test("anonymous suggestion status cannot be checked by another member", async ()
     return { status: "reviewing", public_reply: null, created_at: "2026-11-25T00:00:00Z", encrypted_identity: encrypted };
   } }; } };
   const response = await handleInteraction({ ...base, data: { name: "suggest-status", options: [{ name: "suggestion_id", value: "sug_private" }] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB
+    DISCORD_GUILD_ID: "12345678901234567", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB
   });
   assert.match(await read(response), /找不到屬於你的匿名意見紀錄/);
 });
@@ -313,7 +426,7 @@ test("case detail shows only public messages from the member's own case", async 
       } };
     }
   };
-  const response = await handleInteraction({ ...base, data: { name: "case-view", options: [{ name: "case_id", value: "case_owned" }] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  const response = await handleInteraction({ ...base, data: { name: "case-view", options: [{ name: "case_id", value: "case_owned" }] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   const content = await read(response);
   assert.match(messageQuery, /internal=0/);
   assert.match(content, /公開進度/);
@@ -331,7 +444,7 @@ test("staff suggestion queue does not query the encrypted identity table", async
     }
   };
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "suggest-queue", options: [] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+    DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB
   });
   const content = await read(response);
   assert.match(query, /FROM suggestions/);
@@ -348,7 +461,7 @@ test("apply command opens a modal using the configured form schema", async () =>
     ]) };
   } }; } };
   const response = await handleInteraction({ ...base, data: { name: "apply", options: [{ name: "form_key", value: "staff" }] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", DB
+    DISCORD_GUILD_ID: "12345678901234567", DB
   });
   const result = await response.json();
   assert.equal(result.type, 9);
@@ -372,14 +485,14 @@ test("application modal submit stores answers and event history", async () => {
     async batch(items) { for (const item of items) statements.push({ sql: item.sql, args: item.args }); return items.map(() => ({ meta: { changes: 1 } })); }
   };
   const response = await handleInteraction({
-    type: 5, guild_id: "guild-allowed", member: { user: { id: "member-1" } },
+    type: 5, guild_id: "12345678901234567", member: { user: { id: "member-1" } },
     data: { custom_id: "apply:staff", components: [
       { type: 1, components: [{ type: 4, custom_id: "field_1", value: "月" }] },
       { type: 1, components: [{ type: 4, custom_id: "field_2", value: "希望加入" }] }
     ] }
-  }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /申請已提交/);
-  assert.ok(statements.some(x => x.sql.includes("INSERT INTO applications") && x.args[3].includes("希望加入")));
+  assert.ok(statements.some(x => x.sql.includes("INSERT INTO applications") && x.args[4].includes("希望加入")));
   assert.ok(statements.some(x => x.sql.includes("INSERT INTO application_events")));
   assert.ok(statements.some(x => x.sql.includes("INSERT INTO audit_logs")));
 });
@@ -394,9 +507,9 @@ test("application modal submit rejects missing required fields", async () => {
     async run() { inserts++; return { meta: { changes: 1 } }; }
   }; } };
   const response = await handleInteraction({
-    type: 5, guild_id: "guild-allowed", member: { user: { id: "member-1" } },
+    type: 5, guild_id: "12345678901234567", member: { user: { id: "member-1" } },
     data: { custom_id: "apply:staff", components: [] }
-  }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /請填寫/);
   assert.equal(inserts, 0);
 });
@@ -417,11 +530,11 @@ test("staff can create a custom form with multiple validated fields", async () =
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "form-create", options: [
     { name: "form_key", value: "volunteer" }, { name: "title", value: "志願者申請" },
     { name: "fields", value: "姓名:short;申請原因:paragraph" }
-  ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
+  ] } }, { DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB });
   assert.match(await read(response), /已建立/);
   const insert = writes.find(x => x.sql.includes("INSERT INTO application_forms"));
   assert.ok(insert);
-  const fields = JSON.parse(insert.args[3]);
+  const fields = JSON.parse(insert.args[4]);
   assert.equal(fields.length, 2);
   assert.equal(fields[0].label, "姓名");
   assert.equal(fields[1].style, "paragraph");
@@ -432,17 +545,17 @@ test("staff can create a custom form with multiple validated fields", async () =
 test("application queue is restricted to staff", async () => {
   const DB = { prepare() { throw new Error("database should not be accessed"); } };
   const response = await handleInteraction({ ...base, data: { name: "application-queue", options: [] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+    DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB
   });
   assert.match(await read(response), /沒有權限/);
 });
 
 test("application queue lists pending application identifiers for staff", async () => {
-  const DB = { prepare(sql) { return { async all() { return { results: [
+  const DB = { prepare(sql) { return { bind(...args) { this.args = args; return this; }, async all() { return { results: [
     { id: "app_123", applicant_id: "member-2", form_key: "volunteer", status: "pending", created_at: "2026-11-25T00:00:00Z" }
   ] }; } }; } };
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "application-queue", options: [] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+    DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB
   });
   const content = await read(response);
   assert.match(content, /app_123/);
@@ -453,7 +566,7 @@ test("applicant can see public review explanations in their own application list
   const DB = { prepare() { return { bind() { return this; }, async all() { return { results: [
     { id: "app_123", form_key: "volunteer", status: "needs_info", review_note: "請補充經驗", created_at: "2026-11-25T00:00:00Z" }
   ] }; } }; } };
-  const response = await handleInteraction({ ...base, data: { name: "my-applications", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  const response = await handleInteraction({ ...base, data: { name: "my-applications", options: [] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /請補充經驗/);
 });
 
@@ -471,10 +584,10 @@ test("case internal notes are stored separately from member-visible replies", as
   const response = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "case-update", options: [
     { name: "case_id", value: "case_1" }, { name: "status", value: "in_progress" },
     { name: "reply", value: "已收到" }, { name: "internal_note", value: "需要管理層跟進" }
-  ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
+  ] } }, { DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB });
   assert.match(await read(response), /內部備註已記錄/);
-  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "已收到" && x.sql.includes("VALUES (?, ?, ?, ?, 0)")));
-  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[3] === "需要管理層跟進" && x.sql.includes("VALUES (?, ?, ?, ?, 1)")));
+  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[4] === "已收到" && x.sql.includes("VALUES (?, ?, ?, ?, ?, 0)")));
+  assert.ok(writes.some(x => x.sql.includes("service_case_messages") && x.args[4] === "需要管理層跟進" && x.sql.includes("VALUES (?, ?, ?, ?, ?, 1)")));
 });
 
 test("anonymous identity disclosure requires a dedicated role and a reason", async () => {
@@ -482,7 +595,7 @@ test("anonymous identity disclosure requires a dedicated role and a reason", asy
   const DB = { prepare(sql) { queries++; return { bind() { return this; }, async first() { return null; } }; } };
   const response = await handleInteraction({ ...base, data: { name: "suggest-disclose", options: [
     { name: "suggestion_id", value: "sug_1" }, { name: "reason", value: "這是一個足夠具體的測試披露理由" }
-  ] } }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
+  ] } }, { DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB });
   assert.match(await read(response), /沒有權限/);
   assert.equal(queries, 0);
 });
@@ -501,10 +614,10 @@ test("anonymous identity disclosure records the reason in a separate audit table
   }; } };
   const response = await handleInteraction({ ...base, member: { user: { id: "root-1" }, roles: ["root-role"] }, data: { name: "suggest-disclose", options: [
     { name: "suggestion_id", value: "sug_1" }, { name: "reason", value: "涉及明確安全風險，需按既定程序核實提交者。" }
-  ] } }, { DISCORD_GUILD_ID: "guild-allowed", IDENTITY_DISCLOSURE_ROLE_IDS: "root-role", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB });
+  ] } }, { DISCORD_GUILD_ID: "12345678901234567", IDENTITY_DISCLOSURE_ROLE_IDS: "root-role", SUGGESTION_IDENTITY_KEY: Buffer.from(keyBytes).toString("base64"), DB });
   const content = await read(response);
   assert.match(content, /12345678901234567/);
-  assert.ok(writes.some(x => x.sql.includes("identity_disclosure_audit") && x.args[3].includes("安全風險")));
+  assert.ok(writes.some(x => x.sql.includes("identity_disclosure_audit") && x.args[4].includes("安全風險")));
 });
 
 test("staff can read internal case notes while ordinary members cannot use staff view", async () => {
@@ -517,11 +630,11 @@ test("staff can read internal case notes while ordinary members cannot use staff
     ] }; }
   }; } };
   const denied = await handleInteraction({ ...base, data: { name: "case-staff-view", options: [{ name: "case_id", value: "case_1" }] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+    DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB
   });
   assert.match(await read(denied), /沒有權限/);
   const allowed = await handleInteraction({ ...base, member: { user: { id: "staff-1" }, roles: ["staff-role"] }, data: { name: "case-staff-view", options: [{ name: "case_id", value: "case_1" }] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB
+    DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB
   });
   const content = await read(allowed);
   assert.match(content, /內部備註/);
@@ -537,11 +650,11 @@ test("application view only exposes application answers to its owner or staff", 
     async all() { return { results: [{ event_type: "submitted", note: "", created_at: "2026-11-25T00:00:00Z" }] }; }
   }; } };
   const own = await handleInteraction({ ...base, data: { name: "application-view", options: [{ name: "application_id", value: "app_owned" }] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", DB
+    DISCORD_GUILD_ID: "12345678901234567", DB
   });
   assert.match(await read(own), /月/);
   const other = await handleInteraction({ ...base, member: { user: { id: "member-2" }, roles: [] }, data: { name: "application-view", options: [{ name: "application_id", value: "app_owned" }] } }, {
-    DISCORD_GUILD_ID: "guild-allowed", DB
+    DISCORD_GUILD_ID: "12345678901234567", DB
   });
   assert.match(await read(other), /找不到你有權查看/);
 });
@@ -579,7 +692,7 @@ test("Discord knowledge and form management writes are atomic with their audit r
       ...base,
       member: { user: { id: "staff-1" }, roles: ["staff-role"] },
       data: { name: item.name, options: item.options }
-    }, { DISCORD_GUILD_ID: "guild-allowed", ADMIN_ROLE_IDS: "staff-role", DB });
+    }, { DISCORD_GUILD_ID: "12345678901234567", ADMIN_ROLE_IDS: "staff-role", DB });
     assert.match(await read(response), /已|更新|封存|開放/);
     assert.equal(writes.length, 2, item.name + " should execute one two-statement batch");
     assert.ok(writes[0].sql.includes(item.table), item.name + " should update its target row");
@@ -607,7 +720,7 @@ test("grouped knowledge command resolves its nested subcommand and options", asy
         options: [{ type: 3, name: "keyword", value: "指南" }]
       }]
     }
-  }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /找不到你有權查看/);
 });
 
@@ -631,16 +744,16 @@ test("grouped service-case creation writes the case, public opening message, and
         { type: 3, name: "description", value: "無法登入管理中心" }
       ]
     }] }
-  }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   const message = await read(response);
   assert.match(message, /服務案件已建立/);
   assert.equal(batches.length, 1);
   assert.equal(batches[0].length, 3);
   assert.match(batches[0][0].sql, /INSERT INTO service_cases/);
-  assert.ok(batches[0][1].sql.includes("VALUES (?, ?, ?, ?, 0)"));
+  assert.ok(batches[0][1].sql.includes("VALUES (?, ?, ?, ?, ?, 0)"));
   assert.match(batches[0][2].sql, /INSERT INTO audit_logs/);
-  assert.equal(batches[0][0].args[1], "member-1");
-  assert.equal(batches[0][1].args.length, 4);
+  assert.equal(batches[0][0].args[2], "member-1");
+  assert.equal(batches[0][1].args.length, 5);
 });
 
 test("grouped anonymous suggestion creation encrypts identity and never writes it to general audit logs", async () => {
@@ -663,7 +776,7 @@ test("grouped anonymous suggestion creation encrypts identity and never writes i
         { type: 3, name: "content", value: "希望新增搜尋功能" }
       ]
     }] }
-  }, { DISCORD_GUILD_ID: "guild-allowed", DB, SUGGESTION_IDENTITY_KEY: key });
+  }, { DISCORD_GUILD_ID: "12345678901234567", DB, SUGGESTION_IDENTITY_KEY: key });
   const message = await read(response);
   assert.match(message, /匿名意見已收到/);
   assert.equal(batches.length, 1);
@@ -672,8 +785,8 @@ test("grouped anonymous suggestion creation encrypts identity and never writes i
   assert.match(batches[0][1].sql, /INSERT INTO suggestion_identity/);
   assert.match(batches[0][2].sql, /INSERT INTO suggestion_events/);
   assert.equal(batches[0][1].args[1].includes("member-1"), false);
-  assert.equal(batches[0][2].args.length, 2);
-  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, NULL, 'received')"));
+  assert.equal(batches[0][2].args.length, 3);
+  assert.ok(batches[0][2].sql.includes("VALUES (?, ?, ?, NULL, 'received')"));
   assert.equal(batches[0].some(x => /audit_logs/.test(x.sql)), false);
 });
 
@@ -682,7 +795,7 @@ test("ordinary commands are rate limited per guild member without storing raw id
     assert.match(sql, /INSERT INTO rate_limits/);
     return { bind() { return this; }, async first() { return { hits: 31, window_started_at: Math.floor(Date.now() / 1000), expires_at: Math.floor(Date.now() / 1000) + 60 }; } };
   } };
-  const response = await handleInteraction({ ...base, data: { name: "unknown-command", options: [] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  const response = await handleInteraction({ ...base, data: { name: "kb-search", options: [{ name: "query", value: "test" }] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /操作過於頻繁/);
 });
 
@@ -691,6 +804,62 @@ test("modal submissions are rate limited before application or ticket processing
     assert.match(sql, /INSERT INTO rate_limits/);
     return { bind() { return this; }, async first() { return { hits: 11, window_started_at: Math.floor(Date.now() / 1000), expires_at: Math.floor(Date.now() / 1000) + 60 }; } };
   } };
-  const response = await handleInteraction({ ...base, type: 5, data: { custom_id: "apply:general", components: [] } }, { DISCORD_GUILD_ID: "guild-allowed", DB });
+  const response = await handleInteraction({ ...base, type: 5, data: { custom_id: "apply:general", components: [] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /表單提交過於頻繁/);
+});
+
+
+test("/伺服器設定 初始化 requires Manage Server and stores only this guild's role and category IDs", async () => {
+  const writes = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        sql, args: [],
+        bind(...args) { this.args = args; return this; },
+        async run() { writes.push({ sql, args: this.args }); return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  const interaction = {
+    ...base,
+    member: { ...base.member, permissions: "32" },
+    data: { name: "server-settings", options: [{
+      type: 2, name: "server-settings", options: [{
+        type: 1, name: "setup", options: [
+          { name: "admin_role", value: "12345678901234568" },
+          { name: "moderator_role", value: "12345678901234569" },
+          { name: "staff_role", value: "12345678901234570" },
+          { name: "identity_role", value: "12345678901234571" },
+          { name: "ticket_category", value: "12345678901234572" }
+        ]
+      }]
+    }] }
+  };
+  const response = await handleInteraction(interaction, { DB });
+  assert.match(await read(response), /完成本伺服器初始化/);
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /WHERE guild_id=\?/);
+  assert.deepEqual(writes[0].args, [
+    '["12345678901234568"]', '["12345678901234569"]',
+    '["12345678901234570"]', '["12345678901234571"]',
+    "12345678901234572", "12345678901234567"
+  ]);
+});
+
+test("/伺服器設定 初始化 refuses users without native guild-management permission", async () => {
+  let writes = 0;
+  const DB = {
+    prepare(sql) {
+      return { bind() { return this; }, async run() { writes++; return { meta: { changes: 1 } }; } };
+    }
+  };
+  const interaction = {
+    ...base,
+    data: { name: "server-settings", options: [{
+      type: 2, name: "server-settings", options: [{ type: 1, name: "setup", options: [] }]
+    }] }
+  };
+  const response = await handleInteraction(interaction, { DB });
+  assert.match(await read(response), /只有本伺服器擁有者/);
+  assert.equal(writes, 0);
 });
