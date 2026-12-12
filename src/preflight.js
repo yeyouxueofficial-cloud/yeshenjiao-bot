@@ -30,14 +30,17 @@ export function validateDeploymentConfig(env, wranglerConfig) {
   if (!snowflake(env.DISCORD_CLIENT_ID)) errors.push("DISCORD_CLIENT_ID");
   if (snowflake(env.DISCORD_APPLICATION_ID) && snowflake(env.DISCORD_CLIENT_ID) && env.DISCORD_CLIENT_ID !== env.DISCORD_APPLICATION_ID) errors.push("DISCORD_CLIENT_ID_must_match_DISCORD_APPLICATION_ID");
   if (!env.DISCORD_CLIENT_SECRET) errors.push("DISCORD_CLIENT_SECRET");
-  if (!snowflake(env.DISCORD_GUILD_ID)) errors.push("DISCORD_GUILD_ID");
-  if (!snowflake(env.SUPPORT_GUILD_ID)) errors.push("SUPPORT_GUILD_ID");
-  if (!roles(env.ADMIN_ROLE_IDS)) errors.push("ADMIN_ROLE_IDS");
+  // Guild IDs and global role lists are legacy compatibility settings only.
+  // Public multi-tenant installs derive permissions from each Guild's own settings.
+  for (const key of ["DISCORD_GUILD_ID", "SUPPORT_GUILD_ID"]) {
+    if (configValue(key) && !snowflake(configValue(key))) errors.push(key);
+  }
+  if (configValue("ADMIN_ROLE_IDS") && !roles(configValue("ADMIN_ROLE_IDS"))) errors.push("ADMIN_ROLE_IDS");
   for (const key of ["MODERATOR_ROLE_IDS", "ADMIN_READ_ROLE_IDS", "ADMIN_AUDIT_ROLE_IDS", "ADMIN_APPLICATION_ROLE_IDS", "ADMIN_CASE_ROLE_IDS", "ADMIN_SUGGESTION_ROLE_IDS", "ADMIN_KNOWLEDGE_ROLE_IDS", "ADMIN_SETTINGS_ROLE_IDS", "SUPPORT_STAFF_ROLE_IDS"]) {
     if (configValue(key) && !roles(configValue(key))) errors.push(key);
   }
   if (configValue("SUPPORT_CATEGORY_ID") && !snowflake(configValue("SUPPORT_CATEGORY_ID"))) errors.push("SUPPORT_CATEGORY_ID");
-  if (!roles(env.IDENTITY_DISCLOSURE_ROLE_IDS)) errors.push("IDENTITY_DISCLOSURE_ROLE_IDS");
+  if (configValue("IDENTITY_DISCLOSURE_ROLE_IDS") && !roles(configValue("IDENTITY_DISCLOSURE_ROLE_IDS"))) errors.push("IDENTITY_DISCLOSURE_ROLE_IDS");
   try {
     const redirect = new URL(env.DASHBOARD_REDIRECT_URI || "");
     if (redirect.protocol !== "https:" || redirect.pathname !== "/auth/callback") errors.push("DASHBOARD_REDIRECT_URI");
