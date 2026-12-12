@@ -134,6 +134,21 @@ test("disabled feature modules are blocked per Guild before handlers execute", a
   assert.match(await read(response), /此功能已由本伺服器管理員停用/);
 });
 
+test("known commands fail closed with a safe reply when D1 rate-limit storage fails", async () => {
+  const DB = {
+    rateLimitHits: 1,
+    prepare(sql) {
+      if (String(sql).includes("INSERT INTO rate_limits")) throw new Error("simulated D1 outage");
+      throw new Error("unexpected direct D1 query: " + sql);
+    }
+  };
+  const response = await handleInteraction({
+    ...base,
+    data: { name: "kb-search", options: [{ name: "query", value: "test" }] }
+  }, { DB });
+  assert.match(await read(response), /夜神服務目前繁忙/);
+});
+
 test("/help responds with a categorized Discord embed", async () => {
   const response = await handleInteraction({ ...base, data: { name: "help", options: [] } }, { DISCORD_GUILD_ID: "12345678901234567" });
   const body = await response.json();
