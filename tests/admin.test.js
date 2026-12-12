@@ -120,6 +120,55 @@ test("OAuth callback accepts only configured admin roles and creates a hashed se
   }
 });
 
+test("OAuth creates one isolated dashboard session for each installed Guild the user manages", async () => {
+  const originalFetch = globalThis.fetch;
+  const writes = [];
+  globalThis.fetch = async url => {
+    const value = String(url);
+    if (value.includes("/oauth2/token")) return new Response(JSON.stringify({ access_token: "oauth-access-token" }), { status: 200 });
+    if (value.endsWith("/users/@me")) return new Response(JSON.stringify({ id: "12345678901234567" }), { status: 200 });
+    if (value.includes("/users/@me/guilds?")) return new Response(JSON.stringify([
+      { id: "22345678901234567", name: "Owned Guild", owner: true, permissions: "0" },
+      { id: "32345678901234567", name: "Managed Guild", owner: false, permissions: "32" }
+    ]), { status: 200 });
+    throw new Error("Unexpected OAuth request " + value);
+  };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [],
+      bind(...args) { this.args = args; return this; },
+      async all() { return { results: [
+        { guild_id: "22345678901234567" },
+        { guild_id: "32345678901234567" }
+      ] }; },
+      async run() { writes.push({ sql: this.sql, args: this.args }); return { meta: { changes: 1 } }; }
+    }; },
+    async batch(items) {
+      for (const item of items) writes.push({ sql: item.sql, args: item.args });
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  try {
+    const response = await handleAdminRequest(new Request("https://worker.example/auth/callback?state=state-multi&code=code-multi", {
+      headers: { Cookie: "ys_oauth_state=state-multi" }
+    }), {
+      DB, DISCORD_CLIENT_ID: "client", DISCORD_CLIENT_SECRET: "secret",
+      DASHBOARD_REDIRECT_URI: "https://worker.example/auth/callback"
+    });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/dashboard");
+    const sessions = writes.filter(item => item.sql.includes("INSERT INTO admin_sessions"));
+    assert.equal(sessions.length, 2);
+    assert.deepEqual(sessions.map(item => item.args[1]), ["22345678901234567", "32345678901234567"]);
+    assert.deepEqual(sessions.map(item => item.args[2]), ["Owned Guild", "Managed Guild"]);
+    assert.ok(sessions.every(item => item.args[4] === '["__guild_manager__"]'));
+    assert.equal(sessions[0].args[0], sessions[1].args[0]);
+    assert.match(response.headers.get("set-cookie"), /ys_admin_guild=22345678901234567/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("dashboard knowledge archive rejects cross-origin requests", async () => {
   const DB = { prepare() { return {
     bind() { return this; },
