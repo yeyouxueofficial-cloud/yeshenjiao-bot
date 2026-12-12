@@ -21,8 +21,20 @@ export default {
         try { return Uint8Array.from(atob(env.SUGGESTION_IDENTITY_KEY || ""), c => c.charCodeAt(0)); }
         catch { return new Uint8Array(); }
       })();
-      const adminRoles = (env.ADMIN_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
-      const disclosureRoles = (env.IDENTITY_DISCLOSURE_ROLE_IDS || "").split(",").map(x => x.trim()).filter(x => /^\d{17,20}$/.test(x));
+      const optionalRolesValid = value => {
+        if (!value) return true;
+        const ids = String(value).split(",").map(item => item.trim()).filter(Boolean);
+        return ids.length > 0 && ids.every(id => /^\d{17,20}$/.test(id));
+      };
+      const optionalSnowflakeValid = value => !value || /^\d{17,20}$/.test(value);
+      const optionalRoleKeys = [
+        "ADMIN_ROLE_IDS", "MODERATOR_ROLE_IDS", "IDENTITY_DISCLOSURE_ROLE_IDS",
+        "ADMIN_READ_ROLE_IDS", "ADMIN_AUDIT_ROLE_IDS", "ADMIN_APPLICATION_ROLE_IDS",
+        "ADMIN_CASE_ROLE_IDS", "ADMIN_SUGGESTION_ROLE_IDS", "ADMIN_KNOWLEDGE_ROLE_IDS",
+        "ADMIN_SETTINGS_ROLE_IDS", "SUPPORT_STAFF_ROLE_IDS"
+      ];
+      const legacyRolesValid = optionalRoleKeys.every(key => optionalRolesValid(env[key]));
+      const legacyCategoryValid = optionalSnowflakeValid(env.SUPPORT_CATEGORY_ID);
       let databaseReady = false;
       let databaseSchemaReady = false;
       try {
@@ -45,10 +57,7 @@ export default {
         database: databaseReady,
         databaseSchema: databaseSchemaReady,
         discordPublicKey: /^[0-9a-f]{64}$/i.test(env.DISCORD_APPLICATION_PUBLIC_KEY || ""),
-        guildId: /^\d{17,20}$/.test(env.DISCORD_GUILD_ID || ""),
-        supportGuildId: /^\d{17,20}$/.test(env.SUPPORT_GUILD_ID || ""),
-        adminRoles: adminRoles.length > 0,
-        identityDisclosureRoles: disclosureRoles.length > 0,
+        legacyGuildConfig: optionalSnowflakeValid(env.DISCORD_GUILD_ID) && optionalSnowflakeValid(env.SUPPORT_GUILD_ID) && legacyRolesValid && legacyCategoryValid,
         suggestionIdentityKey: keyBytes.byteLength === 32,
         discordClientId: /^\d{17,20}$/.test(env.DISCORD_CLIENT_ID || ""),
         dashboardOAuthSecret: Boolean(env.DISCORD_CLIENT_SECRET),
