@@ -48,7 +48,8 @@ function withRateLimitFixture(db, env = {}) {
                 moderator_role_ids_json: ids(env.MODERATOR_ROLE_IDS),
                 staff_role_ids_json: ids(env.SUPPORT_STAFF_ROLE_IDS),
                 identity_disclosure_role_ids_json: ids(env.IDENTITY_DISCLOSURE_ROLE_IDS),
-                ticket_category_id: env.SUPPORT_CATEGORY_ID || null,\n                enabled_modules_json: env.ENABLED_MODULES_JSON || JSON.stringify({ moderation: true, applications: true, cases: true, feedback: true, knowledge: true, support_tickets: true, staff_tools: true })
+                ticket_category_id: env.SUPPORT_CATEGORY_ID || null,
+                enabled_modules_json: env.ENABLED_MODULES_JSON || JSON.stringify({ moderation: true, applications: true, cases: true, feedback: true, knowledge: true, support_tickets: true, staff_tools: true })
               };
             }
           };
