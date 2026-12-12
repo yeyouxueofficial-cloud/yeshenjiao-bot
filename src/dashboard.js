@@ -197,7 +197,8 @@ async function refresh(){
   $("globalError").textContent="";
   const tasks=[];
   if(currentPermissions.has("read"))tasks.push(loadOverview());
-  if(canSee("applications"))tasks.push(loadApplications());\n  if(currentPermissions.has("settings"))tasks.push(loadModules());
+  if(canSee("applications"))tasks.push(loadApplications());
+  if(currentPermissions.has("settings"))tasks.push(loadModules());
   if(canSee("cases"))tasks.push(loadCases());
   if(canSee("suggestions"))tasks.push(loadSuggestions());
   if(canSee("knowledge"))tasks.push(loadKnowledge());
