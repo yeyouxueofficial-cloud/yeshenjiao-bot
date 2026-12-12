@@ -5,8 +5,8 @@ root = Path(__file__).resolve().parents[1]
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
 migrations = sorted((root / "migrations").glob("*.sql"))
-if not migrations or migrations[-1].name != "0008_multi_tenant_foundation.sql":
-    raise SystemExit("The multi-tenant foundation migration must remain the latest migration until rollout review.")
+if not migrations or migrations[-1].name != "0009_multi_guild_dashboard_sessions.sql":
+    raise SystemExit("The multi-guild dashboard session migration must remain the latest migration until rollout review.")
 
 # Apply the legacy schema, seed representative live rows, then apply the additive
 # tenant migration. This verifies the real upgrade path, not only a fresh install.
@@ -76,6 +76,26 @@ for table, expected in required_columns.items():
     absent = expected - actual_columns
     if absent:
         raise SystemExit(f"Missing columns in {table}: {', '.join(sorted(absent))}")
+
+session_pk = [
+    row[1] for row in sorted(
+        db.execute("PRAGMA table_info(admin_sessions)").fetchall(),
+        key=lambda row: row[5] if row[5] else 999,
+    ) if row[5]
+]
+if session_pk != ["session_hash", "guild_id"]:
+    raise SystemExit("Admin sessions must support one session hash across multiple Guilds.")
+
+db.execute(
+    "INSERT INTO admin_sessions (session_hash, guild_id, user_id, expires_at) VALUES (?, ?, ?, ?)",
+    ("same-session", legacy_guild, "dashboard-user", "2099-01-01T00:00:00Z"),
+)
+db.execute(
+    "INSERT INTO admin_sessions (session_hash, guild_id, user_id, expires_at) VALUES (?, ?, ?, ?)",
+    ("same-session", "182514140943896656", "dashboard-user", "2099-01-01T00:00:00Z"),
+)
+if db.execute("SELECT COUNT(*) FROM admin_sessions WHERE session_hash='same-session'").fetchone()[0] != 2:
+    raise SystemExit("One browser session cannot be attached to multiple Guilds.")
 
 def assert_legacy_guild_backfill(table, row_id, id_column="id"):
     row = db.execute(
