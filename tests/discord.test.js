@@ -48,7 +48,7 @@ function withRateLimitFixture(db, env = {}) {
                 moderator_role_ids_json: ids(env.MODERATOR_ROLE_IDS),
                 staff_role_ids_json: ids(env.SUPPORT_STAFF_ROLE_IDS),
                 identity_disclosure_role_ids_json: ids(env.IDENTITY_DISCLOSURE_ROLE_IDS),
-                ticket_category_id: env.SUPPORT_CATEGORY_ID || null
+                ticket_category_id: env.SUPPORT_CATEGORY_ID || null,\n                enabled_modules_json: env.ENABLED_MODULES_JSON || JSON.stringify({ moderation: true, applications: true, cases: true, feedback: true, knowledge: true, support_tickets: true, staff_tools: true })
               };
             }
           };
@@ -118,6 +118,19 @@ test("official support guild accepts support ticket modal submissions", async ()
   const message = await read(response);
   assert.match(message, /資料不足/);
   assert.doesNotMatch(message, /尚未在官方支援中心啟用/);
+});
+
+test("disabled feature modules are blocked per Guild before handlers execute", async () => {
+  const response = await handleInteraction({
+    ...base,
+    data: { name: "kb-search", options: [{ name: "query", value: "test" }] }
+  }, {
+    ENABLED_MODULES_JSON: JSON.stringify({
+      moderation: true, applications: true, cases: true, feedback: true,
+      knowledge: false, support_tickets: true, staff_tools: true
+    })
+  });
+  assert.match(await read(response), /此功能已由本伺服器管理員停用/);
 });
 
 test("/help responds with a categorized Discord embed", async () => {
