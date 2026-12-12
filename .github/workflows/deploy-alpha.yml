@@ -101,6 +101,9 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_APPLICATION_ID: "1144986449779896390"
           DISCORD_COMMAND_SCOPE: "global"
+          DISCORD_GUILD_ID: "982514140943896656"
+          SUPPORT_GUILD_ID: "1575467272695451788"
+          CLEAR_LEGACY_GUILD_COMMANDS: "true"
         run: npm run commands:register
 
       - name: Verify Worker health
