@@ -305,7 +305,7 @@ test("deployment preflight accepts a complete isolated bot configuration", () =>
 });
 
 test("deployment preflight reports placeholders and malformed role IDs", () => {
-  const errors = validateDeploymentConfig({ ADMIN_ROLE_IDS: "not-a-role", MODERATOR_ROLE_IDS: "invalid-role" }, 'database_id = "REPLACE_WITH_NEW_BOT_D1_DATABASE_ID"');
+  const errors = validateDeploymentConfig({ ADMIN_ROLE_IDS: "not-a-role", MODERATOR_ROLE_IDS: "invalid-role", IDENTITY_DISCLOSURE_ROLE_IDS: "bad-role" }, 'database_id = "REPLACE_WITH_NEW_BOT_D1_DATABASE_ID"');
   assert.ok(errors.includes("wrangler.toml:database_id"));
   assert.ok(errors.includes("ADMIN_ROLE_IDS"));
   assert.ok(errors.includes("MODERATOR_ROLE_IDS"));
