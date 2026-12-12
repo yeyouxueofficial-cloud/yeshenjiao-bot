@@ -357,7 +357,7 @@ export async function handleAdminRequest(request, env) {
       client_id: env.DISCORD_CLIENT_ID,
       response_type: "code",
       redirect_uri: env.DASHBOARD_REDIRECT_URI,
-      scope: "identify guilds.members.read",
+      scope: "identify guilds guilds.members.read",
       state
     }).toString();
     return redirect(authorize.toString(), { "Set-Cookie": cookie("ys_oauth_state", state, 600) });
@@ -368,7 +368,7 @@ export async function handleAdminRequest(request, env) {
     const stateCookie = cookies(request).ys_oauth_state;
     const clearState = cookie("ys_oauth_state", "", 0);
     if (!state || !code || !stateCookie || state !== stateCookie) return redirect("/dashboard?error=oauth_state", { "Set-Cookie": clearState });
-    if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DASHBOARD_REDIRECT_URI || !env.DISCORD_GUILD_ID || !env.DB) {
+    if (!env.DISCORD_CLIENT_ID || !env.DISCORD_CLIENT_SECRET || !env.DASHBOARD_REDIRECT_URI || !env.DB) {
       return redirect("/dashboard?error=oauth_config", { "Set-Cookie": clearState });
     }
     // Bound external OAuth calls so a Discord network stall cannot consume the
@@ -395,14 +395,14 @@ export async function handleAdminRequest(request, env) {
     if (typeof token?.access_token !== "string" || !token.access_token) {
       return redirect("/dashboard?error=oauth_exchange", { "Set-Cookie": clearState });
     }
-    let userResponse, memberResponse;
+    let userResponse, guildsResponse;
     try {
-      [userResponse, memberResponse] = await Promise.all([
+      [userResponse, guildsResponse] = await Promise.all([
         fetch("https://discord.com/api/v10/users/@me", {
           headers: { Authorization: `Bearer ${token.access_token}` },
           signal: AbortSignal.timeout(8000)
         }),
-        fetch(`https://discord.com/api/v10/users/@me/guilds/${env.DISCORD_GUILD_ID}/member`, {
+        fetch("https://discord.com/api/v10/users/@me/guilds?with_counts=false", {
           headers: { Authorization: `Bearer ${token.access_token}` },
           signal: AbortSignal.timeout(8000)
         })
@@ -410,24 +410,72 @@ export async function handleAdminRequest(request, env) {
     } catch {
       return redirect("/dashboard?error=guild_access", { "Set-Cookie": clearState });
     }
-    if (!userResponse.ok || !memberResponse.ok) return redirect("/dashboard?error=guild_access", { "Set-Cookie": clearState });
+    if (!userResponse.ok || !guildsResponse.ok) return redirect("/dashboard?error=guild_access", { "Set-Cookie": clearState });
     const user = await userResponse.json().catch(() => null);
-    const member = await memberResponse.json().catch(() => null);
-    if (typeof user?.id !== "string" || !Array.isArray(member?.roles)) {
+    const userGuilds = await guildsResponse.json().catch(() => null);
+    if (typeof user?.id !== "string" || !Array.isArray(userGuilds)) {
       return redirect("/dashboard?error=guild_access", { "Set-Cookie": clearState });
     }
-    const allowed = configuredAdminRoles(env);
-    if (!allowed.length || !(member.roles || []).some(role => allowed.includes(role))) return redirect("/dashboard?error=forbidden", { "Set-Cookie": clearState });
+
+    const installed = await env.DB.prepare(
+      "SELECT guild_id FROM guild_installations WHERE status='active'"
+    ).all();
+    const installedIds = new Set((installed.results || []).map(row => row.guild_id));
+    const configuredRoles = configuredAdminRoles(env);
+    const primaryGuild = userGuilds.find(guild => guild.id === env.DISCORD_GUILD_ID);
+    let primaryRoles = [];
+    if (primaryGuild && configuredRoles.length) {
+      try {
+        const memberResponse = await fetch(
+          `https://discord.com/api/v10/users/@me/guilds/${env.DISCORD_GUILD_ID}/member`,
+          { headers: { Authorization: `Bearer ${token.access_token}` }, signal: AbortSignal.timeout(8000) }
+        );
+        if (memberResponse.ok) {
+          const member = await memberResponse.json().catch(() => null);
+          if (Array.isArray(member?.roles)) primaryRoles = member.roles;
+        }
+      } catch {}
+    }
+
+    const manageable = [];
+    for (const guild of userGuilds) {
+      if (!guild || !/^\\d{17,20}$/.test(guild.id || "") || !installedIds.has(guild.id)) continue;
+      let isManager = guild.owner === true;
+      try {
+        const permissions = BigInt(guild.permissions || "0");
+        isManager = isManager || (permissions & 8n) === 8n || (permissions & 32n) === 32n;
+      } catch {}
+      const isPrimaryRoleAdmin = guild.id === env.DISCORD_GUILD_ID &&
+        primaryRoles.some(role => configuredRoles.includes(role));
+      if (!isManager && !isPrimaryRoleAdmin) continue;
+      manageable.push({
+        id: guild.id,
+        name: safeText(guild.name || guild.id, 100),
+        roles: isManager ? ["__guild_manager__"] : primaryRoles
+      });
+    }
+    if (!manageable.length) return redirect("/dashboard?error=forbidden", { "Set-Cookie": clearState });
+
     await env.DB.prepare("DELETE FROM admin_sessions WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')").run();
     const sessionToken = randomToken(32);
+    const sessionHash = await sha256(sessionToken);
     const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO admin_sessions (session_hash, guild_id, user_id, roles_json, expires_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(await sha256(sessionToken), env.DISCORD_GUILD_ID, user.id, JSON.stringify(member.roles || []), expiresAt),
-      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'dashboard.login', 'admin_session', ?, ?)")
-        .bind(makeId("aud"), env.DISCORD_GUILD_ID, user.id, user.id, JSON.stringify({ source: "discord_oauth" }))
-    ]);
-    return redirect("/dashboard", { "Set-Cookie": [clearState, cookie("ys_admin_session", sessionToken, SESSION_SECONDS)] });
+    const preferred = manageable.find(guild => guild.id === env.DISCORD_GUILD_ID) || manageable[0];
+    const statements = [];
+    for (const guild of manageable.slice(0, 50)) {
+      statements.push(env.DB.prepare(
+        "INSERT INTO admin_sessions (session_hash, guild_id, guild_name, user_id, roles_json, expires_at) VALUES (?, ?, ?, ?, ?, ?)"
+      ).bind(sessionHash, guild.id, guild.name, user.id, JSON.stringify(guild.roles), expiresAt));
+      statements.push(env.DB.prepare(
+        "INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) VALUES (?, ?, ?, 'dashboard.login', 'admin_session', ?, ?)"
+      ).bind(makeId("aud"), guild.id, user.id, user.id, JSON.stringify({ source: "discord_oauth" })));
+    }
+    await env.DB.batch(statements);
+    return redirect("/dashboard", { "Set-Cookie": [
+      clearState,
+      cookie("ys_admin_session", sessionToken, SESSION_SECONDS),
+      cookie("ys_admin_guild", preferred.id, SESSION_SECONDS)
+    ] });
   }
   if (url.pathname === "/auth/logout" && request.method === "POST") {
     if (request.headers.get("Origin") !== url.origin) return json({ error: "origin_not_allowed" }, 403);
