@@ -3,6 +3,7 @@
 CREATE TABLE admin_sessions_multi_guild (
   session_hash TEXT NOT NULL,
   guild_id TEXT NOT NULL,
+  guild_name TEXT NOT NULL DEFAULT '',
   user_id TEXT NOT NULL,
   roles_json TEXT NOT NULL DEFAULT '[]',
   expires_at TEXT NOT NULL,
@@ -11,9 +12,9 @@ CREATE TABLE admin_sessions_multi_guild (
 );
 
 INSERT INTO admin_sessions_multi_guild (
-  session_hash, guild_id, user_id, roles_json, expires_at, created_at
+  session_hash, guild_id, guild_name, user_id, roles_json, expires_at, created_at
 )
-SELECT session_hash, guild_id, user_id, roles_json, expires_at, created_at
+SELECT session_hash, guild_id, '', user_id, roles_json, expires_at, created_at
 FROM admin_sessions;
 
 DROP TABLE admin_sessions;
