@@ -580,6 +580,30 @@ test("dashboard Guild selection requires a matching session row and sets a short
   assert.match(response.headers.get("set-cookie"), /ys_admin_guild=22345678901234567;.*Max-Age=300/);
 });
 
+test("dashboard refuses a case ID belonging to a different Guild", async () => {
+  const queries = [];
+  const DB = { prepare(sql) { return {
+    args: [],
+    bind(...args) { this.args = args; return this; },
+    async first() {
+      queries.push({ sql, args: this.args });
+      if (sql.includes("admin_sessions")) return {
+        user_id: "owner-a", guild_id: "12345678901234567", guild_name: "Guild A",
+        roles_json: '["__guild_manager__"]'
+      };
+      if (sql.includes("FROM service_cases")) return null;
+      return null;
+    }
+  }; } };
+  const response = await handleAdminRequest(new Request(
+    "https://worker.example/api/admin/cases/messages?case_id=case-from-guild-b",
+    { headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE } }
+  ), { DB });
+  assert.equal(response.status, 404);
+  const ownershipCheck = queries.find(item => item.sql.includes("FROM service_cases"));
+  assert.deepEqual(ownershipCheck.args, ["case-from-guild-b", "12345678901234567"]);
+});
+
 test("module settings API reads only the selected Guild configuration and entitlement", async () => {
   const DB = { prepare(sql) { return {
     bind() { return this; },
