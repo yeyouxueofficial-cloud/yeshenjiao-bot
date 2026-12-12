@@ -104,6 +104,22 @@ export async function ensureGuildSettings(db, guildId, {
   return existing;
 }
 
+const GUILD_MODULE_KEYS = new Set([
+  "moderation", "applications", "cases", "feedback",
+  "knowledge", "support_tickets", "staff_tools"
+]);
+
+export function isGuildModuleEnabled(settings, moduleKey) {
+  if (!GUILD_MODULE_KEYS.has(moduleKey)) return false;
+  // A missing property is tolerated for older test fixtures; persisted D1 rows
+  // always have the non-null JSON column supplied by the migration default.
+  if (settings?.enabled_modules_json === undefined || settings?.enabled_modules_json === null) return true;
+  let modules;
+  try { modules = JSON.parse(settings.enabled_modules_json); }
+  catch { return false; }
+  return Boolean(modules && typeof modules === "object" && !Array.isArray(modules) && modules[moduleKey] === true);
+}
+
 export function isGuildSetupComplete(settings) {
   return settings?.setup_state === "ready";
 }
