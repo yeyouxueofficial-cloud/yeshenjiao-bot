@@ -27,22 +27,22 @@ function configuredDiscordIds(value, settingName, allowEmpty = true) {
   }
   return new Set(values);
 }
-function resolveStaffRoleIds(roles, env, guildSettings = null) {
-  // Tenant settings are authoritative, including an explicitly empty list.
-  const configured = guildSettings
-    ? configuredDiscordIds(guildSettings.staff_role_ids_json || "[]", "guild_staff_role_ids", false)
-    : configuredDiscordIds(env.SUPPORT_STAFF_ROLE_IDS, "support_staff_role_ids");
-  if (!configured) return roles.filter(role => STAFF_ROLES.includes(role.name)).map(role => role.id);
+function resolveStaffRoleIds(roles, _env, guildSettings = null) {
+  // Never inherit global role IDs or role-name conventions from another Guild.
+  if (!guildSettings) throw new Error("guild_settings_required");
+  const configured = configuredDiscordIds(
+    guildSettings.staff_role_ids_json || "[]",
+    "guild_staff_role_ids",
+    false
+  );
   const matched = roles.filter(role => configured.has(role.id));
   if (matched.length !== configured.size) throw new Error("support_staff_role_ids_unavailable");
   return matched.map(role => role.id);
 }
-function resolveSupportCategory(channels, env, guildSettings = null) {
-  const configuredId = String(guildSettings ? (guildSettings.ticket_category_id || "") : (env.SUPPORT_CATEGORY_ID || "")).trim();
-  if (!configuredId) {
-    if (guildSettings) return null;
-    return channels.find(channel => channel.type === 4 && channel.name === "🛟｜支援服務");
-  }
+function resolveSupportCategory(channels, _env, guildSettings = null) {
+  if (!guildSettings) throw new Error("guild_settings_required");
+  const configuredId = String(guildSettings.ticket_category_id || "").trim();
+  if (!configuredId) return null;
   if (!/^\d{17,20}$/.test(configuredId)) throw new Error("support_category_id_invalid");
   const category = channels.find(channel => channel.type === 4 && channel.id === configuredId);
   if (!category) throw new Error("support_category_id_unavailable");
