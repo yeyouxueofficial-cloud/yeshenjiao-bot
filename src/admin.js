@@ -460,9 +460,11 @@ export async function handleAdminRequest(request, env) {
     const sessionToken = randomToken(32);
     const sessionHash = await sha256(sessionToken);
     const expiresAt = new Date(Date.now() + SESSION_SECONDS * 1000).toISOString();
-    const preferred = manageable.find(guild => guild.id === env.DISCORD_GUILD_ID) || manageable[0];
+    manageable.sort((left, right) => Number(right.id === env.DISCORD_GUILD_ID) - Number(left.id === env.DISCORD_GUILD_ID));
+    const selectedGuilds = manageable.slice(0, 50);
+    const preferred = selectedGuilds[0];
     const statements = [];
-    for (const guild of manageable.slice(0, 50)) {
+    for (const guild of selectedGuilds) {
       statements.push(env.DB.prepare(
         "INSERT INTO admin_sessions (session_hash, guild_id, guild_name, user_id, roles_json, expires_at) VALUES (?, ?, ?, ?, ?, ?)"
       ).bind(sessionHash, guild.id, guild.name, user.id, JSON.stringify(guild.roles), expiresAt));
