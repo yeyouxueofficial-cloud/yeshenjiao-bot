@@ -77,11 +77,12 @@
 - 移除舊的雙 Guild allowlist；先確認所有 handler 已取得 tenant context 才能切換。
 - 驗證新 Guild 安裝後可見指令、既有 Guild 指令不重複。
 
-### D. 多伺服器 Dashboard（P1）
-- OAuth2 登入後，列出登入者有權管理且已安裝夜神的 Guild。
-- Session 必須綁定所選 Guild；API 每次查詢都使用 session 的 Guild ID。
-- 伺服器切換時重新驗證 Discord Guild membership 及管理權限。
-- Dashboard 不可依賴單一 `DISCORD_GUILD_ID` 或全域 `ADMIN_ROLE_IDS`。
+### D. 多伺服器 Dashboard（P1，已加入程式基礎；待端到端驗收）
+- OAuth2 取得使用者 Guild 清單，僅列出已安裝夜神且使用者具備 Guild Owner／Administrator／Manage Server 權限的伺服器；原主社群保留舊有管理角色相容路徑。
+- 一個短期 session 可關聯多個 Guild；migration 0009 將 session 主鍵改為 `(session_hash, guild_id)`，並保留既有 session 資料。
+- Dashboard 提供伺服器選擇器；切換時以同一 session hash 驗證目標 Guild 是否在授權清單內，再設定 HttpOnly Guild cookie。
+- 每個 Dashboard API 請求均以 session 綁定的 Guild ID 查詢資料，不接受客戶端任意指定資料租戶。
+- 尚待真實 Discord OAuth、兩個以上已安裝 Guild、權限撤銷、session 過期及跨租戶負向測試。
 
 ### E. 商業化與營運（P1/P2）
 - 定義 Free／Pro／商業方案、每 Guild 使用量及功能 entitlement。
