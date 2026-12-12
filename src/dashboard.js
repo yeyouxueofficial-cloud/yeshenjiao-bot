@@ -23,7 +23,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 <body>
 <header><div><h1>夜神</h1><div class="muted">多伺服器管理中心</div></div><div class="actions"><label id="guildSelectWrap" class="hidden">管理伺服器<select id="guildSelect" aria-label="切換管理伺服器"></select></label><span id="who" class="muted"></span><button id="themeToggle" type="button" aria-label="切換主題">切換主題</button><button id="logout" class="hidden">登出</button></div></header>
 <main>
-<section id="login" class="panel login"><h2>工作人員登入</h2><p>使用 Discord 帳戶登入。只有已安裝夜神，且你擁有管理權限的伺服器會顯示於管理中心。</p><a class="login-link primary" href="/auth/login">使用 Discord 登入</a><p id="loginError" class="error"></p></section>
+<section id="login" class="panel login"><h2>工作人員登入</h2><p>使用 Discord 帳戶登入。只會顯示已安裝夜神，且你擁有伺服器管理權限或已配置工作人員權限的伺服器。</p><a class="login-link primary" href="/auth/login">使用 Discord 登入</a><p id="loginError" class="error"></p></section>
 <section id="app" class="hidden">
 <div class="toolbar"><div><strong>管理總覽</strong><div class="muted">管理操作會記錄於稽核紀錄</div></div><button id="refresh">重新整理</button></div>
 <div id="overview" class="grid"></div>
