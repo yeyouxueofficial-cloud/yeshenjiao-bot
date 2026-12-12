@@ -121,3 +121,59 @@ test("tenant initialization rejects invalid guild IDs before performing writes",
   await assert.rejects(() => ensureGuildSettings(db, "invalid"), /guild_id_invalid/);
   assert.equal(writes, 0);
 });
+
+
+test("existing active tenants avoid D1 writes during ordinary interactions", async () => {
+  let writes = 0;
+  const db = {
+    prepare(sql) {
+      return {
+        sql,
+        bind() { return this; },
+        async first() {
+          if (sql.includes("guild_settings")) return { guild_id: "82345678901234567", setup_state: "ready" };
+          if (sql.includes("guild_installations")) return { status: "active" };
+          return null;
+        },
+        async run() { writes++; return { meta: { changes: 1 } }; }
+      };
+    }
+  };
+  const result = await ensureGuildSettings(db, "82345678901234567");
+  assert.equal(result.setup_state, "ready");
+  assert.equal(writes, 0);
+});
+
+test("a verified interaction reactivates a previously removed guild installation", async () => {
+  let writes = 0;
+  let repairSql = "";
+  let repairArgs = [];
+  const db = {
+    prepare(sql) {
+      return {
+        sql,
+        args: [],
+        bind(...args) { this.args = args; return this; },
+        async first() {
+          if (sql.includes("guild_settings")) return { guild_id: "82345678901234567", setup_state: "ready" };
+          if (sql.includes("guild_installations")) return { status: "removed" };
+          return null;
+        },
+        async run() {
+          writes++;
+          repairSql = sql;
+          repairArgs = this.args;
+          return { meta: { changes: 1 } };
+        }
+      };
+    }
+  };
+  const result = await ensureGuildSettings(db, "82345678901234567", {
+    installedBy: "92345678901234567",
+    botPermissions: "274877975552"
+  });
+  assert.equal(result.guild_id, "82345678901234567");
+  assert.equal(writes, 1);
+  assert.match(repairSql, /ON CONFLICT\\(guild_id\\) DO UPDATE SET status='active'/);
+  assert.deepEqual(repairArgs.slice(0, 3), ["82345678901234567", "92345678901234567", "274877975552"]);
+});
