@@ -58,7 +58,7 @@ const permissionFor = (method, path) => {
 };
 const effectivePermissions = (session, env) => {
   if (session.roles.includes("__guild_manager__") || session.roles.some(role => allowedRoles(env).includes(role))) {
-    return ["read", "audit", "applications", "cases", "suggestions", "knowledge", "admin"];
+    return ["read", "audit", "applications", "cases", "suggestions", "knowledge", "settings", "admin"];
   }
   return Object.entries(ROLE_PERMISSION_ENV)
     .filter(([, key]) => session.roles.some(role => parseRoleIds(env[key]).includes(role)))
