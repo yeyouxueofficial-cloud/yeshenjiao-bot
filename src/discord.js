@@ -166,7 +166,12 @@ export async function handleInteraction(interaction, env, ctx) {
   const moderationCommand = moderationAliases[name] || name;
 
   const ticketCommands = ["ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"];
-  if (isSupportGuild && !["ping", "help", "support", ...ticketCommands].includes(name)) {
+  const isSupportTicketModal = interaction.type === 5 &&
+    /^support-ticket:create:(general|bug|feature)$/.test(safeText(interaction.data?.custom_id, 120));
+  if (isSupportGuild && (
+    (interaction.type === 2 && !["ping", "help", "support", ...ticketCommands].includes(name)) ||
+    (interaction.type === 5 && !isSupportTicketModal)
+  )) {
     return reply("這項功能尚未在官方支援中心啟用；請使用 /help 查看目前可用功能。");
   }
 
