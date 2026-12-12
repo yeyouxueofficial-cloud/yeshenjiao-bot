@@ -795,7 +795,7 @@ test("ordinary commands are rate limited per guild member without storing raw id
     assert.match(sql, /INSERT INTO rate_limits/);
     return { bind() { return this; }, async first() { return { hits: 31, window_started_at: Math.floor(Date.now() / 1000), expires_at: Math.floor(Date.now() / 1000) + 60 }; } };
   } };
-  const response = await handleInteraction({ ...base, data: { name: "unknown-command", options: [] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
+  const response = await handleInteraction({ ...base, data: { name: "kb-search", options: [{ name: "query", value: "test" }] } }, { DISCORD_GUILD_ID: "12345678901234567", DB });
   assert.match(await read(response), /操作過於頻繁/);
 });
 
