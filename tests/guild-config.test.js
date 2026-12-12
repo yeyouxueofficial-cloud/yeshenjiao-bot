@@ -8,6 +8,7 @@ import {
   hasGuildManagementPermission,
   hasGuildRole,
   isGuildSetupComplete,
+  isGuildModuleEnabled,
   parseConfiguredRoleIds
 } from "../src/guild-config.js";
 
@@ -58,6 +59,23 @@ test("a guild admin role can manage settings, while the moderator role cannot gr
   assert.equal(canManageGuild({ member: { user: { id: owner }, roles: [adminRole] } }, settings), true);
   assert.equal(canManageGuild({ member: { user: { id: owner }, roles: [moderatorRole] } }, settings), false);
   assert.equal(canManageModule({ member: { user: { id: owner }, roles: [moderatorRole] } }, settings, "moderator_role_ids_json"), true);
+});
+
+test("per-guild module switches default from migration settings and fail closed on malformed data", () => {
+  const settings = {
+    enabled_modules_json: JSON.stringify({
+      moderation: true, applications: false, cases: true,
+      feedback: true, knowledge: true, support_tickets: false, staff_tools: true
+    })
+  };
+  assert.equal(isGuildModuleEnabled(settings, "moderation"), true);
+  assert.equal(isGuildModuleEnabled(settings, "applications"), false);
+  assert.equal(isGuildModuleEnabled(settings, "support_tickets"), false);
+  assert.equal(isGuildModuleEnabled(settings, "staff_tools"), true);
+  assert.equal(isGuildModuleEnabled({ enabled_modules_json: "invalid" }, "moderation"), false);
+  assert.equal(isGuildModuleEnabled({ enabled_modules_json: "{}" }, "moderation"), false);
+  assert.equal(isGuildModuleEnabled(settings, "unknown_module"), false);
+  assert.equal(isGuildModuleEnabled({}, "applications"), true);
 });
 
 test("guild setup state is explicit and fail-closed", () => {
