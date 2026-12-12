@@ -26,6 +26,12 @@
 - 將現有主社群管理／身份披露角色，及官方支援伺服器工作人員角色／支援分類，分別保留在各自的租戶資料中。
 - 新租戶的預設 entitlement 是 `free`；現有夜神營運租戶標記為 `internal`。這只是資料模型，不代表已完成收費、訂閱或方案限制。
 
+### 公開部署設定
+
+- 新的公開多租戶部署不再要求固定的 `DISCORD_GUILD_ID`、`SUPPORT_GUILD_ID`、`ADMIN_ROLE_IDS` 或 `IDENTITY_DISCLOSURE_ROLE_IDS`。
+- 這些變數如有設定仍會驗證格式，並只用於舊主社群相容或官方支援中心特殊行為。
+- 新伺服器權限、角色、分類及功能開關均由本 Guild 的 `guild_settings` 設定；Dashboard 的一般伺服器管理權限由 Discord Guild Owner／Administrator／Manage Server 判斷。
+
 ### Guild 功能模組開關
 
 - `enabled_modules_json` 是每個 Guild 獨立的模組設定；目前支援伺服器管理、申請、服務案件、匿名意見、知識庫、私人支援案件及工作人員工具。
