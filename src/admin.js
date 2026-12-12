@@ -33,14 +33,14 @@ const ROLE_PERMISSION_ENV = Object.freeze({
   applications: "ADMIN_APPLICATION_ROLE_IDS",
   cases: "ADMIN_CASE_ROLE_IDS",
   suggestions: "ADMIN_SUGGESTION_ROLE_IDS",
-  knowledge: "ADMIN_KNOWLEDGE_ROLE_IDS"
+  knowledge: "ADMIN_KNOWLEDGE_ROLE_IDS",\n  settings: "ADMIN_SETTINGS_ROLE_IDS"
 });
 const configuredAdminRoles = env => [...new Set([
   ...allowedRoles(env),
   ...Object.values(ROLE_PERMISSION_ENV).flatMap(key => parseRoleIds(env[key]))
 ])];
 const permissionFor = (method, path) => {
-  if (method === "GET" && path === "/api/admin/overview") return ["read"];
+  if (method === "GET" && path === "/api/admin/overview") return ["read"];\n  if (method === "GET" && path === "/api/admin/modules") return ["settings"];\n  if (method === "POST" && path === "/api/admin/modules") return ["settings"];
   if (method === "GET" && path === "/api/admin/audit") return ["read", "audit"];
   if (method === "GET" && path === "/api/admin/applications") return ["read", "applications"];
   if (method === "POST" && path === "/api/admin/applications/review") return ["applications"];
@@ -172,6 +172,39 @@ async function api(request, env, url) {
   }
   if (request.method === "GET" && url.pathname === "/api/admin/me") {
     return json({ user_id: session.userId, guild_id: session.guildId, guild_name: session.guildName, permissions: effectivePermissions(session, env) });
+  }
+  if (request.method === "GET" && url.pathname === "/api/admin/modules") {
+    const [settings, entitlement] = await Promise.all([
+      env.DB.prepare("SELECT enabled_modules_json FROM guild_settings WHERE guild_id=?").bind(session.guildId).first(),
+      env.DB.prepare("SELECT plan_key, subscription_status FROM guild_entitlements WHERE guild_id=?").bind(session.guildId).first()
+    ]);
+    if (!settings) return json({ error: "not_found" }, 404);
+    let modules;
+    try { modules = JSON.parse(settings.enabled_modules_json || "{}"); }
+    catch { return json({ error: "configuration_invalid" }, 500); }
+    return json({
+      modules: modules && typeof modules === "object" && !Array.isArray(modules) ? modules : {},
+      plan_key: entitlement?.plan_key || "free",
+      subscription_status: entitlement?.subscription_status || "unknown"
+    });
+  }
+  if (request.method === "POST" && url.pathname === "/api/admin/modules") {
+    const body = await parseBody(request);
+    const allowedKeys = ["moderation", "applications", "cases", "feedback", "knowledge", "support_tickets", "staff_tools"];
+    if (!body?.modules || typeof body.modules !== "object" || Array.isArray(body.modules) ||
+        Object.keys(body.modules).some(key => !allowedKeys.includes(key)) ||
+        allowedKeys.some(key => typeof body.modules[key] !== "boolean")) {
+      return json({ error: "invalid_input" }, 400);
+    }
+    const modules = Object.fromEntries(allowedKeys.map(key => [key, body.modules[key]]));
+    const updated = await env.DB.batch([
+      env.DB.prepare("UPDATE guild_settings SET enabled_modules_json=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE guild_id=?")
+        .bind(JSON.stringify(modules), session.guildId),
+      env.DB.prepare("INSERT INTO audit_logs (id, guild_id, actor_id, action, target_type, target_id, details_json) SELECT ?, ?, ?, 'guild.modules.updated', 'guild_settings', ?, ? WHERE changes() > 0")
+        .bind(makeId("aud"), session.guildId, session.userId, session.guildId, JSON.stringify({ modules }))
+    ]);
+    if (!updated?.[0]?.meta?.changes) return json({ error: "not_found" }, 404);
+    return json({ ok: true, modules });
   }
   if (request.method === "GET" && url.pathname === "/api/admin/overview") {
     const [applications, cases, suggestions, articles] = await Promise.all([
