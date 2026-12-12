@@ -217,7 +217,7 @@ export async function handleInteraction(interaction, env, ctx) {
   }
 
   if (interaction.type === 5) {
-    if (!guildSettings || !isGuildSetupComplete(guildSettings)) return reply("本伺服器尚未完成設定，請管理員先執行 /setup。");
+    if (!guildSettings || !isGuildSetupComplete(guildSettings)) return reply("本伺服器尚未完成設定，請管理員先執行 /伺服器設定。");
     try {
       if (!hasD1First(env)) return reply("表單服務暫時無法使用，請稍後再試。");
       const limit = await consumeRateLimit(env, "discord-modal", interaction.guild_id + ":" + userId, 10, 60);
@@ -245,7 +245,7 @@ export async function handleInteraction(interaction, env, ctx) {
       const value = o[option] || null;
       return value && /^\d{17,20}$/.test(value) ? JSON.stringify([value]) : null;
     });
-    if (roleFields.some(([option], index) => o[option] && !values[index])) return reply("身分組選擇無效，請重新執行 /setup。");
+    if (roleFields.some(([option], index) => o[option] && !values[index])) return reply("身分組選擇無效，請重新執行 /伺服器設定。");
     const categoryId = o.ticket_category || null;
     if (categoryId && !/^\d{17,20}$/.test(categoryId)) return reply("案件分類頻道無效，請重新選擇。");
     try {
@@ -273,12 +273,12 @@ export async function handleInteraction(interaction, env, ctx) {
   ].join("\n"));
 
   if (["ticket-open", "ticket-close", "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"].includes(name)) {
-    if (!guildSettings || !isGuildSetupComplete(guildSettings)) return reply("請先由伺服器管理員執行 /setup 完成設定。");
+    if (!guildSettings || !isGuildSetupComplete(guildSettings)) return reply("請先由伺服器管理員執行 /伺服器設定 完成設定。");
     return handleSupportTicketCommand(interaction, env, name, o, userId, guildSettings);
   }
 
   if (guildSettings && !isGuildSetupComplete(guildSettings)) {
-    return reply("本伺服器尚未完成設定。請由伺服器擁有者或具備 Manage Server 權限的管理員執行 /setup。");
+    return reply("本伺服器尚未完成設定。請由伺服器擁有者或具備 Manage Server 權限的管理員執行 /伺服器設定。");
   }
   if (isSupportGuild && name === "help") return embedReply("夜神｜官方支援中心", [
     "**使用者支援**",
