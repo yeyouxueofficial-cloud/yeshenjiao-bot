@@ -30,6 +30,12 @@ function withRateLimitFixture(db, env = {}) {
       return sql => {
         const query = String(sql).trim();
         if (query === "SELECT 1") return { first: async () => ({ ok: 1 }) };
+        if (query.startsWith("SELECT status FROM guild_installations WHERE guild_id=?")) {
+          return {
+            bind() { return this; },
+            async first() { return { status: "active" }; }
+          };
+        }
         if (query.startsWith("SELECT * FROM guild_settings WHERE guild_id=?")) {
           let guildId = null;
           return {
