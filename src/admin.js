@@ -33,14 +33,17 @@ const ROLE_PERMISSION_ENV = Object.freeze({
   applications: "ADMIN_APPLICATION_ROLE_IDS",
   cases: "ADMIN_CASE_ROLE_IDS",
   suggestions: "ADMIN_SUGGESTION_ROLE_IDS",
-  knowledge: "ADMIN_KNOWLEDGE_ROLE_IDS",\n  settings: "ADMIN_SETTINGS_ROLE_IDS"
+  knowledge: "ADMIN_KNOWLEDGE_ROLE_IDS",
+  settings: "ADMIN_SETTINGS_ROLE_IDS"
 });
 const configuredAdminRoles = env => [...new Set([
   ...allowedRoles(env),
   ...Object.values(ROLE_PERMISSION_ENV).flatMap(key => parseRoleIds(env[key]))
 ])];
 const permissionFor = (method, path) => {
-  if (method === "GET" && path === "/api/admin/overview") return ["read"];\n  if (method === "GET" && path === "/api/admin/modules") return ["settings"];\n  if (method === "POST" && path === "/api/admin/modules") return ["settings"];
+  if (method === "GET" && path === "/api/admin/overview") return ["read"];
+  if (method === "GET" && path === "/api/admin/modules") return ["settings"];
+  if (method === "POST" && path === "/api/admin/modules") return ["settings"];
   if (method === "GET" && path === "/api/admin/audit") return ["read", "audit"];
   if (method === "GET" && path === "/api/admin/applications") return ["read", "applications"];
   if (method === "POST" && path === "/api/admin/applications/review") return ["applications"];
