@@ -218,9 +218,13 @@ export async function handleInteraction(interaction, env, ctx) {
 
   if (interaction.type === 5) {
     if (!guildSettings || !isGuildSetupComplete(guildSettings)) return reply("本伺服器尚未完成設定，請管理員先執行 /setup。");
-    if (hasD1First(env)) {
+    try {
+      if (!hasD1First(env)) return reply("表單服務暫時無法使用，請稍後再試。");
       const limit = await consumeRateLimit(env, "discord-modal", interaction.guild_id + ":" + userId, 10, 60);
       if (!limit.allowed) return reply(`表單提交過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
+    } catch (error) {
+      console.error("discord_modal_rate_limit_failed", { name: error?.name || "Error" });
+      return reply("表單服務目前繁忙，請稍後再試。");
     }
     const customId = safeText(interaction.data?.custom_id, 120);
     if (customId.startsWith("support-ticket:")) return handleSupportTicketModalSubmit(interaction, env, userId, guildSettings);
@@ -300,9 +304,15 @@ export async function handleInteraction(interaction, env, ctx) {
     return reply("你沒有權限使用這項工作人員功能。");
   }
 
-  if (interaction.type === 2 && hasD1First(env) && !["ping", "help"].includes(name)) {
-    const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
-    if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
+  if (interaction.type === 2 && !["ping", "help"].includes(name)) {
+    try {
+      if (!hasD1First(env)) return reply("夜神服務暫時無法使用，請稍後再試。");
+      const limit = await consumeRateLimit(env, "discord-command", interaction.guild_id + ":" + userId, 30, 60);
+      if (!limit.allowed) return reply(`操作過於頻繁，請約 ${limit.retryAfter} 秒後再試。`);
+    } catch (error) {
+      console.error("discord_command_rate_limit_failed", { name: error?.name || "Error" });
+      return reply("夜神服務目前繁忙，請稍後再試。");
+    }
   }
 
   if (moderationCommand.startsWith("mod-")) return deferSlowCommand(interaction, env, ctx, () => handleModerationCommand(interaction, env, moderationCommand, o, userId, guildSettings));
