@@ -580,6 +580,68 @@ test("dashboard Guild selection requires a matching session row and sets a short
   assert.match(response.headers.get("set-cookie"), /ys_admin_guild=22345678901234567;.*Max-Age=300/);
 });
 
+test("module settings API reads only the selected Guild configuration and entitlement", async () => {
+  const DB = { prepare(sql) { return {
+    bind() { return this; },
+    async first() {
+      if (sql.includes("admin_sessions")) return {
+        user_id: "owner", guild_id: "12345678901234567", guild_name: "Guild A",
+        roles_json: '["__guild_manager__"]'
+      };
+      if (sql.includes("guild_settings")) return { enabled_modules_json: '{"moderation":true,"knowledge":false}' };
+      if (sql.includes("guild_entitlements")) return { plan_key: "free", subscription_status: "active" };
+      return null;
+    }
+  }; } };
+  const response = await handleAdminRequest(new Request("https://worker.example/api/admin/modules", {
+    headers: { Cookie: "ys_admin_session=" + SESSION_COOKIE }
+  }), { DB });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    modules: { moderation: true, knowledge: false },
+    plan_key: "free",
+    subscription_status: "active"
+  });
+});
+
+test("module settings API validates all module switches and writes a Guild-scoped audit record", async () => {
+  const statements = [];
+  const modules = {
+    moderation: true, applications: false, cases: true, feedback: true,
+    knowledge: false, support_tickets: true, staff_tools: false
+  };
+  const DB = {
+    prepare(sql) { return {
+      sql, args: [],
+      bind(...args) { this.args = args; return this; },
+      async first() {
+        if (sql.includes("admin_sessions")) return {
+          user_id: "owner", guild_id: "12345678901234567", guild_name: "Guild A",
+          roles_json: '["__guild_manager__"]'
+        };
+        if (sql.includes("INSERT INTO rate_limits")) {
+          const now = Math.floor(Date.now() / 1000);
+          return { hits: 1, window_started_at: now, expires_at: now + 60 };
+        }
+        return null;
+      }
+    }; },
+    async batch(items) {
+      statements.push(...items.map(item => ({ sql: item.sql, args: item.args })));
+      return items.map(() => ({ meta: { changes: 1 } }));
+    }
+  };
+  const response = await handleAdminRequest(adminPost("/api/admin/modules", { modules }), { DB });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()).modules, modules);
+  const update = statements.find(item => item.sql.startsWith("UPDATE guild_settings"));
+  const audit = statements.find(item => item.sql.includes("guild.modules.updated"));
+  assert.ok(update);
+  assert.equal(update.args[1], "12345678901234567");
+  assert.ok(audit);
+  assert.equal(audit.args[1], "12345678901234567");
+});
+
 test("deployment preflight validates optional granular admin role IDs", () => {
   const errors = validateDeploymentConfig({
     ADMIN_ROLE_IDS: "12345678901234567",
