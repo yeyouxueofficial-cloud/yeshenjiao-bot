@@ -545,7 +545,7 @@ test("dashboard client uses effective permissions to limit visible sections and 
   const html = dashboardHtml();
   assert.match(html, /currentPermissions=new Set\(\)/);
   assert.match(html, /id="guildSelect"/);
-  assert.match(html, /api\\("/api/admin/guilds"\\)/);
+  assert.ok(html.includes('api("/api/admin/guilds")'));
   assert.match(html, /button\.hidden=!visible/);
   assert.match(html, /if\(currentPermissions\.has\("read"\)\)tasks\.push\(loadOverview\(\)\)/);
   assert.match(html, /applyWriteAccess\(\)/);
