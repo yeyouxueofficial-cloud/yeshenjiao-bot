@@ -129,6 +129,8 @@ CREATE TABLE IF NOT EXISTS platform_audit_events (
   details_json TEXT NOT NULL DEFAULT '{}'
     CHECK (json_valid(details_json)),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  FOREIGN KEY (organization_id)
+    REFERENCES platform_organizations(id) ON DELETE SET NULL,
   FOREIGN KEY (community_id, organization_id)
     REFERENCES platform_communities(id, organization_id)
     ON DELETE SET NULL
