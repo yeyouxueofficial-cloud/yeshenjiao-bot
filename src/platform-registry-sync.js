@@ -75,7 +75,7 @@ function validRows(snapshot) {
     return true;
   };
   const id = value => typeof value === "string" && value.length > 0 && value.length <= 128;
-  const snowflake = value => typeof value === "string" && /^\\d{17,20}$/.test(value);
+  const snowflake = value => typeof value === "string" && /^\d{17,20}$/.test(value);
   const text = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max;
   const time = value => typeof value === "string" && Number.isFinite(Date.parse(value));
   const orgs = snapshot.organizations;
