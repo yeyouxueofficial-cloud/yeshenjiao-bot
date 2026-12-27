@@ -84,6 +84,58 @@ test("Guild setup signs the exact body and accepts a canonical Staff Hub install
   assert.match(communityInstallMessage(result), /預設不開放/);
 });
 
+test("Guild setup signs an explicit organization target and reports a successful attachment", async () => {
+  const organizationId = "org_existing_customer";
+  let capturedBody;
+  const result = await requestCommunityInstallation(interaction({
+    data: { options: [{ name: "organization_id", type: 3, value: organizationId }] }
+  }), {
+    PLATFORM_COMMUNITY_INSTALL_URL: ENDPOINT,
+    PLATFORM_REGISTRY_SYNC_SECRET: SECRET
+  }, {
+    nowMilliseconds: 1_798_000_000_000,
+    rateLimit: async () => ({ allowed: true }),
+    fetchImpl: async (_url, options) => {
+      capturedBody = options.body;
+      const expected = await signature(
+        SECRET,
+        options.headers["X-YeShen-Timestamp"],
+        options.headers["X-YeShen-Nonce"],
+        options.body
+      );
+      assert.equal(options.headers["X-YeShen-Signature"], expected);
+      assert.deepEqual(JSON.parse(options.body), {
+        guildId: APP_ID, actorId: ACTOR, organizationId
+      });
+      return Response.json({
+        ok: true, guildId: APP_ID, guildName: "Second Guild",
+        organizationId, communityId: "community_second", organizationAttached: true
+      }, { status: 201 });
+    }
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.organizationAttached, true);
+  assert.match(communityInstallMessage(result), /安全加入現有 YeShenStudio 組織/);
+  assert.ok(capturedBody);
+});
+
+test("Guild setup explains that only the target organization owner may attach another Guild", async () => {
+  const result = await requestCommunityInstallation(interaction({
+    data: { options: [{ name: "organization_id", type: 3, value: "org_not_owned" }] }
+  }), {
+    PLATFORM_COMMUNITY_INSTALL_URL: ENDPOINT,
+    PLATFORM_REGISTRY_SYNC_SECRET: SECRET
+  }, {
+    rateLimit: async () => ({ allowed: true }),
+    fetchImpl: async () => Response.json({
+      error: "Active organization owner authorization is required",
+      reason: "organization_owner_required"
+    }, { status: 403 })
+  });
+  assert.deepEqual(result, { ok: false, reason: "organization_owner_required" });
+  assert.match(communityInstallMessage(result), /只有目標 YeShenStudio 組織的有效擁有人/);
+});
+
 test("Guild setup rejects members without Manage Server or Administrator before network access", async () => {
   let calls = 0;
   const result = await requestCommunityInstallation(interaction({
