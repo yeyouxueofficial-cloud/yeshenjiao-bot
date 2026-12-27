@@ -357,6 +357,61 @@ test("real Staff Hub snapshot handler and Nightgod Bot synchronizer complete a s
   }, { DB: target.DB, DISCORD_BOT_TOKEN: "integration-test-token" }, contextA);
   assert.match((await deniedMember.json()).data.content, /尚未啟用支援模組|成員授權/);
 
+  // Subscription lifecycle must be enforced by the Bot against the latest
+  // verified mirror, not merely displayed in the Staff Hub UI.
+  const ticketOpen = {
+    type: 2,
+    guild_id: GUILD,
+    member: { user: { id: OWNER }, roles: [ROLE] },
+    data: { name: "ticket-open", options: [{ name: "category", value: "general" }] }
+  };
+  const entitlementCases = [
+    { name: "disabled", status: "disabled", startsAt: null, expiresAt: null },
+    { name: "suspended", status: "suspended", startsAt: null, expiresAt: null },
+    { name: "expired status", status: "expired", startsAt: null, expiresAt: null },
+    {
+      name: "future start",
+      status: "enabled",
+      startsAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      expiresAt: null
+    },
+    {
+      name: "elapsed expiry",
+      status: "enabled",
+      startsAt: null,
+      expiresAt: new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    }
+  ];
+
+  for (const item of entitlementCases) {
+    await target.DB.prepare(
+      "UPDATE platform_module_entitlements SET status=?, starts_at=?, expires_at=? " +
+      "WHERE community_id=? AND module_key='support'"
+    ).bind(item.status, item.startsAt, item.expiresAt, contextA.communityId).run();
+
+    const denied = await handleRegisteredCommunityInteraction(
+      ticketOpen,
+      { DB: target.DB, DISCORD_BOT_TOKEN: "integration-test-token" },
+      contextA
+    );
+    const payload = await denied.json();
+    assert.equal(payload.type, 4, item.name + " entitlement must deny ticket creation");
+    assert.match(payload.data.content, /尚未啟用支援模組|成員授權/, item.name);
+  }
+
+  // Re-enabling with a valid window restores the command without redeployment.
+  await target.DB.prepare(
+    "UPDATE platform_module_entitlements SET status='enabled', starts_at=NULL, expires_at=NULL " +
+    "WHERE community_id=? AND module_key='support'"
+  ).bind(contextA.communityId).run();
+  const restored = await handleRegisteredCommunityInteraction(
+    ticketOpen,
+    { DB: target.DB, DISCORD_BOT_TOKEN: "integration-test-token" },
+    contextA
+  );
+  assert.equal((await restored.json()).type, 9,
+    "a restored entitlement must become available after a verified registry refresh");
+
   assert.equal(source.usedNonces.size, 1, "Staff Hub must consume exactly one one-time request nonce");
   target.close();
 });
