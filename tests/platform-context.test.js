@@ -7,7 +7,10 @@ import {
   hasActiveOrganizationMembership,
   hasPlatformOperatorPermission,
   isCommunityModuleEnabled,
-  authorizeCommunityAction
+  authorizeCommunityAction,
+  authorizeCommunityModule,
+  getCommunityModuleConfiguration,
+  getCommunityRoleIdsForPermission
 } from "../src/platform-context.js";
 
 function dbReturning(row, onQuery = () => {}) {
@@ -154,4 +157,64 @@ test("complete community action authorization requires organization, community, 
   assert.equal(await authorizeCommunityAction(
     db, { ...context }, "12345678901234567", ["22345678901234567"], "support", "cases.read"
   ), false);
+});
+
+
+test("community module configuration is read only from an enabled, fresh tenant entitlement", async () => {
+  const db = {
+    prepare(sql) {
+      return {
+        bind() {
+          return { async first() { return { configuration_json: '{"categoryId":"12345678901234567"}' }; } };
+        }
+      };
+    }
+  };
+  const config = await getCommunityModuleConfiguration(db, "community_a", "support");
+  assert.deepEqual(config, { categoryId: "12345678901234567" });
+  assert.equal(Object.isFrozen(config), true);
+  assert.equal(await getCommunityModuleConfiguration(dbReturning(null), "community_a", "support"), null);
+});
+
+test("community role lookup returns only active, explicitly granted roles", async () => {
+  let query;
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            async all() {
+              query = { sql, values };
+              return { results: [
+                { discord_role_id: "12345678901234567" },
+                { discord_role_id: "12345678901234567" },
+                { discord_role_id: "invalid" }
+              ] };
+            }
+          };
+        }
+      };
+    }
+  };
+  assert.deepEqual(await getCommunityRoleIdsForPermission(db, "community_a", "support.tickets.manage"), ["12345678901234567"]);
+  assert.deepEqual(query.values, ["community_a", "support.tickets.manage"]);
+  assert.ok(query.sql.includes("r.status = 'active'"));
+  assert.ok(query.sql.includes("p.granted = 1"));
+  assert.deepEqual(await getCommunityRoleIdsForPermission({ prepare() { throw new Error("db"); } }, "community_a", "support.tickets.manage"), []);
+});
+
+test("community module authorization requires a trusted context, organization membership, community membership and entitlement", async () => {
+  const context = await resolveRegisteredCommunityContext(dbReturning({
+    community_id: "community_a",
+    organization_id: "org_a",
+    discord_guild_id: "12345678901234567"
+  }), "12345678901234567");
+  const rows = [{ allowed: 1 }, { allowed: 1 }, { enabled: 1 }];
+  const db = {
+    prepare() {
+      return { bind() { return { async first() { return rows.shift() || null; } }; } };
+    }
+  };
+  assert.equal(await authorizeCommunityModule(db, context, "12345678901234567", "support"), true);
+  assert.equal(await authorizeCommunityModule(dbReturning(null), { ...context }, "12345678901234567", "support"), false);
 });
