@@ -6,6 +6,7 @@ import { consumeRateLimit } from "./rate-limits.js";
 import { resolveCommunityContext } from "./community-context.js";
 import { resolveRegisteredCommunityContext } from "./platform-context.js";
 import { handleRegisteredCommunityInteraction } from "./registered-community.js";
+import { requestCommunityInstallation, communityInstallMessage } from "./community-install.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -154,6 +155,13 @@ export async function handleInteraction(interaction, env, ctx) {
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   const communityContext = resolveCommunityContext(interaction, env);
   if (!communityContext) {
+    // New Guild onboarding is intentionally the only command accepted before
+    // a canonical tenant snapshot exists. Staff Hub independently verifies
+    // the Bot signature and the actor's actual Discord Guild permissions.
+    if (interaction.type === 2 && interaction.data?.name === "setup") {
+      const result = await requestCommunityInstallation(interaction, env);
+      return reply(communityInstallMessage(result));
+    }
     if (env.PLATFORM_REGISTRY_ENABLED !== "true") {
       return reply("此指令只可在指定伺服器或已核准社群內使用。");
     }
