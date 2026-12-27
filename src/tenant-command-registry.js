@@ -33,7 +33,19 @@ const priority = {
 export const TENANT_COMMANDS = Object.freeze([
   { name: "ping", description: "Check bot availability", ...localized("狀態", "檢查夜神是否正常運作") },
   { name: "help", description: "View community bot commands", ...localized("幫助", "查看此社群可使用的夜神指令") },
-  { name: "setup", description: "Register this Discord server with YeShenStudio", ...localized("登記伺服器", "由伺服器管理員建立 YeShenStudio 工作空間") },
+  {
+    name: "setup",
+    description: "Register this Discord server with YeShenStudio",
+    ...localized("登記伺服器", "登記伺服器；可選擇加入現有組織"),
+    options: [{
+      name: "organization_id",
+      description: "Existing YeShenStudio organization ID (owner only)",
+      description_localizations: { "zh-TW": "現有 YeShenStudio 組織 ID（只限該組織擁有人）" },
+      type: 3,
+      required: false,
+      max_length: 128
+    }]
+  },
   { name: "support", description: "View support centre guidance", ...localized("取得支援", "查看支援中心使用指南") },
   { name: "ticket-open", description: "Open a private support ticket", ...localized("建立案件", "建立私人支援案件"), options: [category] },
   { name: "ticket-close", description: "Close the current support ticket", ...localized("關閉案件", "關閉目前的私人支援案件") },
