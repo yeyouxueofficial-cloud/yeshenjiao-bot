@@ -23,6 +23,7 @@ export async function resolveRegisteredCommunityContext(db, guildId) {
        FROM platform_community_installations i
        JOIN platform_communities c ON c.id = i.community_id
        JOIN platform_organizations o ON o.id = c.organization_id
+       JOIN platform_registry_sync_state sync ON sync.id = 'primary'
        WHERE i.platform = 'discord'
          AND i.external_installation_id = ?
          AND i.status = 'active'
@@ -32,6 +33,8 @@ export async function resolveRegisteredCommunityContext(db, guildId) {
          AND c.external_id = ?
          AND c.status = 'active'
          AND o.status = 'active'
+         AND sync.status = 'active'
+         AND sync.valid_until > strftime('%Y-%m-%dT%H:%M:%fZ','now')
        LIMIT 1`
     ).bind(guildId, guildId).first();
 
@@ -62,6 +65,7 @@ export async function hasActiveCommunityMembership(db, communityId, userId) {
       `SELECT 1 AS allowed
        FROM platform_community_memberships
        WHERE community_id = ? AND user_id = ? AND status = 'active'
+         AND EXISTS (SELECT 1 FROM platform_registry_sync_state WHERE id = 'primary' AND status = 'active' AND valid_until > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
        LIMIT 1`
     ).bind(communityId, userId).first();
     return row?.allowed === 1;
@@ -87,6 +91,7 @@ export async function hasCommunityPermission(db, communityId, roleIds, permissio
       `SELECT 1 AS allowed
        FROM platform_community_role_permissions
        WHERE community_id = ? AND permission_key = ?
+         AND EXISTS (SELECT 1 FROM platform_registry_sync_state WHERE id = 'primary' AND status = 'active' AND valid_until > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
          AND role_id IN (${placeholders})
        LIMIT 1`
     ).bind(communityId, permissionKey, ...scopedRoles).first();
@@ -107,6 +112,7 @@ export async function hasActiveOrganizationMembership(db, organizationId, userId
       `SELECT 1 AS allowed
        FROM platform_organization_memberships
        WHERE organization_id = ? AND user_id = ? AND status = 'active'
+         AND EXISTS (SELECT 1 FROM platform_registry_sync_state WHERE id = 'primary' AND status = 'active' AND valid_until > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
        LIMIT 1`
     ).bind(organizationId, userId).first();
     return row?.allowed === 1;
@@ -127,6 +133,7 @@ export async function hasPlatformOperatorPermission(db, userId, permissionKey) {
       `SELECT 1 AS allowed
        FROM platform_operator_grants
        WHERE user_id = ? AND permission_key = ? AND status = 'active'
+         AND EXISTS (SELECT 1 FROM platform_registry_sync_state WHERE id = 'primary' AND status = 'active' AND valid_until > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
        LIMIT 1`
     ).bind(userId, permissionKey).first();
     return row?.allowed === 1;
@@ -146,6 +153,7 @@ export async function isCommunityModuleEnabled(db, communityId, moduleKey) {
       `SELECT 1 AS enabled
        FROM platform_module_entitlements
        WHERE community_id = ? AND module_key = ? AND status = 'enabled'
+         AND EXISTS (SELECT 1 FROM platform_registry_sync_state WHERE id = 'primary' AND status = 'active' AND valid_until > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
          AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))
          AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
        LIMIT 1`
