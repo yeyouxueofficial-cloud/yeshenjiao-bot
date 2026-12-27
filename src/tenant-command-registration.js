@@ -1,7 +1,7 @@
 import { TENANT_COMMANDS } from "./tenant-command-registry.js";
 
 const isSnowflake = value =>
-  typeof value === "string" && /^\\d{17,20}$/.test(value);
+  typeof value === "string" && /^\d{17,20}$/.test(value);
 
 function scopedCommands() {
   return TENANT_COMMANDS.map(command => ({
