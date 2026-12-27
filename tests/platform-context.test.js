@@ -131,11 +131,12 @@ test("module entitlement requires enabled status and an unexpired window", async
 });
 
 test("complete community action authorization requires organization, community, module and role grants", async () => {
-  const context = {
-    resolution: "registered",
-    organizationId: "org_a",
-    communityId: "community_a"
-  };
+  const context = await resolveRegisteredCommunityContext(dbReturning({
+    community_id: "community_a",
+    organization_id: "org_a",
+    installation_id: "install_a",
+    external_id: "12345678901234567"
+  }), "12345678901234567");
   const rows = [
     { allowed: 1 }, { allowed: 1 }, { enabled: 1 }, { allowed: 1 }
   ];
@@ -155,6 +156,6 @@ test("complete community action authorization requires organization, community, 
     dbReturning(null), context, "12345678901234567", ["22345678901234567"], "support", "cases.read"
   ), false);
   assert.equal(await authorizeCommunityAction(
-    db, { ...context, resolution: "legacy" }, "12345678901234567", ["22345678901234567"], "support", "cases.read"
+    db, { ...context }, "12345678901234567", ["22345678901234567"], "support", "cases.read"
   ), false);
 });
