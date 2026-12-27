@@ -496,6 +496,10 @@ test("Discord /setup command signs a real Staff Hub request and provisions a ver
       PLATFORM_COMMUNITY_INSTALL_URL: "https://staffhub.yeshenstudio.workers.dev/api/internal/bot/community-install",
       PLATFORM_REGISTRY_SYNC_SECRET: SECRET
     }, {
+      // The Bot's independent unit tests exercise the real D1 fixed-window
+      // limiter; this cross-repository test isolates the signed Staff Hub
+      // provisioning handshake and supplies one allowed limiter decision.
+      rateLimit: async () => ({ allowed: true, remaining: 2 }),
       fetchImpl: async (url, init) => {
         assert.equal(init.method, "POST");
         const request = new Request(url, init);
