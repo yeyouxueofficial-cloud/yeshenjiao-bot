@@ -128,3 +128,46 @@ export async function hasPlatformOperatorPermission(db, userId, permissionKey) {
     return false;
   }
 }
+
+
+export async function isCommunityModuleEnabled(db, communityId, moduleKey) {
+  if (!db || typeof db.prepare !== "function" ||
+      typeof communityId !== "string" || !communityId ||
+      typeof moduleKey !== "string" || !/^[a-z][a-z0-9._-]{1,79}$/.test(moduleKey)) return false;
+
+  try {
+    const row = await db.prepare(
+      \`SELECT 1 AS enabled
+       FROM platform_module_entitlements
+       WHERE community_id = ? AND module_key = ? AND status = 'enabled'
+         AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+         AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       LIMIT 1\`
+    ).bind(communityId, moduleKey).first();
+    return row?.enabled === 1;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Complete community action gate. Platform-operator grants are deliberately
+ * separate and must be checked through hasPlatformOperatorPermission for a
+ * distinct platform-level operation; they never silently bypass tenant checks.
+ */
+export async function authorizeCommunityAction(db, context, userId, roleIds, moduleKey, permissionKey) {
+  if (!context || context.resolution !== "registered" ||
+      typeof context.organizationId !== "string" ||
+      typeof context.communityId !== "string") return false;
+
+  const organizationMember = await hasActiveOrganizationMembership(db, context.organizationId, userId);
+  if (!organizationMember) return false;
+
+  const communityMember = await hasActiveCommunityMembership(db, context.communityId, userId);
+  if (!communityMember) return false;
+
+  const moduleEnabled = await isCommunityModuleEnabled(db, context.communityId, moduleKey);
+  if (!moduleEnabled) return false;
+
+  return hasCommunityPermission(db, context.communityId, roleIds, permissionKey);
+}
