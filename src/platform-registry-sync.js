@@ -168,6 +168,7 @@ export async function syncPlatformRegistry(env, {
     return { ok: false, reason: "invalid_endpoint" };
   }
   if (url.protocol !== "https:" ||
+      url.username || url.password || url.search || url.hash || url.port ||
       url.pathname !== PATH ||
       !(url.hostname === "staffhub.yeshenstudio.workers.dev" ||
         url.hostname.endsWith(".staffhub.yeshenstudio.workers.dev"))) {
@@ -188,6 +189,7 @@ export async function syncPlatformRegistry(env, {
   try {
     response = await fetchImpl(url.toString(), {
       method: "GET",
+      redirect: "error",
       headers: {
         "X-YeShen-Timestamp": timestamp,
         "X-YeShen-Nonce": nonce,
