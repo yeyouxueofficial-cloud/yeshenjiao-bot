@@ -24,6 +24,35 @@ async function hmac(secret, value) {
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value)));
 }
 
+async function readBoundedText(response) {
+  if (!response.body?.getReader) return null;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_SNAPSHOT_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    try { await reader.cancel(); } catch {}
+    return null;
+  }
+}
+
 function validRows(snapshot) {
   const names = [
     "organizations", "organizationMemberships", "communities",
@@ -184,15 +213,8 @@ export async function syncPlatformRegistry(env, {
 
   const declaredLength = Number(response.headers.get("content-length") || 0);
   if (declaredLength > MAX_SNAPSHOT_BYTES) return { ok: false, reason: "snapshot_too_large" };
-  let body;
-  try {
-    body = await response.text();
-  } catch {
-    return { ok: false, reason: "invalid_response_body" };
-  }
-  if (new TextEncoder().encode(body).byteLength > MAX_SNAPSHOT_BYTES) {
-    return { ok: false, reason: "snapshot_too_large" };
-  }
+  const body = await readBoundedText(response);
+  if (body === null) return { ok: false, reason: "snapshot_too_large_or_invalid_body" };
 
   let expectedSignature;
   try {
