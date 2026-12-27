@@ -62,6 +62,27 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 
 目前 `scripts/check-migrations.py` 會把 SQL 套用到記憶體 SQLite 測試資料庫，但不能取代對正式 D1 已套用 migration 清單的核實。正式 D1 未經專用唯讀檢查前，不推斷其實際 migration state。
 
+
+### 3.3 已盤點的 SQL 資料範圍
+
+已逐項掃描 src/discord.js、src/admin.js、src/support-tickets.js、src/moderation.js 及 src/rate-limits.js 的 SQL 呼叫。確認以下資料仍屬舊主社群單租戶模型，尚不可開放給其他客戶：
+
+- 申請：application_forms、applications、application_events
+- 知識庫：knowledge_articles
+- 一般服務案件：service_cases、service_case_messages
+- 匿名意見：suggestions、suggestion_identity、suggestion_events、identity_disclosure_audit
+- 管理後台：admin_sessions、audit_logs；多個列表及總數查詢目前沒有 tenant filter
+- 管理及操作日誌：部分 moderation / application / case / suggestion 寫入共用 audit_logs
+
+已按 Guild 範圍處理的現有功能：
+
+- 支援案件：support_tickets、support_ticket_audit，所有主要查詢帶 guild_id
+- 警告紀錄：moderation_warnings，查詢及撤銷操作帶 guild_id
+- 限流：rate_limits，呼叫端目前把 Guild ID 放入 bucket key；後續需在正式 context 中統一產生 key
+- 互動去重：processed_interactions，interaction ID 是全域唯一，不應改成 tenant-local
+
+新建 registry 表只建立組織、社群、安裝、成員、角色權限、模組 entitlement、平台營運員及平台稽核的資料結構。未有經審查的客戶／社群映射，不會自行把現有兩個 Guild 填入 registry。下一步先補齊資料存取層及管理員身份來源，再以 expand/backfill/validate/enforce 方式遷移各業務模組。
+
 ## 4. 第一個安全改造：Community Context
 
 本分支先把既有 Guild allowlist 封裝為集中式、不可變的 community context：
@@ -102,16 +123,16 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 - [x] 核對兩個 Repository、branch、Worker / D1 邊界及版本記錄。
 - [x] 確認 Bot 只接受兩個固定 Guild。
 - [x] 列出 Bot migration 及已知有／無 Guild 欄位的主要資料表。
-- [ ] 盤點所有 D1 查詢、資料外鍵、管理 API、快取、背景工作及每條 Slash Command。
+- [x] 盤點 Bot interaction、admin dashboard、support ticket、moderation 及 rate-limit 模組的 SQL 查詢入口；確認主業務表仍未 tenant-scoped。
 - [ ] 核實正式 D1 已套用 migration 名稱及當前 schema（只讀）。
 - [ ] 建立主社群與支援社群現有行為的 characterization tests。
 
 ### Phase 1 — 正式 Community Registry 與權限核心（P0）
-- [ ] 設計 organization / community / installation registry schema。
+- [x] 新增 organization / community / installation registry schema（migration 0008_platform_registry.sql，只新增空表，不回填舊資料）。
 - [ ] 以明確、可審查的方式將既有兩個 Guild 映射到既有組織／社群。
-- [ ] 建立 tenant context、membership resolution 及 deny-by-default policy interface。
+- [x] 建立正式 registry context、community membership 及 community-scoped role permission 的 fail-closed 查詢介面（尚未接管舊 command dispatcher）。
 - [ ] 把各模組權限從固定環境變數逐步遷移至 community-scoped grants。
-- [ ] 增加缺失 scope、跨 organization、跨 community、相同 actor 不同角色及撤銷授權測試。
+- [x] 增加 registry lookup、membership、role scope、unknown context fail-closed 測試及 SQLite 跨租戶約束測試；撤銷與多角色端到端測試仍待 runtime 接線。
 
 ### Phase 2 — Bot 業務資料隔離（P0）
 - [ ] 為主業務資料建立 expand / backfill / validate / enforce 的可回復遷移。
