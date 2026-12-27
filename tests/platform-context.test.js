@@ -47,6 +47,8 @@ test("registered community resolution requires active installation, community an
   assert.equal(Object.isFrozen(context), true);
   assert.deepEqual(captured.values, ["12345678901234567", "12345678901234567"]);
   assert.match(captured.sql, /i\.status = 'active'/);
+  assert.ok(captured.sql.includes("i.authorized_at IS NOT NULL"));
+  assert.ok(captured.sql.includes("i.revoked_at IS NULL"));
   assert.match(captured.sql, /c\.status = 'active'/);
   assert.match(captured.sql, /o\.status = 'active'/);
 });
