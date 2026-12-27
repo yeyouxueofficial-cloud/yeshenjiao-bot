@@ -150,6 +150,59 @@ test("invalid endpoints and missing configuration never initiate network request
   assert.equal(calls, 0);
 });
 
+test("semantically inconsistent signed snapshots are rejected before any D1 write", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const cases = [];
+
+  const duplicateOrganization = snapshot(now);
+  duplicateOrganization.organizations = [
+    {
+      organization_id: "org-a", slug: "org-a", display_name: "Org A",
+      status: "active", created_at: new Date(now * 1000).toISOString(),
+      updated_at: new Date(now * 1000).toISOString()
+    },
+    {
+      organization_id: "org-a", slug: "org-a-copy", display_name: "Org A Copy",
+      status: "active", created_at: new Date(now * 1000).toISOString(),
+      updated_at: new Date(now * 1000).toISOString()
+    }
+  ];
+  cases.push(duplicateOrganization);
+
+  const orphanCommunity = snapshot(now);
+  orphanCommunity.communities = [{
+    community_id: "community-a", organization_id: "missing-org",
+    discord_guild_id: "12345678901234567", display_name: "Community A",
+    status: "active", created_at: new Date(now * 1000).toISOString(),
+    updated_at: new Date(now * 1000).toISOString()
+  }];
+  cases.push(orphanCommunity);
+
+  const malformedMembership = snapshot(now);
+  malformedMembership.organizations = [{
+    organization_id: "org-a", slug: "org-a", display_name: "Org A",
+    status: "active", created_at: new Date(now * 1000).toISOString(),
+    updated_at: new Date(now * 1000).toISOString()
+  }];
+  malformedMembership.organizationMemberships = [{
+    organization_id: "org-a", discord_user_id: "not-a-discord-id",
+    membership_role: "owner", status: "active",
+    created_at: new Date(now * 1000).toISOString(),
+    updated_at: new Date(now * 1000).toISOString()
+  }];
+  cases.push(malformedMembership);
+
+  for (const payload of cases) {
+    const db = database();
+    const result = await syncPlatformRegistry(environment(db.DB), {
+      fetchImpl: fetchResponse({ payload }),
+      nowSeconds: now
+    });
+    assert.deepEqual(result, { ok: false, reason: "invalid_snapshot_schema" });
+    assert.equal(db.state.batchCalls, 0);
+  }
+});
+
 test("D1 batch failures leave the prior registry snapshot active", async () => {
   const db = database({ failBatch: true });
   const result = await syncPlatformRegistry(environment(db.DB), {
