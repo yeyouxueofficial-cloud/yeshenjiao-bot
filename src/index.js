@@ -13,7 +13,7 @@ const REQUIRED_D1_TABLES = [
   "platform_organizations", "platform_organization_memberships", "platform_communities",
   "platform_community_installations", "platform_community_memberships",
   "platform_community_role_permissions", "platform_module_entitlements",
-  "platform_operator_grants", "platform_audit_events"
+  "platform_operator_grants", "platform_audit_events", "platform_registry_sync_state"
 ];
 
 export default {
