@@ -1,0 +1,62 @@
+name: Platform registry cross-repository integration
+
+on:
+  push:
+    branches:
+      - feat/platform-multitenant-foundation
+    paths:
+      - "src/platform-registry-sync.js"
+      - "src/platform-context.js"
+      - "src/community-install.js"
+      - "src/discord.js"
+      - "src/tenant-command-registry.js"
+      - "src/registered-community.js"
+      - "src/support-tickets.js"
+      - "src/tenant-command-registration.js"
+      - "migrations/0008_platform_registry.sql"
+      - "tests/platform-control-plane.integration.test.js"
+      - "tests/community-install.test.js"
+      - "tests/tenant-command-registration.test.js"
+      - ".github/workflows/platform-registry-integration.yml"
+  pull_request:
+    paths:
+      - "src/platform-registry-sync.js"
+      - "src/platform-context.js"
+      - "src/registered-community.js"
+      - "src/support-tickets.js"
+      - "migrations/0008_platform_registry.sql"
+      - "tests/platform-control-plane.integration.test.js"
+      - ".github/workflows/platform-registry-integration.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: platform-registry-integration-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  signed-registry-handshake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Nightgod Bot
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Checkout Staff Hub control plane
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: yeyouxueofficial-cloud/yeshenstudio-staffhub
+          ref: platform/bot-registry-sync
+          path: integration/yeshenstudio-staffhub
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - name: Validate Bot registry synchronizer syntax
+        run: node --check src/platform-registry-sync.js
+
+      - name: Verify real signed snapshot handshake and nonce replay defense
+        run: node --test tests/platform-control-plane.integration.test.js

@@ -1,4 +1,5 @@
 import { verifyDiscordRequest, json } from "./security.js";
+import { syncPlatformRegistry } from "./platform-registry-sync.js";
 import { handleInteraction } from "./discord.js";
 import { handleAdminRequest } from "./admin.js";
 import { publicSiteResponse } from "./public-site.js";
@@ -9,7 +10,12 @@ const REQUIRED_D1_TABLES = [
   "service_case_messages", "suggestions", "suggestion_identity",
   "identity_disclosure_audit", "processed_interactions", "application_forms",
   "application_events", "suggestion_events", "admin_sessions",
-  "moderation_warnings", "support_tickets", "support_ticket_audit", "rate_limits"
+  "moderation_warnings", "support_tickets", "support_ticket_audit", "rate_limits",
+  "platform_organizations", "platform_organization_memberships", "platform_communities",
+  "platform_community_memberships", "platform_community_roles",
+  "platform_community_role_permissions", "platform_module_entitlements",
+  "platform_access_grants", "platform_access_grant_actions",
+  "platform_audit_events", "platform_registry_sync_state"
 ];
 
 export default {
@@ -171,5 +177,23 @@ export default {
     })();
     ctx.waitUntil(task);
     return json({ type: 5, data: { flags: 64 } });
+  },
+
+  async scheduled(controller, env, ctx) {
+    if (!env.PLATFORM_REGISTRY_SYNC_URL || !env.PLATFORM_REGISTRY_SYNC_SECRET) return;
+    const task = (async () => {
+      const result = await syncPlatformRegistry(env);
+      if (result.ok) {
+        console.log("platform_registry_sync_completed", {
+          sourceRevision: result.sourceRevision,
+          organizations: result.organizations,
+          communities: result.communities
+        });
+      } else {
+        console.error("platform_registry_sync_not_applied", { reason: result.reason || "unknown" });
+      }
+    })();
+    if (typeof ctx?.waitUntil === "function") ctx.waitUntil(task);
+    else await task;
   }
 };

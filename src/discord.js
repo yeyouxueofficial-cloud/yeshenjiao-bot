@@ -3,6 +3,10 @@ import { handleModerationCommand } from "./moderation.js";
 import { discordApiFetch } from "./discord-api.js";
 import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "./support-tickets.js";
 import { consumeRateLimit } from "./rate-limits.js";
+import { resolveCommunityContext } from "./community-context.js";
+import { resolveRegisteredCommunityContext } from "./platform-context.js";
+import { handleRegisteredCommunityInteraction } from "./registered-community.js";
+import { requestCommunityInstallation, communityInstallMessage } from "./community-install.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -149,9 +153,24 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
 export async function handleInteraction(interaction, env, ctx) {
   if (interaction.type === 1) return json({ type: 1 });
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
-  const isPrimaryGuild = Boolean(env.DISCORD_GUILD_ID && interaction.guild_id === env.DISCORD_GUILD_ID);
-  const isSupportGuild = Boolean(env.SUPPORT_GUILD_ID && interaction.guild_id === env.SUPPORT_GUILD_ID);
-  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在指定伺服器（夜神主社群或官方支援社群）內使用。");
+  const communityContext = resolveCommunityContext(interaction, env);
+  if (!communityContext) {
+    // New Guild onboarding is intentionally the only command accepted before
+    // a canonical tenant snapshot exists. Staff Hub independently verifies
+    // the Bot signature and the actor's actual Discord Guild permissions.
+    if (interaction.type === 2 && interaction.data?.name === "setup") {
+      const result = await requestCommunityInstallation(interaction, env);
+      return reply(communityInstallMessage(result));
+    }
+    if (env.PLATFORM_REGISTRY_ENABLED !== "true") {
+      return reply("此指令只可在指定伺服器或已核准社群內使用。");
+    }
+    const registeredContext = await resolveRegisteredCommunityContext(env.DB, interaction.guild_id);
+    if (!registeredContext) return reply("此指令只可在指定伺服器或已核准社群內使用。");
+    return handleRegisteredCommunityInteraction(interaction, env, registeredContext);
+  }
+  const isPrimaryGuild = communityContext.kind === "primary-legacy";
+  const isSupportGuild = communityContext.kind === "official-support";
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) {
