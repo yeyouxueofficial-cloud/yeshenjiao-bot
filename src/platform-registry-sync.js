@@ -215,6 +215,7 @@ export async function syncPlatformRegistry(env, {
   if (snapshot?.schemaVersion !== 1 ||
       typeof snapshot.sourceRevision !== "string" || snapshot.sourceRevision.length < 1 || snapshot.sourceRevision.length > 128 ||
       !Number.isSafeInteger(snapshot.generatedAt) ||
+      Math.abs(nowSeconds - snapshot.generatedAt) > MAX_CLOCK_SKEW_SECONDS ||
       !Number.isFinite(validUntilMs) ||
       validUntilMs <= nowSeconds * 1000 ||
       validUntilMs > (nowSeconds + 20 * 60) * 1000 ||
