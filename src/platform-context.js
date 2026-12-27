@@ -26,6 +26,8 @@ export async function resolveRegisteredCommunityContext(db, guildId) {
        WHERE i.platform = 'discord'
          AND i.external_installation_id = ?
          AND i.status = 'active'
+         AND i.authorized_at IS NOT NULL
+         AND i.revoked_at IS NULL
          AND c.platform = 'discord'
          AND c.external_id = ?
          AND c.status = 'active'
