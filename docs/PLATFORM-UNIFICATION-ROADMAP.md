@@ -164,6 +164,7 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 
 ### Phase 4 — Staff Hub / Bot 深度整合
 - [x] 建立版本化 HMAC 內部 registry snapshot API；正式共享密鑰配置及 Preview 端到端同步驗收仍待完成。
+- [x] 在 CI 以兩個 Repository 的實際 handler/synchronizer 進行跨倉庫簽章握手；使用臨時測試密鑰驗證快照簽章、一次性 nonce、兩個 Guild 的成員／模組／角色授權及 Bot D1 原子鏡像。
 - [ ] Staff Hub 展示已授權 Bot 社群、模組狀態及健康指標。
 - [ ] 整合跨模組通知、服務案件及審計關聯。
 - [ ] 維持 Worker、D1、憑證及故障域的獨立性。
