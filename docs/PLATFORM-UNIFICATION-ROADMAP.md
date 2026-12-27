@@ -93,7 +93,7 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 - Bot 不得自行建立組織／社群、授予平台權限、修改 entitlement 或處理帳務。後續同步 API 必須使用獨立服務身份、簽章驗證、重放保護及最小權限。
 - 已實作 Staff Hub 端時間戳 HMAC 簽章的唯讀 snapshot API，以及 Bot 端簽章驗證、五分鐘排程拉取和單一 D1 batch 原子鏡像更新；目前尚未配置正式共享密鑰，因此沒有 production snapshot，也未啟用新 Guild。
 - 已加入註冊社群的獨立 command gate，預設由 PLATFORM_REGISTRY_ENABLED=false 關閉，第一個候選模組只允許 support；
-- 已新增獨立的 Discord 全域指令註冊器，只發布目前已隔離的 ping/help/support/ticket 指令；新社群不會被顯示或誤導使用尚未完成隔離的申請、知識庫、匿名意見、管理及舊服務案件指令。必須同時有有效組織／社群成員、未過期 snapshot、support entitlement、案件分類頻道及至少一個 support.tickets.manage 角色授權。其他舊主社群業務命令仍一律拒絕。
+- 已新增獨立的 Discord 全域指令註冊器（`npm run commands:register:tenant`），只發布目前已隔離的 ping/help/support/ticket 指令；新社群不會被顯示或誤導使用尚未完成隔離的申請、知識庫、匿名意見、管理及舊服務案件指令。必須同時有有效組織／社群成員、未過期 snapshot、support entitlement、案件分類頻道及至少一個 support.tickets.manage 角色授權。其他舊主社群業務命令仍一律拒絕。
 
 ## 4. 第一個安全改造：Community Context
 
