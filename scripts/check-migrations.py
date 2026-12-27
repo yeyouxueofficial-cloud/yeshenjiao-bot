@@ -99,7 +99,7 @@ required_columns = {
     "platform_community_memberships": {"community_id", "organization_id", "discord_user_id", "status", "permission_version", "discord_role_ids_json", "roles_checked_at", "roles_verified_at"},
     "platform_community_roles": {"community_id", "discord_role_id", "display_name", "rank", "status"},
     "platform_community_role_permissions": {"community_id", "discord_role_id", "permission", "granted", "updated_by_discord_id"},
-    "platform_module_entitlements": {"community_id", "module_key", "status", "configuration_json", "starts_at", "expires_at", "updated_by"},
+    "platform_module_entitlements": {"community_id", "module_key", "status", "configuration_json", "starts_at", "expires_at", "updated_by_discord_id"},
     "platform_access_grants": {"grant_id", "actor_discord_id", "scope_type", "organization_id", "community_id", "status", "reason", "granted_by_discord_id", "expires_at", "revoked_at"},
     "platform_access_grant_actions": {"grant_id", "action"},
     "platform_audit_events": {"id", "actor_id", "organization_id", "community_id", "action", "resource_type", "resource_id", "reason", "details_json"},
