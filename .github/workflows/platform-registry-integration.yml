@@ -44,8 +44,8 @@ jobs:
         with:
           node-version: 24
 
-      - name: Install Bot dependencies
-        run: npm ci
+      - name: Validate Bot registry synchronizer syntax
+        run: node --check src/platform-registry-sync.js
 
       - name: Verify real signed snapshot handshake and nonce replay defense
         run: node --test tests/platform-control-plane.integration.test.js
