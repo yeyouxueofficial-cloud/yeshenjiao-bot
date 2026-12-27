@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
 import {
   handleSupportTicketCommand,
   handleSupportTicketModalSubmit
@@ -178,5 +180,31 @@ test("a ticket channel from Guild A cannot be claimed from Guild B", async () =>
     assert.equal(fetchCalls, 0);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("support ticket active-ticket uniqueness is per Guild, not global per Discord user", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec("PRAGMA foreign_keys = ON");
+    db.exec(readFileSync("migrations/0004_support_tickets.sql", "utf8"));
+    const insert = db.prepare(
+      "INSERT INTO support_tickets(id,guild_id,user_id,category,subject,description,status) " +
+      "VALUES(?,?,?,?,?,?,?)"
+    );
+    insert.run("ticket-a", GUILD_A, USER, "general", "A request", "Guild A request body", "open");
+    insert.run("ticket-b", GUILD_B, USER, "general", "B request", "Guild B request body", "open");
+
+    assert.throws(() => {
+      insert.run("ticket-a-duplicate", GUILD_A, USER, "bug", "Another A request", "Duplicate active request", "open");
+    }, /UNIQUE constraint failed/);
+
+    const rows = db.prepare(
+      "SELECT guild_id, user_id FROM support_tickets WHERE user_id=? ORDER BY guild_id"
+    ).all(USER);
+    assert.deepEqual(rows.map(row => row.guild_id), [GUILD_A, GUILD_B]);
+  } finally {
+    db.close();
   }
 });
