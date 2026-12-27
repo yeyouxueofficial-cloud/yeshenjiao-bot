@@ -89,3 +89,42 @@ export async function hasCommunityPermission(db, communityId, roleIds, permissio
     return false;
   }
 }
+
+
+export async function hasActiveOrganizationMembership(db, organizationId, userId) {
+  if (!db || typeof db.prepare !== "function" ||
+      typeof organizationId !== "string" || !organizationId ||
+      typeof userId !== "string" || !/^\d{17,20}$/.test(userId)) return false;
+
+  try {
+    const row = await db.prepare(
+      \`SELECT 1 AS allowed
+       FROM platform_organization_memberships
+       WHERE organization_id = ? AND user_id = ? AND status = 'active'
+       LIMIT 1\`
+    ).bind(organizationId, userId).first();
+    return row?.allowed === 1;
+  } catch {
+    return false;
+  }
+}
+
+export async function hasPlatformOperatorPermission(db, userId, permissionKey) {
+  if (!db || typeof db.prepare !== "function" ||
+      typeof userId !== "string" || !/^\d{17,20}$/.test(userId) ||
+      typeof permissionKey !== "string" || !/^[a-z][a-z0-9._:-]{1,79}$/.test(permissionKey)) {
+    return false;
+  }
+
+  try {
+    const row = await db.prepare(
+      \`SELECT 1 AS allowed
+       FROM platform_operator_grants
+       WHERE user_id = ? AND permission_key = ? AND status = 'active'
+       LIMIT 1\`
+    ).bind(userId, permissionKey).first();
+    return row?.allowed === 1;
+  } catch {
+    return false;
+  }
+}
