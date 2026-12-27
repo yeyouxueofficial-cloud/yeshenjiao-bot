@@ -3,6 +3,7 @@ import { handleModerationCommand } from "./moderation.js";
 import { discordApiFetch } from "./discord-api.js";
 import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "./support-tickets.js";
 import { consumeRateLimit } from "./rate-limits.js";
+import { resolveCommunityContext } from "./community-context.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -149,9 +150,10 @@ async function handleApplicationModalSubmit(interaction, env, userId) {
 export async function handleInteraction(interaction, env, ctx) {
   if (interaction.type === 1) return json({ type: 1 });
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
-  const isPrimaryGuild = Boolean(env.DISCORD_GUILD_ID && interaction.guild_id === env.DISCORD_GUILD_ID);
-  const isSupportGuild = Boolean(env.SUPPORT_GUILD_ID && interaction.guild_id === env.SUPPORT_GUILD_ID);
-  if (!isPrimaryGuild && !isSupportGuild) return reply("此指令只可在指定伺服器（夜神主社群或官方支援社群）內使用。");
+  const communityContext = resolveCommunityContext(interaction, env);
+  if (!communityContext) return reply("此指令只可在已核准的伺服器內使用。");
+  const isPrimaryGuild = communityContext.kind === "primary-legacy";
+  const isSupportGuild = communityContext.kind === "official-support";
   const userId = getUserId(interaction);
   if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
   if (interaction.type === 5) {
