@@ -32,6 +32,7 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 - README / package 記錄版本：`v0.2.0-alpha.6`。
 - 執行環境：Cloudflare Worker `bot`，獨立 D1 `yeshenjiao_bot`。
 - 目前只允許 `DISCORD_GUILD_ID` 及 `SUPPORT_GUILD_ID` 兩個已配置 Guild。 新 Guild 的受控 `/setup` 登記端點已在分支實作，但尚未註冊 Discord 全域指令，也沒有啟用新 Guild runtime。
+- `/setup` 已加入 D1 固定窗口防濫用：每個 Guild／操作者每小時最多三次登記嘗試；限流資料庫不可用時 fail-closed，並在發出 Staff Hub／Discord 網絡請求前停止。單元測試覆蓋獲准、超額及儲存不可用情況；跨倉庫簽章安裝測試以獨立限流 stub 專注驗證真正 Staff Hub handler 及 HMAC provisioning。
 - 官方支援伺服器只開放狀態、幫助及帶有 `guild_id` 條件的支援案件流程；不應繼承主社群業務權限。
 - Slash Commands 目前透過兩個 Guild-scoped 註冊程序安裝於主社群及官方支援社群，尚非面向任意客戶 Guild 的安裝流程。
 - Staff Hub 與 Bot 使用不同 Worker、D1、Secrets 及部署工作流程；不可直接共用資料庫或憑證。
