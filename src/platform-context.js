@@ -5,6 +5,8 @@
  * yet: the registry migration is additive and contains no implicit backfill.
  * Callers must pass a Discord guild_id taken from a verified interaction.
  */
+const trustedContexts = new WeakSet();
+
 export async function resolveRegisteredCommunityContext(db, guildId) {
   if (!db || typeof db.prepare !== "function" || typeof guildId !== "string" || !/^\d{17,20}$/.test(guildId)) {
     return null;
@@ -32,7 +34,7 @@ export async function resolveRegisteredCommunityContext(db, guildId) {
     ).bind(guildId, guildId).first();
 
     if (!row?.community_id || !row?.organization_id || !row?.installation_id) return null;
-    return Object.freeze({
+    const context = Object.freeze({
       platform: "discord",
       organizationId: row.organization_id,
       communityId: row.community_id,
@@ -40,6 +42,8 @@ export async function resolveRegisteredCommunityContext(db, guildId) {
       externalCommunityId: row.external_id,
       resolution: "registered"
     });
+    trustedContexts.add(context);
+    return context;
   } catch {
     // Registry failures must never fall back to a guessed or client-supplied tenant.
     return null;
@@ -156,7 +160,7 @@ export async function isCommunityModuleEnabled(db, communityId, moduleKey) {
  * distinct platform-level operation; they never silently bypass tenant checks.
  */
 export async function authorizeCommunityAction(db, context, userId, roleIds, moduleKey, permissionKey) {
-  if (!context || context.resolution !== "registered" ||
+  if (!context || !trustedContexts.has(context) || context.resolution !== "registered" ||
       typeof context.organizationId !== "string" ||
       typeof context.communityId !== "string") return false;
 
