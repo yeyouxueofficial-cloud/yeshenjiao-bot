@@ -120,6 +120,18 @@ test("expired and overlong snapshots are rejected", async () => {
   assert.equal(db.state.batchCalls, 0);
 });
 
+test("snapshots generated outside the signed request window are rejected", async () => {
+  const db = database();
+  const now = Math.floor(Date.now() / 1000);
+  const old = snapshot(now - 120);
+  const result = await syncPlatformRegistry(environment(db.DB), {
+    fetchImpl: fetchResponse({ payload: old }),
+    nowSeconds: now
+  });
+  assert.deepEqual(result, { ok: false, reason: "invalid_snapshot_schema" });
+  assert.equal(db.state.batchCalls, 0);
+});
+
 test("invalid endpoints and missing configuration never initiate network requests", async () => {
   const db = database();
   let calls = 0;
