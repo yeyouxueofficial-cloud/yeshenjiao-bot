@@ -211,3 +211,97 @@ test("D1 batch failures leave the prior registry snapshot active", async () => {
   assert.deepEqual(result, { ok: false, reason: "database_apply_failed" });
   assert.equal(db.state.batchCalls, 1);
 });
+
+
+test("valid populated snapshots accept Discord snowflakes and preserve tenant relationships", async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const timestamp = new Date(now * 1000).toISOString();
+  const organizationId = "org-customer-a";
+  const communityId = "community-customer-a";
+  const ownerId = "12345678901234567";
+  const guildId = "22345678901234567";
+  const roleId = "32345678901234567";
+  const channelId = "42345678901234567";
+  const payload = snapshot(now);
+
+  payload.organizations = [{
+    organization_id: organizationId,
+    slug: "customer-a",
+    display_name: "Customer A",
+    status: "active",
+    created_at: timestamp,
+    updated_at: timestamp
+  }];
+  payload.organizationMemberships = [{
+    organization_id: organizationId,
+    discord_user_id: ownerId,
+    membership_role: "owner",
+    status: "active",
+    created_at: timestamp,
+    updated_at: timestamp
+  }];
+  payload.communities = [{
+    community_id: communityId,
+    organization_id: organizationId,
+    discord_guild_id: guildId,
+    display_name: "Customer A Community",
+    status: "active",
+    created_at: timestamp,
+    updated_at: timestamp
+  }];
+  payload.communityMemberships = [{
+    community_id: communityId,
+    organization_id: organizationId,
+    discord_user_id: ownerId,
+    status: "active",
+    permission_version: 1,
+    discord_role_ids_json: JSON.stringify([roleId]),
+    roles_checked_at: now,
+    roles_verified_at: now,
+    joined_at: null,
+    last_verified_at: timestamp,
+    created_at: timestamp,
+    updated_at: timestamp
+  }];
+  payload.communityRoles = [{
+    community_id: communityId,
+    discord_role_id: roleId,
+    display_name: "Community Owner",
+    rank: 100,
+    status: "active",
+    created_at: timestamp,
+    updated_at: timestamp
+  }];
+  payload.communityRolePermissions = [{
+    community_id: communityId,
+    discord_role_id: roleId,
+    permission: "support.tickets.manage",
+    granted: 1,
+    updated_by_discord_id: ownerId,
+    updated_at: timestamp
+  }];
+  payload.moduleEntitlements = [{
+    community_id: communityId,
+    module_key: "support",
+    status: "enabled",
+    configuration_json: JSON.stringify({ categoryId: channelId }),
+    starts_at: null,
+    expires_at: null,
+    updated_by_discord_id: ownerId,
+    updated_at: timestamp
+  }];
+
+  const db = database();
+  const result = await syncPlatformRegistry(environment(db.DB), {
+    fetchImpl: fetchResponse({ payload }),
+    nowSeconds: now
+  });
+
+  assert.equal(result.ok, true);
+  assert.equal(result.organizations, 1);
+  assert.equal(result.communities, 1);
+  assert.equal(db.state.batchCalls, 1);
+  assert.ok(db.state.statements.some(item => /platform_community_memberships/.test(item.sql)));
+  assert.ok(db.state.statements.some(item => /platform_community_role_permissions/.test(item.sql)));
+  assert.ok(db.state.statements.some(item => /platform_module_entitlements/.test(item.sql)));
+});
