@@ -59,13 +59,133 @@ function validRows(snapshot) {
     "communityMemberships", "communityRoles", "communityRolePermissions",
     "moduleEntitlements", "accessGrants", "accessGrantActions"
   ];
-  return names.every(name =>
+  if (!names.every(name =>
     Array.isArray(snapshot[name]) &&
     snapshot[name].length <= MAX_ROWS_PER_TABLE &&
     snapshot[name].every(row => row && typeof row === "object" && !Array.isArray(row))
-  );
-}
+  )) return false;
 
+  const unique = (rows, key) => {
+    const seen = new Set();
+    for (const row of rows) {
+      const value = key(row);
+      if (!value || seen.has(value)) return false;
+      seen.add(value);
+    }
+    return true;
+  };
+  const id = value => typeof value === "string" && value.length > 0 && value.length <= 128;
+  const snowflake = value => typeof value === "string" && /^\\d{17,20}$/.test(value);
+  const text = (value, max) => typeof value === "string" && value.length > 0 && value.length <= max;
+  const time = value => typeof value === "string" && Number.isFinite(Date.parse(value));
+  const orgs = snapshot.organizations;
+  const orgIds = new Set(orgs.map(row => row.organization_id));
+  if (!orgs.every(row => id(row.organization_id) && /^[a-z0-9-]{2,80}$/.test(row.slug) &&
+      text(row.display_name, 120) && ["active", "suspended", "closed"].includes(row.status) &&
+      time(row.created_at) && time(row.updated_at)) ||
+      !unique(orgs, row => row.organization_id) ||
+      !unique(orgs, row => row.slug.toLowerCase())) return false;
+
+  const orgMembers = snapshot.organizationMemberships;
+  const orgMemberKeys = new Set();
+  if (!orgMembers.every(row => {
+    const key = row.organization_id + ":" + row.discord_user_id;
+    orgMemberKeys.add(key);
+    return orgIds.has(row.organization_id) && snowflake(row.discord_user_id) &&
+      ["owner", "admin", "member"].includes(row.membership_role) &&
+      ["active", "suspended", "removed"].includes(row.status) &&
+      time(row.created_at) && time(row.updated_at);
+  }) || !unique(orgMembers, row => row.organization_id + ":" + row.discord_user_id)) return false;
+
+  const communities = snapshot.communities;
+  const communityMap = new Map();
+  if (!communities.every(row => {
+    communityMap.set(row.community_id, row.organization_id);
+    return id(row.community_id) && orgIds.has(row.organization_id) &&
+      snowflake(row.discord_guild_id) && text(row.display_name, 120) &&
+      ["active", "suspended", "uninstalled"].includes(row.status) &&
+      time(row.created_at) && time(row.updated_at);
+  }) || !unique(communities, row => row.community_id) ||
+      !unique(communities, row => row.discord_guild_id)) return false;
+
+  const communityMembers = snapshot.communityMemberships;
+  if (!communityMembers.every(row =>
+    communityMap.get(row.community_id) === row.organization_id &&
+    orgMemberKeys.has(row.organization_id + ":" + row.discord_user_id) &&
+    snowflake(row.discord_user_id) &&
+    ["active", "suspended", "removed"].includes(row.status) &&
+    Number.isSafeInteger(row.permission_version) && row.permission_version >= 0 &&
+    typeof row.discord_role_ids_json === "string" &&
+    (() => {
+      try {
+        const roles = JSON.parse(row.discord_role_ids_json);
+        return Array.isArray(roles) && roles.length <= 250 && roles.every(snowflake);
+      } catch { return false; }
+    })() &&
+    Number.isSafeInteger(row.roles_checked_at) && row.roles_checked_at >= 0 &&
+    Number.isSafeInteger(row.roles_verified_at) && row.roles_verified_at >= 0 &&
+    (row.joined_at === null || time(row.joined_at)) &&
+    (row.last_verified_at === null || time(row.last_verified_at)) &&
+    time(row.created_at) && time(row.updated_at)
+  ) || !unique(communityMembers, row => row.community_id + ":" + row.discord_user_id)) return false;
+
+  const roles = snapshot.communityRoles;
+  if (!roles.every(row => communityMap.has(row.community_id) &&
+      snowflake(row.discord_role_id) && text(row.display_name, 100) &&
+      Number.isSafeInteger(row.rank) &&
+      ["active", "disabled"].includes(row.status) &&
+      time(row.created_at) && time(row.updated_at)) ||
+      !unique(roles, row => row.community_id + ":" + row.discord_role_id)) return false;
+  const roleKeys = new Set(roles.map(row => row.community_id + ":" + row.discord_role_id));
+
+  const permissions = snapshot.communityRolePermissions;
+  if (!permissions.every(row =>
+    roleKeys.has(row.community_id + ":" + row.discord_role_id) &&
+    text(row.permission, 120) && [0, 1].includes(row.granted) &&
+    (row.updated_by_discord_id === null || snowflake(row.updated_by_discord_id)) &&
+    time(row.updated_at)
+  ) || !unique(permissions, row => row.community_id + ":" + row.discord_role_id + ":" + row.permission)) return false;
+
+  const entitlements = snapshot.moduleEntitlements;
+  if (!entitlements.every(row => communityMap.has(row.community_id) &&
+      text(row.module_key, 80) &&
+      ["enabled", "disabled", "suspended", "expired"].includes(row.status) &&
+      typeof row.configuration_json === "string" &&
+      (() => {
+        try {
+          const config = JSON.parse(row.configuration_json);
+          return config !== null && typeof config === "object" && !Array.isArray(config);
+        } catch { return false; }
+      })() &&
+      (row.starts_at === null || time(row.starts_at)) &&
+      (row.expires_at === null || time(row.expires_at)) &&
+      (row.updated_by_discord_id === null || snowflake(row.updated_by_discord_id)) &&
+      time(row.updated_at)
+  ) || !unique(entitlements, row => row.community_id + ":" + row.module_key)) return false;
+
+  const grants = snapshot.accessGrants;
+  const grantIds = new Set();
+  if (!grants.every(row => {
+    grantIds.add(row.grant_id);
+    const scopeValid = row.scope_type === "platform"
+      ? row.organization_id === null && row.community_id === null
+      : row.scope_type === "organization"
+        ? orgIds.has(row.organization_id) && row.community_id === null
+        : row.scope_type === "community" &&
+          communityMap.get(row.community_id) === row.organization_id;
+    return id(row.grant_id) && snowflake(row.actor_discord_id) &&
+      snowflake(row.granted_by_discord_id) &&
+      row.actor_discord_id !== row.granted_by_discord_id &&
+      scopeValid && ["active", "revoked"].includes(row.status) &&
+      text(row.reason, 1000) && row.reason.length >= 10 &&
+      Number.isSafeInteger(row.expires_at) && row.expires_at > 0 &&
+      time(row.created_at) && (row.revoked_at === null || time(row.revoked_at));
+  }) || !unique(grants, row => row.grant_id)) return false;
+
+  const actions = snapshot.accessGrantActions;
+  return actions.every(row => grantIds.has(row.grant_id) && text(row.action, 120)) &&
+    unique(actions, row => row.grant_id + ":" + row.action);
+}
 function statement(db, sql, value) {
   return db.prepare(sql).bind(JSON.stringify(value));
 }
