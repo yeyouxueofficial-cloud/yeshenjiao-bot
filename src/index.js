@@ -11,9 +11,10 @@ const REQUIRED_D1_TABLES = [
   "application_events", "suggestion_events", "admin_sessions",
   "moderation_warnings", "support_tickets", "support_ticket_audit", "rate_limits",
   "platform_organizations", "platform_organization_memberships", "platform_communities",
-  "platform_community_installations", "platform_community_memberships",
+  "platform_community_memberships", "platform_community_roles",
   "platform_community_role_permissions", "platform_module_entitlements",
-  "platform_operator_grants", "platform_audit_events", "platform_registry_sync_state"
+  "platform_access_grants", "platform_access_grant_actions",
+  "platform_audit_events", "platform_registry_sync_state"
 ];
 
 export default {
