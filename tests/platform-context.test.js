@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  resolveRegisteredCommunityContext,
+  hasActiveCommunityMembership,
+  hasCommunityPermission
+} from "../src/platform-context.js";
+
+function dbReturning(row, onQuery = () => {}) {
+  return {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            async first() {
+              onQuery(sql, values);
+              return row;
+            }
+          };
+        }
+      };
+    }
+  };
+}
+
+test("registered community resolution requires active installation, community and organization", async () => {
+  let captured;
+  const db = dbReturning({
+    community_id: "community_a",
+    organization_id: "org_a",
+    installation_id: "install_a",
+    external_id: "12345678901234567"
+  }, (sql, values) => { captured = { sql, values }; });
+  const context = await resolveRegisteredCommunityContext(db, "12345678901234567");
+  assert.deepEqual(context, {
+    platform: "discord",
+    organizationId: "org_a",
+    communityId: "community_a",
+    installationId: "install_a",
+    externalCommunityId: "12345678901234567",
+    resolution: "registered"
+  });
+  assert.equal(Object.isFrozen(context), true);
+  assert.deepEqual(captured.values, ["12345678901234567", "12345678901234567"]);
+  assert.match(captured.sql, /i\.status = 'active'/);
+  assert.match(captured.sql, /c\.status = 'active'/);
+  assert.match(captured.sql, /o\.status = 'active'/);
+});
+
+test("unknown, malformed, inactive, or failed registry lookups deny access", async () => {
+  assert.equal(await resolveRegisteredCommunityContext(null, "12345678901234567"), null);
+  assert.equal(await resolveRegisteredCommunityContext(dbReturning(null), "not-a-guild"), null);
+  assert.equal(await resolveRegisteredCommunityContext(dbReturning(null), "12345678901234567"), null);
+  const broken = { prepare() { throw new Error("database unavailable"); } };
+  assert.equal(await resolveRegisteredCommunityContext(broken, "12345678901234567"), null);
+  assert.equal(await resolveRegisteredCommunityContext(dbReturning({ community_id: "c" }), "12345678901234567"), null);
+});
+
+test("community membership is checked against both community and actor", async () => {
+  let values;
+  const db = dbReturning({ allowed: 1 }, (_sql, args) => { values = args; });
+  assert.equal(await hasActiveCommunityMembership(db, "community_a", "12345678901234567"), true);
+  assert.deepEqual(values, ["community_a", "12345678901234567"]);
+  assert.equal(await hasActiveCommunityMembership(dbReturning(null), "community_a", "12345678901234567"), false);
+  assert.equal(await hasActiveCommunityMembership(db, "community_a", "invalid"), false);
+});
+
+test("community role grants are scoped by community, permission and verified role IDs", async () => {
+  let query;
+  const db = dbReturning({ allowed: 1 }, (sql, values) => { query = { sql, values }; });
+  assert.equal(await hasCommunityPermission(
+    db, "community_a",
+    ["12345678901234567", "12345678901234567", "22345678901234567"],
+    "cases.read"
+  ), true);
+  assert.deepEqual(query.values, [
+    "community_a", "cases.read", "12345678901234567", "22345678901234567"
+  ]);
+  assert.match(query.sql, /community_id = \?/);
+  assert.equal(await hasCommunityPermission(dbReturning(null), "community_b", ["12345678901234567"], "cases.read"), false);
+  assert.equal(await hasCommunityPermission(db, "community_a", [], "cases.read"), false);
+  assert.equal(await hasCommunityPermission(db, "community_a", ["bad-role"], "cases.read"), false);
+  assert.equal(await hasCommunityPermission(db, "community_a", ["12345678901234567"], "bad permission"), false);
+});
+
+test("membership and permission database errors fail closed", async () => {
+  const broken = { prepare() { throw new Error("database unavailable"); } };
+  assert.equal(await hasActiveCommunityMembership(broken, "community_a", "12345678901234567"), false);
+  assert.equal(await hasCommunityPermission(broken, "community_a", ["12345678901234567"], "cases.read"), false);
+});
