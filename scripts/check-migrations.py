@@ -153,20 +153,20 @@ print(
 )
 
 # Exercise organization/community uniqueness and tenant isolation constraints.
-db.execute("INSERT INTO platform_organizations (id, slug, display_name) VALUES ('org_a', 'org-a', 'Org A')")
-db.execute("INSERT INTO platform_organizations (id, slug, display_name) VALUES ('org_b', 'org-b', 'Org B')")
-db.execute("INSERT INTO platform_communities (id, organization_id, platform, external_id, display_name, status) VALUES ('community_a', 'org_a', 'discord', '11111111111111111', 'Community A', 'active')")
-db.execute("INSERT INTO platform_communities (id, organization_id, platform, external_id, display_name, status) VALUES ('community_b', 'org_b', 'discord', '22222222222222222', 'Community B', 'active')")
-db.execute("INSERT INTO platform_community_installations (id, community_id, platform, external_installation_id, status) VALUES ('install_a', 'community_a', 'discord', '11111111111111111', 'active')")
-db.execute("INSERT INTO platform_community_installations (id, community_id, platform, external_installation_id, status) VALUES ('install_b', 'community_b', 'discord', '22222222222222222', 'active')")
-db.execute("INSERT INTO platform_community_memberships (community_id, user_id, status) VALUES ('community_a', 'member_a', 'active')")
-db.execute("INSERT INTO platform_community_role_permissions (community_id, role_id, permission_key) VALUES ('community_a', 'shared_role', 'cases.read')")
-if db.execute("SELECT 1 FROM platform_community_memberships WHERE community_id='community_b' AND user_id='member_a' AND status='active'").fetchone():
+db.execute("INSERT INTO platform_organizations (organization_id, slug, display_name, created_at, updated_at) VALUES ('org_a', 'org-a', 'Org A', 'now', 'now')")
+db.execute("INSERT INTO platform_organizations (organization_id, slug, display_name, created_at, updated_at) VALUES ('org_b', 'org-b', 'Org B', 'now', 'now')")
+db.execute("INSERT INTO platform_organization_memberships (organization_id, discord_user_id, created_at, updated_at) VALUES ('org_a', '11111111111111111', 'now', 'now')")
+db.execute("INSERT INTO platform_communities (community_id, organization_id, discord_guild_id, display_name, status, created_at, updated_at) VALUES ('community_a', 'org_a', '11111111111111111', 'Community A', 'active', 'now', 'now')")
+db.execute("INSERT INTO platform_communities (community_id, organization_id, discord_guild_id, display_name, status, created_at, updated_at) VALUES ('community_b', 'org_b', '22222222222222222', 'Community B', 'active', 'now', 'now')")
+db.execute("INSERT INTO platform_community_memberships (community_id, organization_id, discord_user_id, status, created_at, updated_at) VALUES ('community_a', 'org_a', '11111111111111111', 'active', 'now', 'now')")
+db.execute("INSERT INTO platform_community_roles (community_id, discord_role_id, display_name, created_at, updated_at) VALUES ('community_a', '33333333333333333', 'Support', 'now', 'now')")
+db.execute("INSERT INTO platform_community_role_permissions (community_id, discord_role_id, permission, granted, updated_at) VALUES ('community_a', '33333333333333333', 'cases.read', 1, 'now')")
+if db.execute("SELECT 1 FROM platform_community_memberships WHERE community_id='community_b' AND discord_user_id='11111111111111111' AND status='active'").fetchone():
     raise SystemExit("Community membership leaked across tenants")
-if db.execute("SELECT 1 FROM platform_community_role_permissions WHERE community_id='community_b' AND role_id='shared_role' AND permission_key='cases.read'").fetchone():
+if db.execute("SELECT 1 FROM platform_community_role_permissions WHERE community_id='community_b' AND discord_role_id='33333333333333333' AND permission='cases.read' AND granted=1").fetchone():
     raise SystemExit("Community role permission leaked across tenants")
 try:
-    db.execute("INSERT INTO platform_communities (id, organization_id, platform, external_id) VALUES ('duplicate_guild', 'org_b', 'discord', '11111111111111111')")
+    db.execute("INSERT INTO platform_communities (community_id, organization_id, discord_guild_id, display_name, created_at, updated_at) VALUES ('duplicate_guild', 'org_b', '11111111111111111', 'Duplicate', 'now', 'now')")
 except sqlite3.IntegrityError:
     pass
 else:
