@@ -155,7 +155,7 @@ export async function handleInteraction(interaction, env, ctx) {
   const communityContext = resolveCommunityContext(interaction, env);
   if (!communityContext) {
     const registeredContext = await resolveRegisteredCommunityContext(env.DB, interaction.guild_id);
-    if (!registeredContext) return reply("此指令只可在已核准的伺服器內使用。");
+    if (!registeredContext) return reply("此指令只可在指定伺服器或已核准社群內使用。");
     return handleRegisteredCommunityInteraction(interaction, env, registeredContext);
   }
   const isPrimaryGuild = communityContext.kind === "primary-legacy";
