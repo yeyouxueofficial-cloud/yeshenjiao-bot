@@ -98,10 +98,10 @@ export async function hasActiveOrganizationMembership(db, organizationId, userId
 
   try {
     const row = await db.prepare(
-      \`SELECT 1 AS allowed
+      `SELECT 1 AS allowed
        FROM platform_organization_memberships
        WHERE organization_id = ? AND user_id = ? AND status = 'active'
-       LIMIT 1\`
+       LIMIT 1`
     ).bind(organizationId, userId).first();
     return row?.allowed === 1;
   } catch {
@@ -118,10 +118,10 @@ export async function hasPlatformOperatorPermission(db, userId, permissionKey) {
 
   try {
     const row = await db.prepare(
-      \`SELECT 1 AS allowed
+      `SELECT 1 AS allowed
        FROM platform_operator_grants
        WHERE user_id = ? AND permission_key = ? AND status = 'active'
-       LIMIT 1\`
+       LIMIT 1`
     ).bind(userId, permissionKey).first();
     return row?.allowed === 1;
   } catch {
