@@ -13,12 +13,18 @@ import {
   getCommunityModuleConfiguration
 } from "../src/platform-context.js";
 import { handleRegisteredCommunityInteraction } from "../src/registered-community.js";
+import { requestCommunityInstallation } from "../src/community-install.js";
 
 const staffHubHandlerPath = new URL(
   "../integration/yeshenstudio-staffhub/src/platform/bot-registry-snapshot.js",
   import.meta.url
 );
-const integrationAvailable = existsSync(fileURLToPath(staffHubHandlerPath));
+const installHandlerPath = new URL(
+  "../integration/yeshenstudio-staffhub/src/platform/bot-community-install.js",
+  import.meta.url
+);
+const integrationAvailable = existsSync(fileURLToPath(staffHubHandlerPath)) &&
+  existsSync(fileURLToPath(installHandlerPath));
 const SECRET = "temporary-cross-repository-integration-secret-2026";
 const KEY_ID = "cross-repository-test-v1";
 const ENDPOINT = "https://staffhub.yeshenstudio.workers.dev/api/internal/bot/registry-snapshot";
@@ -398,4 +404,116 @@ test("real Staff Hub snapshot handler rejects a replayed signed Bot request", {
   assert.equal(first.status, 200);
   assert.equal(replay.status, 401);
   assert.equal(source.usedNonces.size, 1);
+});
+
+
+function staffHubProvisioningDatabase() {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec("PRAGMA foreign_keys = ON");
+  for (const file of [
+    "migrations/0001_initial.sql",
+    "migrations/0023_platform_tenancy.sql",
+    "migrations/0024_community_staff_identity.sql",
+    "migrations/0033_module_entitlements.sql",
+    "migrations/0034_platform_audit_events.sql",
+    "migrations/0035_bot_registry_nonce_replay_guard.sql"
+  ]) sqlite.exec(readFileSync(new URL(
+    "../integration/yeshenstudio-staffhub/" + file,
+    import.meta.url
+  ), "utf8"));
+
+  const wrap = (sql, values = []) => ({
+    sql,
+    values,
+    bind(...nextValues) { return wrap(sql, nextValues); },
+    async first() { return sqlite.prepare(sql).get(...values) || null; },
+    async all() { return { results: sqlite.prepare(sql).all(...values) }; },
+    async run() {
+      const result = sqlite.prepare(sql).run(...values);
+      return { meta: { changes: Number(result.changes) } };
+    }
+  });
+
+  return {
+    sqlite,
+    DB: {
+      prepare(sql) { return wrap(sql); },
+      async batch(statements) {
+        sqlite.exec("BEGIN IMMEDIATE");
+        try {
+          const results = statements.map(item => {
+            const result = sqlite.prepare(item.sql).run(...item.values);
+            return { meta: { changes: Number(result.changes) } };
+          });
+          sqlite.exec("COMMIT");
+          return results;
+        } catch (error) {
+          sqlite.exec("ROLLBACK");
+          throw error;
+        }
+      }
+    }
+  };
+}
+
+test("Discord /setup command signs a real Staff Hub request and provisions a verified community", {
+  skip: !integrationAvailable && "integration workflow checks out the Staff Hub repository alongside the Bot"
+}, async () => {
+  const { handleBotCommunityInstallRequest } = await import(
+    "../integration/yeshenstudio-staffhub/src/platform/bot-community-install.js"
+  );
+  const source = staffHubProvisioningDatabase();
+  const owner = OWNER;
+  const managerRole = ROLE;
+  const installEnv = {
+    DB: source.DB,
+    BOT_REGISTRY_SYNC_SECRET: SECRET,
+    DISCORD_BOT_TOKEN: "staffhub-integration-bot-token"
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, options = {}) => {
+    const parsed = new URL(String(url));
+    if (parsed.pathname === "/api/v10/guilds/" + GUILD) {
+      return Response.json({ id: GUILD, name: "Integration New Guild", owner_id: "92345678901234567" });
+    }
+    if (parsed.pathname === "/api/v10/guilds/" + GUILD + "/roles") {
+      return Response.json([
+        { id: GUILD, name: "@everyone", position: 0, permissions: "0" },
+        { id: managerRole, name: "Guild Manager", position: 5, permissions: "32" }
+      ]);
+    }
+    if (parsed.pathname === "/api/v10/guilds/" + GUILD + "/members/" + owner) {
+      return Response.json({ user: { id: owner }, roles: [managerRole] });
+    }
+    throw new Error("Unexpected Discord API request: " + parsed.pathname);
+  };
+
+  try {
+    const result = await requestCommunityInstallation({
+      guild_id: GUILD,
+      member: { user: { id: owner }, permissions: "32" }
+    }, {
+      PLATFORM_COMMUNITY_INSTALL_URL: "https://staffhub.yeshenstudio.workers.dev/api/internal/bot/community-install",
+      PLATFORM_REGISTRY_SYNC_SECRET: SECRET
+    }, {
+      fetchImpl: async (url, init) => {
+        assert.equal(init.method, "POST");
+        const request = new Request(url, init);
+        return handleBotCommunityInstallRequest(request, installEnv);
+      }
+    });
+
+    assert.equal(result.ok, true);
+    assert.equal(result.guildName, "Integration New Guild");
+    assert.equal(source.sqlite.prepare("SELECT COUNT(*) AS count FROM organizations").get().count, 1);
+    assert.equal(source.sqlite.prepare("SELECT COUNT(*) AS count FROM communities").get().count, 1);
+    assert.equal(source.sqlite.prepare("SELECT status FROM module_entitlements").get().status, "disabled");
+    assert.equal(source.sqlite.prepare(
+      "SELECT granted FROM community_role_permissions WHERE permission='support.tickets.manage'"
+    ).get().granted, 1);
+    assert.equal(source.sqlite.prepare("SELECT COUNT(*) AS count FROM platform_audit_events").get().count, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    source.sqlite.close();
+  }
 });
