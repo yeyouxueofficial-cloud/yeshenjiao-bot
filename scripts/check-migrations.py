@@ -147,6 +147,31 @@ print(
     f"and {len(required_index_prefixes)} required indexes."
 )
 
+# Exercise organization/community uniqueness and tenant isolation constraints.
+db.execute("INSERT INTO platform_organizations (id, slug, display_name) VALUES ('org_a', 'org-a', 'Org A')")
+db.execute("INSERT INTO platform_organizations (id, slug, display_name) VALUES ('org_b', 'org-b', 'Org B')")
+db.execute("INSERT INTO platform_communities (id, organization_id, platform, external_id, display_name, status) VALUES ('community_a', 'org_a', 'discord', '11111111111111111', 'Community A', 'active')")
+db.execute("INSERT INTO platform_communities (id, organization_id, platform, external_id, display_name, status) VALUES ('community_b', 'org_b', 'discord', '22222222222222222', 'Community B', 'active')")
+db.execute("INSERT INTO platform_community_installations (id, community_id, platform, external_installation_id, status) VALUES ('install_a', 'community_a', 'discord', '11111111111111111', 'active')")
+db.execute("INSERT INTO platform_community_installations (id, community_id, platform, external_installation_id, status) VALUES ('install_b', 'community_b', 'discord', '22222222222222222', 'active')")
+db.execute("INSERT INTO platform_community_memberships (community_id, user_id, status) VALUES ('community_a', 'member_a', 'active')")
+db.execute("INSERT INTO platform_community_role_permissions (community_id, role_id, permission_key) VALUES ('community_a', 'shared_role', 'cases.read')")
+db.execute("INSERT INTO platform_community_role_permissions (community_id, role_id, permission_key) VALUES ('community_b', 'shared_role', 'cases.read')")
+if db.execute("SELECT 1 FROM platform_community_memberships WHERE community_id='community_b' AND user_id='member_a' AND status='active'").fetchone():
+    raise SystemExit("Community membership leaked across tenants")
+try:
+    db.execute("INSERT INTO platform_communities (id, organization_id, platform, external_id) VALUES ('duplicate_guild', 'org_b', 'discord', '11111111111111111')")
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise SystemExit("Discord Guild uniqueness across organizations failed")
+try:
+    db.execute("INSERT INTO platform_audit_events (id, organization_id, community_id, action) VALUES ('bad_audit', 'org_a', 'community_b', 'test')")
+except sqlite3.IntegrityError:
+    pass
+else:
+    raise SystemExit("Platform audit accepted a mismatched organization/community pair")
+
 # Exercise key foreign-key relationships and cascading deletion.
 db.execute(
     "INSERT INTO applications (id, applicant_id, form_key, answers_json) VALUES (?, ?, ?, ?)",
