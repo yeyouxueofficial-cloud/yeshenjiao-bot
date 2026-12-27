@@ -53,6 +53,23 @@ missing = required - actual
 if missing:
     raise SystemExit(f"Missing migration tables: {', '.join(sorted(missing))}")
 
+# Keep the public readiness contract and migration smoke test in sync.
+worker_source = (root / "src" / "index.js").read_text(encoding="utf-8")
+marker = "const REQUIRED_D1_TABLES = ["
+start = worker_source.find(marker)
+end = worker_source.find("];", start)
+if start < 0 or end < 0:
+    raise SystemExit("Could not locate REQUIRED_D1_TABLES in src/index.js")
+readiness_tables = set(re.findall(r'"([a-z_]+)"', worker_source[start + len(marker):end]))
+if readiness_tables != required:
+    missing_from_migrations = readiness_tables - required
+    unneeded_in_readiness = required - readiness_tables
+    raise SystemExit(
+        "Readiness/migration table contract mismatch: "
+        f"not migration-checked={sorted(missing_from_migrations)}, "
+        f"not readiness-checked={sorted(unneeded_in_readiness)}"
+    )
+
 required_columns = {
     "applications": {"id", "applicant_id", "form_key", "answers_json", "status", "reviewer_id", "review_note"},
     "application_forms": {"form_key", "title", "enabled", "schema_json", "created_by", "updated_by"},
@@ -78,7 +95,35 @@ for table, expected in required_columns.items():
     if absent:
         raise SystemExit(f"Missing columns in {table}: {', '.join(sorted(absent))}")
 
-print(f"Validated {len(list((root / 'migrations').glob('*.sql')))} migrations, {len(required)} tables, and {sum(map(len, required_columns.values()))} required columns.")
+required_index_prefixes = {
+    "idx_processed_interactions_created": ("created_at",),
+    "idx_moderation_warnings_member": ("guild_id", "user_id"),
+    "idx_support_tickets_guild_status": ("guild_id", "status", "updated_at"),
+    "idx_support_tickets_user": ("guild_id", "user_id", "created_at"),
+    "idx_support_tickets_one_active": ("guild_id", "user_id"),
+    "idx_support_ticket_audit_ticket": ("guild_id", "ticket_id", "created_at"),
+    "idx_rate_limits_expiry": ("expires_at",),
+}
+for index_name, expected_prefix in required_index_prefixes.items():
+    exists = db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='index' AND name=?",
+        (index_name,),
+    ).fetchone()
+    if not exists:
+        raise SystemExit(f"Missing required index: {index_name}")
+    columns = tuple(
+        row[2] for row in db.execute(f"PRAGMA index_info('{index_name}')")
+    )
+    if columns[:len(expected_prefix)] != expected_prefix:
+        raise SystemExit(
+            f"Index {index_name} must begin with {expected_prefix}, got {columns}"
+        )
+
+print(
+    f"Validated {len(migration_files)} migrations, {len(required)} readiness tables, "
+    f"{sum(map(len, required_columns.values()))} required columns, "
+    f"and {len(required_index_prefixes)} required indexes."
+)
 
 # Exercise key foreign-key relationships and cascading deletion.
 db.execute(
@@ -102,6 +147,14 @@ db.execute(
     ("message_test", "case_test", "staff_test", "test"),
 )
 db.execute(
+    "INSERT INTO support_tickets (id, guild_id, user_id, category, subject, description) VALUES (?, ?, ?, ?, ?, ?)",
+    ("ticket_test", "11111111111111111", "member_test", "general", "test", "test"),
+)
+db.execute(
+    "INSERT INTO support_ticket_audit (id, guild_id, ticket_id, actor_id, action) VALUES (?, ?, ?, ?, ?)",
+    ("ticket_audit_test", "11111111111111111", "ticket_test", "staff_test", "created"),
+)
+db.execute(
     "INSERT INTO suggestions (id, category, body) VALUES (?, ?, ?)",
     ("suggestion_test", "test", "test"),
 )
@@ -122,3 +175,6 @@ if db.execute("SELECT 1 FROM suggestion_identity WHERE suggestion_id='suggestion
 db.execute("DELETE FROM applications WHERE id='app_test'")
 if db.execute("SELECT 1 FROM application_events WHERE id='event_test'").fetchone():
     raise SystemExit("Application event cascade failed")
+db.execute("DELETE FROM support_tickets WHERE id='ticket_test'")
+if db.execute("SELECT 1 FROM support_ticket_audit WHERE id='ticket_audit_test'").fetchone():
+    raise SystemExit("Support ticket audit cascade failed")
