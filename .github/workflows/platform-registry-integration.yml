@@ -7,11 +7,16 @@ on:
     paths:
       - "src/platform-registry-sync.js"
       - "src/platform-context.js"
+      - "src/community-install.js"
+      - "src/discord.js"
+      - "src/tenant-command-registry.js"
       - "src/registered-community.js"
       - "src/support-tickets.js"
       - "src/tenant-command-registration.js"
       - "migrations/0008_platform_registry.sql"
       - "tests/platform-control-plane.integration.test.js"
+      - "tests/community-install.test.js"
+      - "tests/tenant-command-registration.test.js"
       - ".github/workflows/platform-registry-integration.yml"
   pull_request:
     paths:
