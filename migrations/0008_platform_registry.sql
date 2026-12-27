@@ -117,7 +117,7 @@ CREATE TABLE IF NOT EXISTS platform_module_entitlements (
     CHECK (json_valid(configuration_json)),
   starts_at TEXT,
   expires_at TEXT,
-  updated_by TEXT,
+  updated_by_discord_id TEXT,
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (community_id, module_key),
   FOREIGN KEY (community_id) REFERENCES platform_communities(community_id) ON DELETE CASCADE
