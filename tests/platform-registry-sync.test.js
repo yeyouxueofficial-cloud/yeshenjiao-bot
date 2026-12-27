@@ -65,6 +65,7 @@ function environment(db, extra = {}) {
 
 function fetchResponse({ payload = snapshot(), tamper = false, status = 200 } = {}) {
   return async (_url, init) => {
+    assert.equal(init.redirect, "error");
     const timestamp = init.headers["X-YeShen-Timestamp"];
     const nonce = init.headers["X-YeShen-Nonce"];
     assert.equal(init.headers["X-YeShen-Signature"], await hmac([timestamp, nonce, "GET", "/api/internal/bot/registry-snapshot"].join("\n")));
@@ -140,8 +141,12 @@ test("invalid endpoints and missing configuration never initiate network request
   const invalid = await syncPlatformRegistry(environment(db.DB, {
     PLATFORM_REGISTRY_SYNC_URL: "http://127.0.0.1/internal"
   }), { fetchImpl });
+  const queryModified = await syncPlatformRegistry(environment(db.DB, {
+    PLATFORM_REGISTRY_SYNC_URL: ENDPOINT + "?redirect=https://attacker.example"
+  }), { fetchImpl });
   assert.equal(missing.reason, "not_configured");
   assert.equal(invalid.reason, "endpoint_not_allowed");
+  assert.equal(queryModified.reason, "endpoint_not_allowed");
   assert.equal(calls, 0);
 });
 
