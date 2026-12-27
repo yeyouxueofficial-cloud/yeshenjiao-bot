@@ -29,6 +29,8 @@ const SECRET = "temporary-cross-repository-integration-secret-2026";
 const KEY_ID = "cross-repository-test-v1";
 const ENDPOINT = "https://staffhub.yeshenstudio.workers.dev/api/internal/bot/registry-snapshot";
 const OWNER = "12345678901234567";
+const MEMBER = "52345678901234567";
+const SUSPENDED_MEMBER = "62345678901234567";
 const GUILD = "22345678901234567";
 const GUILD_B = "72345678901234567";
 const ROLE = "32345678901234567";
@@ -56,14 +58,32 @@ function staffHubDatabase() {
       created_at: timestamp,
       updated_at: timestamp
     }]],
-    ["FROM organization_memberships", [{
-      organization_id: org,
-      discord_user_id: OWNER,
-      membership_role: "owner",
-      status: "active",
-      created_at: timestamp,
-      updated_at: timestamp
-    }]],
+    ["FROM organization_memberships", [
+      {
+        organization_id: org,
+        discord_user_id: OWNER,
+        membership_role: "owner",
+        status: "active",
+        created_at: timestamp,
+        updated_at: timestamp
+      },
+      {
+        organization_id: org,
+        discord_user_id: MEMBER,
+        membership_role: "member",
+        status: "active",
+        created_at: timestamp,
+        updated_at: timestamp
+      },
+      {
+        organization_id: org,
+        discord_user_id: SUSPENDED_MEMBER,
+        membership_role: "member",
+        status: "active",
+        created_at: timestamp,
+        updated_at: timestamp
+      }
+    ]],
     ["FROM communities", [
       {
         community_id: communityA,
@@ -106,6 +126,34 @@ function staffHubDatabase() {
         status: "active",
         permission_version: 1,
         discord_role_ids_json: JSON.stringify([ROLE_B]),
+        roles_checked_at: now,
+        roles_verified_at: now,
+        joined_at: null,
+        last_verified_at: timestamp,
+        created_at: timestamp,
+        updated_at: timestamp
+      },
+      {
+        community_id: communityA,
+        organization_id: org,
+        discord_user_id: MEMBER,
+        status: "active",
+        permission_version: 1,
+        discord_role_ids_json: "[]",
+        roles_checked_at: now,
+        roles_verified_at: now,
+        joined_at: null,
+        last_verified_at: timestamp,
+        created_at: timestamp,
+        updated_at: timestamp
+      },
+      {
+        community_id: communityA,
+        organization_id: org,
+        discord_user_id: SUSPENDED_MEMBER,
+        status: "suspended",
+        permission_version: 1,
+        discord_role_ids_json: "[]",
         roles_checked_at: now,
         roles_verified_at: now,
         joined_at: null,
@@ -356,6 +404,24 @@ test("real Staff Hub snapshot handler and Nightgod Bot synchronizer complete a s
     data: { name: "ticket-open", options: [{ name: "category", value: "general" }] }
   }, { DB: target.DB, DISCORD_BOT_TOKEN: "integration-test-token" }, contextA);
   assert.match((await deniedMember.json()).data.content, /尚未啟用支援模組|成員授權/);
+
+  const normalMemberTicket = await handleRegisteredCommunityInteraction({
+    type: 2,
+    guild_id: GUILD,
+    member: { user: { id: MEMBER }, roles: [] },
+    data: { name: "ticket-open", options: [{ name: "category", value: "general" }] }
+  }, { DB: target.DB, DISCORD_BOT_TOKEN: "integration-test-token" }, contextA);
+  assert.equal((await normalMemberTicket.json()).type, 9,
+    "a verified active community member must be able to open a support ticket");
+
+  const suspendedMemberTicket = await handleRegisteredCommunityInteraction({
+    type: 2,
+    guild_id: GUILD,
+    member: { user: { id: SUSPENDED_MEMBER }, roles: [] },
+    data: { name: "ticket-open", options: [{ name: "category", value: "general" }] }
+  }, { DB: target.DB, DISCORD_BOT_TOKEN: "integration-test-token" }, contextA);
+  assert.equal((await suspendedMemberTicket.json()).type, 4,
+    "a suspended community member must not be able to open a support ticket");
 
   // Subscription lifecycle must be enforced by the Bot against the latest
   // verified mirror, not merely displayed in the Staff Hub UI.
