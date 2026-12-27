@@ -91,7 +91,7 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 - Bot 只接受由控制平面同步的已驗證快照；快照有 revision、簽章 key ID、同步時間及有效期限。
 - Bot 的租戶解析、成員、模組及角色授權查詢都必須確認 snapshot lease 仍 active 且未過期；同步中斷或撤銷時自動拒絕 tenant-scoped 操作。
 - Bot 不得自行建立組織／社群、授予平台權限、修改 entitlement 或處理帳務。後續同步 API 必須使用獨立服務身份、簽章驗證、重放保護及最小權限。
-- 目前只完成鏡像 schema 與過期即拒絕的查詢介面，尚未建立同步 API、簽章驗證或任何 production snapshot。
+- 已實作 Staff Hub 端時間戳 HMAC 簽章的唯讀 snapshot API，以及 Bot 端簽章驗證、五分鐘排程拉取和單一 D1 batch 原子鏡像更新；目前尚未配置正式共享密鑰，因此沒有 production snapshot，也未啟用新 Guild。
 
 ## 4. 第一個安全改造：Community Context
 
@@ -158,7 +158,7 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 - [ ] 建立模組 entitlement、使用量、租戶配額及公平限流。
 
 ### Phase 4 — Staff Hub / Bot 深度整合
-- [ ] 採用版本化內部 API / 事件契約，使用最小權限服務身份驗證。
+- [x] 建立版本化 HMAC 內部 registry snapshot API；正式共享密鑰配置及 Preview 端到端同步驗收仍待完成。
 - [ ] Staff Hub 展示已授權 Bot 社群、模組狀態及健康指標。
 - [ ] 整合跨模組通知、服務案件及審計關聯。
 - [ ] 維持 Worker、D1、憑證及故障域的獨立性。
