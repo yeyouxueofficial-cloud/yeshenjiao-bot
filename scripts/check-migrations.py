@@ -45,7 +45,7 @@ required = {
     "rate_limits", "platform_organizations", "platform_organization_memberships",
     "platform_communities", "platform_community_installations",
     "platform_community_memberships", "platform_community_role_permissions",
-    "platform_module_entitlements", "platform_operator_grants", "platform_audit_events",
+    "platform_module_entitlements", "platform_operator_grants", "platform_audit_events", "platform_registry_sync_state",
 }
 actual = {
     row[0] for row in db.execute(
@@ -100,6 +100,7 @@ required_columns = {
     "platform_module_entitlements": {"community_id", "module_key", "status", "configuration_json", "starts_at", "expires_at", "updated_by"},
     "platform_operator_grants": {"user_id", "permission_key", "granted_by", "reason", "status", "revoked_at"},
     "platform_audit_events": {"id", "actor_id", "organization_id", "community_id", "action", "resource_type", "resource_id", "reason", "details_json"},
+    "platform_registry_sync_state": {"id", "source_revision", "synced_at", "valid_until", "signature_key_id", "status"},
 }
 for table, expected in required_columns.items():
     actual_columns = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
@@ -125,6 +126,7 @@ required_index_prefixes = {
     "idx_platform_audit_org_created": ("organization_id", "created_at"),
     "idx_platform_audit_community_created": ("community_id", "created_at"),
     "idx_platform_audit_actor_created": ("actor_id", "created_at"),
+    "idx_platform_registry_sync_expiry": ("status", "valid_until"),
 }
 for index_name, expected_prefix in required_index_prefixes.items():
     exists = db.execute(
