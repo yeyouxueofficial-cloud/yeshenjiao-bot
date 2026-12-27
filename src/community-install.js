@@ -1,3 +1,5 @@
+import { consumeRateLimit } from "./rate-limits.js";
+
 const PATH = "/api/internal/bot/community-install";
 const DISCORD_ID = /^\d{17,20}$/;
 const MANAGEMENT_BITS = 8n | 32n; // ADMINISTRATOR | MANAGE_GUILD
@@ -41,7 +43,8 @@ function validInstallEndpoint(value) {
  */
 export async function requestCommunityInstallation(interaction, env, {
   fetchImpl = fetch,
-  nowMilliseconds = Date.now()
+  nowMilliseconds = Date.now(),
+  rateLimit = consumeRateLimit
 } = {}) {
   const guildId = interaction?.guild_id;
   const actorId = interaction?.member?.user?.id || interaction?.user?.id;
@@ -63,6 +66,22 @@ export async function requestCommunityInstallation(interaction, env, {
   const secret = env?.PLATFORM_REGISTRY_SYNC_SECRET;
   if (!validInstallEndpoint(endpoint) || typeof secret !== "string" || secret.length < 32) {
     return { ok: false, reason: "platform_install_not_configured" };
+  }
+
+  // A Guild owner/admin may retry setup, but repeated commands must not fan out
+  // unbounded Discord verification requests to the control plane.
+  let limit;
+  try {
+    limit = await rateLimit(env, "community-install", guildId + ":" + actorId, 3, 3600);
+  } catch {
+    return { ok: false, reason: "rate_limit_unavailable" };
+  }
+  if (!limit?.allowed) {
+    return {
+      ok: false,
+      reason: "rate_limited",
+      retryAfter: Number.isSafeInteger(limit?.retryAfter) ? Math.max(1, limit.retryAfter) : 60
+    };
   }
 
   const timestamp = String(Math.floor(nowMilliseconds / 1000));
@@ -128,6 +147,8 @@ export function communityInstallMessage(result) {
   const messages = {
     invalid_interaction_context: "無法確認此伺服器及操作者身分，請在 Discord 伺服器內重新執行。",
     manage_guild_required: "只有擁有「管理伺服器」或「管理員」權限的成員可以登記此伺服器。",
+    rate_limit_unavailable: "目前無法安全核實登記操作頻率，為保護伺服器及 Discord 服務，登記已暫停；請稍後再試。",
+    rate_limited: "此伺服器的登記操作過於頻繁，請約 " + String(Math.max(1, Number(result.retryAfter) || 60)) + " 秒後再試。",
     platform_install_not_configured: "平台登記服務尚未完成設定，請稍後再試或聯絡夜神團隊。",
     signature_unavailable: "安全驗證暫時無法使用，請稍後再試。",
     platform_unavailable: "暫時無法連接 YeShenStudio 平台，請稍後再試。",
