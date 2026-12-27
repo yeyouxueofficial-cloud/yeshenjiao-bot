@@ -42,7 +42,10 @@ required = {
     "identity_disclosure_audit", "application_forms", "application_events",
     "suggestion_events", "admin_sessions", "processed_interactions",
     "moderation_warnings", "support_tickets", "support_ticket_audit",
-    "rate_limits",
+    "rate_limits", "platform_organizations", "platform_organization_memberships",
+    "platform_communities", "platform_community_installations",
+    "platform_community_memberships", "platform_community_role_permissions",
+    "platform_module_entitlements", "platform_operator_grants", "platform_audit_events",
 }
 actual = {
     row[0] for row in db.execute(
@@ -88,6 +91,15 @@ required_columns = {
     "rate_limits": {"bucket_key", "window_started_at", "hits", "expires_at"},
     "audit_logs": {"id", "actor_id", "action", "target_type", "target_id", "details_json"},
     "knowledge_articles": {"id", "category", "title", "body", "visibility_role_ids_json", "status"},
+    "platform_organizations": {"id", "slug", "display_name", "status"},
+    "platform_organization_memberships": {"organization_id", "user_id", "membership_role", "status"},
+    "platform_communities": {"id", "organization_id", "platform", "external_id", "status"},
+    "platform_community_installations": {"id", "community_id", "platform", "external_installation_id", "status", "installed_by", "authorized_at", "revoked_at"},
+    "platform_community_memberships": {"community_id", "user_id", "status", "source", "last_verified_at"},
+    "platform_community_role_permissions": {"community_id", "role_id", "permission_key", "granted_by"},
+    "platform_module_entitlements": {"community_id", "module_key", "status", "configuration_json", "starts_at", "expires_at", "updated_by"},
+    "platform_operator_grants": {"user_id", "permission_key", "granted_by", "reason", "status", "revoked_at"},
+    "platform_audit_events": {"id", "actor_id", "organization_id", "community_id", "action", "resource_type", "resource_id", "reason", "details_json"},
 }
 for table, expected in required_columns.items():
     actual_columns = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
@@ -103,6 +115,16 @@ required_index_prefixes = {
     "idx_support_tickets_one_active": ("guild_id", "user_id"),
     "idx_support_ticket_audit_ticket": ("guild_id", "ticket_id", "created_at"),
     "idx_rate_limits_expiry": ("expires_at",),
+    "idx_platform_org_members_user": ("user_id", "status", "organization_id"),
+    "idx_platform_communities_org_status": ("organization_id", "status", "created_at"),
+    "idx_platform_installations_community_status": ("community_id", "status"),
+    "idx_platform_community_members_user": ("user_id", "status", "community_id"),
+    "idx_platform_role_permissions_key": ("community_id", "permission_key", "role_id"),
+    "idx_platform_entitlements_status": ("status", "expires_at", "community_id"),
+    "idx_platform_operator_status": ("status", "user_id"),
+    "idx_platform_audit_org_created": ("organization_id", "created_at"),
+    "idx_platform_audit_community_created": ("community_id", "created_at"),
+    "idx_platform_audit_actor_created": ("actor_id", "created_at"),
 }
 for index_name, expected_prefix in required_index_prefixes.items():
     exists = db.execute(
