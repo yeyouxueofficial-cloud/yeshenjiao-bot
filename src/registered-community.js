@@ -58,7 +58,7 @@ export async function handleRegisteredCommunityInteraction(interaction, env, con
     "ticket-priority", "ticket-metrics", "ticket-queue"
   ]);
   if (!isTicketModal && !ticketCommands.has(name)) {
-    return reply("這項功能尚未在此社群啟用；目前只開放已授權的支援案件模組。");
+    return reply("這項功能尚未啟用於此社群；目前只開放已授權的支援案件模組。");
   }
 
   if (!await authorizeCommunityModule(env.DB, context, userId, "support")) {
