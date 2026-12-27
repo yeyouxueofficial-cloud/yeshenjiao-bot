@@ -105,6 +105,57 @@ export async function isCommunityModuleEnabled(db, communityId, moduleKey) {
   }
 }
 
+export async function getCommunityModuleConfiguration(db, communityId, moduleKey) {
+  if (!db || typeof db.prepare !== "function" ||
+      typeof communityId !== "string" || !communityId ||
+      typeof moduleKey !== "string" || !/^[a-z][a-z0-9._-]{1,79}$/.test(moduleKey)) return null;
+  try {
+    const row = await db.prepare("SELECT configuration_json FROM platform_module_entitlements\n" +
+      "WHERE community_id = ? AND module_key = ? AND status = 'enabled'\n" +
+      "AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))\n" +
+      "AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))\n" +
+      "AND EXISTS (SELECT 1 FROM platform_registry_sync_state WHERE id = 'primary' AND status = 'active'\n" +
+      "AND valid_until > strftime('%Y-%m-%dT%H:%M:%fZ','now')) LIMIT 1")
+      .bind(communityId, moduleKey).first();
+    if (typeof row?.configuration_json !== "string") return null;
+    const config = JSON.parse(row.configuration_json);
+    if (!config || typeof config !== "object" || Array.isArray(config)) return null;
+    return Object.freeze(config);
+  } catch {
+    return null;
+  }
+}
+
+export async function getCommunityRoleIdsForPermission(db, communityId, permissionKey) {
+  if (!db || typeof db.prepare !== "function" ||
+      typeof communityId !== "string" || !communityId ||
+      typeof permissionKey !== "string" || !/^[a-z][a-z0-9._:-]{1,119}$/.test(permissionKey)) return [];
+  try {
+    const result = await db.prepare("SELECT p.discord_role_id FROM platform_community_role_permissions p\n" +
+      "JOIN platform_community_roles r ON r.community_id = p.community_id\n" +
+      "AND r.discord_role_id = p.discord_role_id AND r.status = 'active'\n" +
+      "WHERE p.community_id = ? AND p.permission = ? AND p.granted = 1\n" +
+      "AND EXISTS (SELECT 1 FROM platform_registry_sync_state WHERE id = 'primary' AND status = 'active'\n" +
+      "AND valid_until > strftime('%Y-%m-%dT%H:%M:%fZ','now')) ORDER BY r.rank DESC, p.discord_role_id")
+      .bind(communityId, permissionKey).all();
+    const rows = result?.results || [];
+    if (!Array.isArray(rows) || rows.length > 500) return [];
+    return [...new Set(rows.map(row => row?.discord_role_id).filter(id =>
+      typeof id === "string" && /^\d{17,20}$/.test(id)
+    ))];
+  } catch {
+    return [];
+  }
+}
+
+export async function authorizeCommunityModule(db, context, userId, moduleKey) {
+  if (!context || !trustedContexts.has(context) || context.resolution !== "registered" ||
+      typeof context.organizationId !== "string" || typeof context.communityId !== "string") return false;
+  if (!await hasActiveOrganizationMembership(db, context.organizationId, userId)) return false;
+  if (!await hasActiveCommunityMembership(db, context.communityId, userId)) return false;
+  return isCommunityModuleEnabled(db, context.communityId, moduleKey);
+}
+
 export async function hasPlatformOperatorPermission(db, userId, action) {
   if (!db || typeof db.prepare !== "function" ||
       typeof userId !== "string" || !/^\d{17,20}$/.test(userId) ||
@@ -131,8 +182,6 @@ export async function hasPlatformOperatorPermission(db, userId, action) {
 export async function authorizeCommunityAction(db, context, userId, roleIds, moduleKey, permissionKey) {
   if (!context || !trustedContexts.has(context) || context.resolution !== "registered" ||
       typeof context.organizationId !== "string" || typeof context.communityId !== "string") return false;
-  if (!await hasActiveOrganizationMembership(db, context.organizationId, userId)) return false;
-  if (!await hasActiveCommunityMembership(db, context.communityId, userId)) return false;
-  if (!await isCommunityModuleEnabled(db, context.communityId, moduleKey)) return false;
+  if (!await authorizeCommunityModule(db, context, userId, moduleKey)) return false;
   return hasCommunityPermission(db, context.communityId, roleIds, permissionKey);
 }
