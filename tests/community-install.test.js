@@ -46,6 +46,13 @@ test("Guild setup signs the exact body and accepts a canonical Staff Hub install
     PLATFORM_REGISTRY_SYNC_SECRET: SECRET
   }, {
     nowMilliseconds: 1_798_000_000_000,
+    rateLimit: async (_env, scope, subject, limit, windowSeconds) => {
+      assert.equal(scope, "community-install");
+      assert.equal(subject, APP_ID + ":" + ACTOR);
+      assert.equal(limit, 3);
+      assert.equal(windowSeconds, 3600);
+      return { allowed: true, remaining: 2 };
+    },
     fetchImpl: async (url, options) => {
       calls.push({ url, options });
       const body = options.body;
@@ -115,8 +122,37 @@ test("Guild setup reports already-registered and platform-not-ready responses cl
       PLATFORM_COMMUNITY_INSTALL_URL: ENDPOINT,
       PLATFORM_REGISTRY_SYNC_SECRET: SECRET
     }, {
+      rateLimit: async () => ({ allowed: true }),
       fetchImpl: async () => Response.json(body, { status })
     });
     assert.deepEqual(result, { ok: false, reason: expected });
   }
+});
+
+
+test("Guild setup rate limit blocks repeated registration before any platform request", async () => {
+  let networkCalls = 0;
+  const limited = await requestCommunityInstallation(interaction(), {
+    PLATFORM_COMMUNITY_INSTALL_URL: ENDPOINT,
+    PLATFORM_REGISTRY_SYNC_SECRET: SECRET
+  }, {
+    rateLimit: async () => ({ allowed: false, retryAfter: 42 }),
+    fetchImpl: async () => { networkCalls += 1; throw new Error("must not call platform"); }
+  });
+  assert.deepEqual(limited, { ok: false, reason: "rate_limited", retryAfter: 42 });
+  assert.match(communityInstallMessage(limited), /42 秒後再試/);
+  assert.equal(networkCalls, 0);
+});
+
+test("Guild setup fails closed when its rate-limit store is unavailable", async () => {
+  let networkCalls = 0;
+  const result = await requestCommunityInstallation(interaction(), {
+    PLATFORM_COMMUNITY_INSTALL_URL: ENDPOINT,
+    PLATFORM_REGISTRY_SYNC_SECRET: SECRET
+  }, {
+    rateLimit: async () => { throw new Error("D1 unavailable"); },
+    fetchImpl: async () => { networkCalls += 1; throw new Error("must not call platform"); }
+  });
+  assert.deepEqual(result, { ok: false, reason: "rate_limit_unavailable" });
+  assert.equal(networkCalls, 0);
 });
