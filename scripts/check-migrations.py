@@ -156,9 +156,10 @@ db.execute("INSERT INTO platform_community_installations (id, community_id, plat
 db.execute("INSERT INTO platform_community_installations (id, community_id, platform, external_installation_id, status) VALUES ('install_b', 'community_b', 'discord', '22222222222222222', 'active')")
 db.execute("INSERT INTO platform_community_memberships (community_id, user_id, status) VALUES ('community_a', 'member_a', 'active')")
 db.execute("INSERT INTO platform_community_role_permissions (community_id, role_id, permission_key) VALUES ('community_a', 'shared_role', 'cases.read')")
-db.execute("INSERT INTO platform_community_role_permissions (community_id, role_id, permission_key) VALUES ('community_b', 'shared_role', 'cases.read')")
 if db.execute("SELECT 1 FROM platform_community_memberships WHERE community_id='community_b' AND user_id='member_a' AND status='active'").fetchone():
     raise SystemExit("Community membership leaked across tenants")
+if db.execute("SELECT 1 FROM platform_community_role_permissions WHERE community_id='community_b' AND role_id='shared_role' AND permission_key='cases.read'").fetchone():
+    raise SystemExit("Community role permission leaked across tenants")
 try:
     db.execute("INSERT INTO platform_communities (id, organization_id, platform, external_id) VALUES ('duplicate_guild', 'org_b', 'discord', '11111111111111111')")
 except sqlite3.IntegrityError:
