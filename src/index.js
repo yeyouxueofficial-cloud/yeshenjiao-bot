@@ -1,4 +1,5 @@
 import { verifyDiscordRequest, json } from "./security.js";
+import { syncPlatformRegistry } from "./platform-registry-sync.js";
 import { handleInteraction } from "./discord.js";
 import { handleAdminRequest } from "./admin.js";
 import { publicSiteResponse } from "./public-site.js";
@@ -176,5 +177,23 @@ export default {
     })();
     ctx.waitUntil(task);
     return json({ type: 5, data: { flags: 64 } });
+  },
+
+  async scheduled(controller, env, ctx) {
+    if (!env.PLATFORM_REGISTRY_SYNC_URL || !env.PLATFORM_REGISTRY_SYNC_SECRET) return;
+    const task = (async () => {
+      const result = await syncPlatformRegistry(env);
+      if (result.ok) {
+        console.log("platform_registry_sync_completed", {
+          sourceRevision: result.sourceRevision,
+          organizations: result.organizations,
+          communities: result.communities
+        });
+      } else {
+        console.error("platform_registry_sync_not_applied", { reason: result.reason || "unknown" });
+      }
+    })();
+    if (typeof ctx?.waitUntil === "function") ctx.waitUntil(task);
+    else await task;
   }
 };
