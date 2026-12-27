@@ -46,8 +46,8 @@ test("registered community resolution requires an active community, organization
     resolution: "registered"
   });
   assert.equal(Object.isFrozen(context), true);
-  assert.ok(captured.sql.includes("c.status"));
-  assert.ok(captured.sql.includes("o.status"));
+  assert.match(captured.sql, /c\.status = 'active'/);
+  assert.match(captured.sql, /o\.status = 'active'/);
   assert.ok(captured.sql.includes("sync.status"));
   assert.ok(captured.sql.includes("sync.valid_until"));
   assert.deepEqual(captured.values, ["12345678901234567"]);
@@ -62,11 +62,12 @@ test("unknown, malformed, inactive, or failed registry lookups deny access", asy
   assert.equal(await resolveRegisteredCommunityContext(dbReturning({ community_id: "c" }), "12345678901234567"), null);
 });
 
-test("community membership is checked against both community and actor", async () => {
-  let values;
-  const db = dbReturning({ allowed: 1 }, (_sql, args) => { values = args; });
+test("community membership is checked against both community and actor and must remain active", async () => {
+  let captured;
+  const db = dbReturning({ allowed: 1 }, (sql, args) => { captured = { sql, values: args }; });
   assert.equal(await hasActiveCommunityMembership(db, "community_a", "12345678901234567"), true);
-  assert.deepEqual(values, ["community_a", "12345678901234567"]);
+  assert.deepEqual(captured.values, ["community_a", "12345678901234567"]);
+  assert.match(captured.sql, /status = 'active'/);
   assert.equal(await hasActiveCommunityMembership(dbReturning(null), "community_a", "12345678901234567"), false);
   assert.equal(await hasActiveCommunityMembership(db, "community_a", "invalid"), false);
 });
@@ -96,11 +97,12 @@ test("membership and permission database errors fail closed", async () => {
 });
 
 
-test("organization membership is independent from community membership", async () => {
-  let values;
-  const db = dbReturning({ allowed: 1 }, (_sql, args) => { values = args; });
+test("organization membership is independent from community membership and must remain active", async () => {
+  let captured;
+  const db = dbReturning({ allowed: 1 }, (sql, args) => { captured = { sql, values: args }; });
   assert.equal(await hasActiveOrganizationMembership(db, "org_a", "12345678901234567"), true);
-  assert.deepEqual(values, ["org_a", "12345678901234567"]);
+  assert.deepEqual(captured.values, ["org_a", "12345678901234567"]);
+  assert.match(captured.sql, /status = 'active'/);
   assert.equal(await hasActiveOrganizationMembership(dbReturning(null), "org_b", "12345678901234567"), false);
 });
 
