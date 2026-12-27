@@ -137,12 +137,12 @@ export async function isCommunityModuleEnabled(db, communityId, moduleKey) {
 
   try {
     const row = await db.prepare(
-      \`SELECT 1 AS enabled
+      `SELECT 1 AS enabled
        FROM platform_module_entitlements
        WHERE community_id = ? AND module_key = ? AND status = 'enabled'
          AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))
          AND (expires_at IS NULL OR expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-       LIMIT 1\`
+       LIMIT 1`
     ).bind(communityId, moduleKey).first();
     return row?.enabled === 1;
   } catch {
