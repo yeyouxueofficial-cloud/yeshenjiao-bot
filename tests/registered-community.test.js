@@ -117,3 +117,25 @@ test("registered community rejects unrelated legacy business commands", async ()
   const body = await read(response);
   assert.match(body.data.content, /尚未啟用/);
 });
+
+
+test("registered community handler rejects a context from another Discord guild", async () => {
+  const context = await resolveRegisteredCommunityContext(contextDb(), GUILD);
+  const otherGuildInteraction = { ...interaction("ticket-open"), guild_id: "42345678901234567" };
+  const response = await handleRegisteredCommunityInteraction(
+    otherGuildInteraction,
+    env(authorizationDb()),
+    context
+  );
+  const body = await read(response);
+  assert.match(body.data.content, /無法確認此社群的授權範圍/);
+});
+
+test("Discord PING is acknowledged before requiring a member identity", async () => {
+  const response = await handleRegisteredCommunityInteraction(
+    { type: 1, guild_id: GUILD },
+    env(authorizationDb()),
+    null
+  );
+  assert.deepEqual(await read(response), { type: 1 });
+});
