@@ -27,7 +27,7 @@ function dbReturning(row, onQuery = () => {}) {
   };
 }
 
-test("registered community resolution requires active installation, community and organization", async () => {
+test("registered community resolution requires an active community, organization and fresh snapshot", async () => {
   let captured;
   const db = dbReturning({
     community_id: "community_a",
@@ -39,7 +39,6 @@ test("registered community resolution requires active installation, community an
     platform: "discord",
     organizationId: "org_a",
     communityId: "community_a",
-    installationId: "install_a",
     externalCommunityId: "12345678901234567",
     resolution: "registered"
   });
@@ -49,8 +48,6 @@ test("registered community resolution requires active installation, community an
   assert.ok(captured.sql.includes("sync.status"));
   assert.ok(captured.sql.includes("sync.valid_until"));
   assert.deepEqual(captured.values, ["12345678901234567"]);
-  assert.ok(captured.sql.includes("sync.status"));
-  assert.ok(captured.sql.includes("sync.valid_until"));
 });
 
 test("unknown, malformed, inactive, or failed registry lookups deny access", async () => {
