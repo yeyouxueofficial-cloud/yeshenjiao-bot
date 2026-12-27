@@ -121,8 +121,9 @@ export async function requestCommunityInstallation(interaction, env, {
 
 export function communityInstallMessage(result) {
   if (result?.ok) {
-    return "✅ 已為「" + String(result.guildName).slice(0, 100) + "」建立 YeShenStudio 工作空間。\n" +
-      "請登入 Staff Hub，於平台管理中同步身分組並設定支援模組；支援功能目前預設關閉，完成設定及授權同步後才會啟用。";
+    return "✅ 已為「" + String(result.guildName).slice(0, 100) + "」建立 YeShenStudio 工作空間。\n\n" +
+      "管理入口：https://staffhub.yeshenstudio.workers.dev/platform-onboarding.html\n" +
+      "請使用同一個 Discord 帳戶登入，選擇此社群並同步身分組。支援分類頻道及角色授權完成設定後，才可由組織管理員啟用支援模組；新社群目前預設不開放案件服務。";
   }
   const messages = {
     invalid_interaction_context: "無法確認此伺服器及操作者身分，請在 Discord 伺服器內重新執行。",
