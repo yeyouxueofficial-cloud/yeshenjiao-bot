@@ -74,7 +74,7 @@ test("Guild setup signs the exact body and accepts a canonical Staff Hub install
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, ENDPOINT);
   assert.match(communityInstallMessage(result), /建立 YeShenStudio 工作空間/);
-  assert.match(communityInstallMessage(result), /預設關閉/);
+  assert.match(communityInstallMessage(result), /預設不開放/);
 });
 
 test("Guild setup rejects members without Manage Server or Administrator before network access", async () => {
