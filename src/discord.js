@@ -4,6 +4,8 @@ import { discordApiFetch } from "./discord-api.js";
 import { handleSupportTicketCommand, handleSupportTicketModalSubmit } from "./support-tickets.js";
 import { consumeRateLimit } from "./rate-limits.js";
 import { resolveCommunityContext } from "./community-context.js";
+import { resolveRegisteredCommunityContext } from "./platform-context.js";
+import { handleRegisteredCommunityInteraction } from "./registered-community.js";
 
 const EPHEMERAL = 64;
 const reply = (content) => json({ type: 4, data: { content: safeText(content, 1900), flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
@@ -151,7 +153,11 @@ export async function handleInteraction(interaction, env, ctx) {
   if (interaction.type === 1) return json({ type: 1 });
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   const communityContext = resolveCommunityContext(interaction, env);
-  if (!communityContext) return reply("此指令只可在指定伺服器（夜神主社群或官方支援社群）內使用。");
+  if (!communityContext) {
+    const registeredContext = await resolveRegisteredCommunityContext(env.DB, interaction.guild_id);
+    if (!registeredContext) return reply("此指令只可在已核准的伺服器內使用。");
+    return handleRegisteredCommunityInteraction(interaction, env, registeredContext);
+  }
   const isPrimaryGuild = communityContext.kind === "primary-legacy";
   const isSupportGuild = communityContext.kind === "official-support";
   const userId = getUserId(interaction);
