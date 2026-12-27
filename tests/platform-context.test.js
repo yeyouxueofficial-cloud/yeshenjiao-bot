@@ -5,7 +5,9 @@ import {
   hasActiveCommunityMembership,
   hasCommunityPermission,
   hasActiveOrganizationMembership,
-  hasPlatformOperatorPermission
+  hasPlatformOperatorPermission,
+  isCommunityModuleEnabled,
+  authorizeCommunityAction
 } from "../src/platform-context.js";
 
 function dbReturning(row, onQuery = () => {}) {
@@ -114,4 +116,45 @@ test("organization membership and platform operator checks fail closed on databa
   const broken = { prepare() { throw new Error("database unavailable"); } };
   assert.equal(await hasActiveOrganizationMembership(broken, "org_a", "12345678901234567"), false);
   assert.equal(await hasPlatformOperatorPermission(broken, "12345678901234567", "organizations.manage"), false);
+});
+
+
+test("module entitlement requires enabled status and an unexpired window", async () => {
+  let captured;
+  const db = dbReturning({ enabled: 1 }, (sql, values) => { captured = { sql, values }; });
+  assert.equal(await isCommunityModuleEnabled(db, "community_a", "support"), true);
+  assert.deepEqual(captured.values, ["community_a", "support"]);
+  assert.match(captured.sql, /status = 'enabled'/);
+  assert.match(captured.sql, /expires_at > strftime/);
+  assert.equal(await isCommunityModuleEnabled(dbReturning(null), "community_a", "support"), false);
+  assert.equal(await isCommunityModuleEnabled(db, "community_a", "invalid module"), false);
+});
+
+test("complete community action authorization requires organization, community, module and role grants", async () => {
+  const context = {
+    resolution: "registered",
+    organizationId: "org_a",
+    communityId: "community_a"
+  };
+  const rows = [
+    { allowed: 1 }, { allowed: 1 }, { enabled: 1 }, { allowed: 1 }
+  ];
+  const db = {
+    prepare() {
+      return {
+        bind() {
+          return { async first() { return rows.shift() || null; } };
+        }
+      };
+    }
+  };
+  assert.equal(await authorizeCommunityAction(
+    db, context, "12345678901234567", ["22345678901234567"], "support", "cases.read"
+  ), true);
+  assert.equal(await authorizeCommunityAction(
+    dbReturning(null), context, "12345678901234567", ["22345678901234567"], "support", "cases.read"
+  ), false);
+  assert.equal(await authorizeCommunityAction(
+    db, { ...context, resolution: "legacy" }, "12345678901234567", ["22345678901234567"], "support", "cases.read"
+  ), false);
 });
