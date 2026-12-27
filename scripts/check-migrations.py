@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import sqlite3
 
 root = Path(__file__).resolve().parents[1]
@@ -11,7 +12,7 @@ migration_files = sorted((root / "migrations").glob("*.sql"))
 legacy_duplicate_prefixes = {"0002": 2, "0003": 2}
 prefix_groups = {}
 for migration in migration_files:
-    match = __import__("re").fullmatch(r"(\\d{4})_[a-z0-9_]+\\.sql", migration.name)
+    match = re.fullmatch(r"(\d{4})_[a-z0-9_]+\.sql", migration.name)
     if not match:
         raise SystemExit(f"Invalid migration filename: {migration.name}")
     prefix_groups.setdefault(match.group(1), []).append(migration.name)
