@@ -1,0 +1,91 @@
+/**
+ * Registered platform tenant context and scoped authorization primitives.
+ *
+ * This module is intentionally not wired into the legacy command dispatcher
+ * yet: the registry migration is additive and contains no implicit backfill.
+ * Callers must pass a Discord guild_id taken from a verified interaction.
+ */
+export async function resolveRegisteredCommunityContext(db, guildId) {
+  if (!db || typeof db.prepare !== "function" || typeof guildId !== "string" || !/^\d{17,20}$/.test(guildId)) {
+    return null;
+  }
+
+  try {
+    const row = await db.prepare(
+      `SELECT
+         c.id AS community_id,
+         c.organization_id,
+         c.platform,
+         c.external_id,
+         i.id AS installation_id
+       FROM platform_community_installations i
+       JOIN platform_communities c ON c.id = i.community_id
+       JOIN platform_organizations o ON o.id = c.organization_id
+       WHERE i.platform = 'discord'
+         AND i.external_installation_id = ?
+         AND i.status = 'active'
+         AND c.platform = 'discord'
+         AND c.external_id = ?
+         AND c.status = 'active'
+         AND o.status = 'active'
+       LIMIT 1`
+    ).bind(guildId, guildId).first();
+
+    if (!row?.community_id || !row?.organization_id || !row?.installation_id) return null;
+    return Object.freeze({
+      platform: "discord",
+      organizationId: row.organization_id,
+      communityId: row.community_id,
+      installationId: row.installation_id,
+      externalCommunityId: row.external_id,
+      resolution: "registered"
+    });
+  } catch {
+    // Registry failures must never fall back to a guessed or client-supplied tenant.
+    return null;
+  }
+}
+
+export async function hasActiveCommunityMembership(db, communityId, userId) {
+  if (!db || typeof db.prepare !== "function" ||
+      typeof communityId !== "string" || !communityId ||
+      typeof userId !== "string" || !/^\d{17,20}$/.test(userId)) return false;
+
+  try {
+    const row = await db.prepare(
+      `SELECT 1 AS allowed
+       FROM platform_community_memberships
+       WHERE community_id = ? AND user_id = ? AND status = 'active'
+       LIMIT 1`
+    ).bind(communityId, userId).first();
+    return row?.allowed === 1;
+  } catch {
+    return false;
+  }
+}
+
+export async function hasCommunityPermission(db, communityId, roleIds, permissionKey) {
+  if (!db || typeof db.prepare !== "function" ||
+      typeof communityId !== "string" || !communityId ||
+      !Array.isArray(roleIds) || roleIds.length === 0 ||
+      typeof permissionKey !== "string" || !/^[a-z][a-z0-9._:-]{1,79}$/.test(permissionKey)) {
+    return false;
+  }
+
+  const scopedRoles = [...new Set(roleIds.filter(role => typeof role === "string" && /^\d{17,20}$/.test(role)))];
+  if (scopedRoles.length === 0) return false;
+
+  try {
+    const placeholders = scopedRoles.map(() => "?").join(",");
+    const row = await db.prepare(
+      `SELECT 1 AS allowed
+       FROM platform_community_role_permissions
+       WHERE community_id = ? AND permission_key = ?
+         AND role_id IN (${placeholders})
+       LIMIT 1`
+    ).bind(communityId, permissionKey, ...scopedRoles).first();
+    return row?.allowed === 1;
+  } catch {
+    return false;
+  }
+}
