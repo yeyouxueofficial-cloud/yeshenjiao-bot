@@ -34,12 +34,18 @@ function safeSupportConfig(config) {
 }
 
 export async function handleRegisteredCommunityInteraction(interaction, env, context) {
-  const userId = getUserId(interaction);
-  if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
-
-  if (interaction.type === 1) return new Response(JSON.stringify({ type: 1 }), {
+  if (interaction?.type === 1) return new Response(JSON.stringify({ type: 1 }), {
     headers: { "content-type": "application/json; charset=utf-8" }
   });
+
+  if (!context || context.resolution !== "registered" ||
+      typeof context.externalCommunityId !== "string" ||
+      context.externalCommunityId !== interaction?.guild_id) {
+    return reply("無法確認此社群的授權範圍，請重新操作。");
+  }
+
+  const userId = getUserId(interaction);
+  if (!userId) return reply("無法識別你的 Discord 帳戶，請重新操作。");
 
   if (interaction.type === 2) {
     const name = interaction.data?.name;
