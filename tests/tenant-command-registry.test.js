@@ -15,10 +15,15 @@ test("tenant global command registry contains only the currently isolated suppor
 
 test("tenant global commands are guild-install only and do not expose private-context commands", async () => {
   const script = await readFile(new URL("../scripts/register-tenant-global-commands.mjs", import.meta.url), "utf8");
-  assert.match(script, /applications\/" \+ appId \+ "\/commands/);
-  assert.match(script, /integration_types: \[0\]/);
-  assert.match(script, /contexts: \[0\]/);
-  assert.match(script, /redirect: "error"/);
+  const registration = await readFile(new URL("../src/tenant-command-registration.js", import.meta.url), "utf8");
+  assert.match(script, /registerTenantCommands/);
+  assert.match(registration, /applications\/" \+ appId \+ "\/commands/);
+  assert.match(registration, /integration_types: \[0\]/);
+  assert.match(registration, /contexts: \[0\]/);
+  assert.match(registration, /redirect: "error"/);
+  assert.match(registration, /method: "GET"/);
+  assert.match(registration, /method: "PUT"/);
+  assert.match(registration, /unexpected_global_commands/);
   assert.doesNotMatch(script, /SUPPORT_GUILD_ID|DISCORD_GUILD_ID/);
 });
 
