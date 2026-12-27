@@ -154,6 +154,9 @@ export async function handleInteraction(interaction, env, ctx) {
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   const communityContext = resolveCommunityContext(interaction, env);
   if (!communityContext) {
+    if (env.PLATFORM_REGISTRY_ENABLED !== "true") {
+      return reply("此指令只可在指定伺服器或已核准社群內使用。");
+    }
     const registeredContext = await resolveRegisteredCommunityContext(env.DB, interaction.guild_id);
     if (!registeredContext) return reply("此指令只可在指定伺服器或已核准社群內使用。");
     return handleRegisteredCommunityInteraction(interaction, env, registeredContext);
