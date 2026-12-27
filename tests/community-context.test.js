@@ -24,7 +24,16 @@ test("resolves the official support community into its guild-scoped data boundar
   assert.equal(context.dataBoundary, "guild-scoped-support");
 });
 
-test("rejects unconfigured guilds even when a client-supplied body field names an allowed guild", () => {
+test("allows the configured primary Guild when only its legacy setting is present", () => {
+  const primaryOnly = { DISCORD_GUILD_ID: env.DISCORD_GUILD_ID };
+  assert.equal(
+    resolveCommunityContext({ guild_id: env.DISCORD_GUILD_ID }, primaryOnly)?.kind,
+    "primary-legacy"
+  );
+  assert.equal(resolveCommunityContext({ guild_id: env.SUPPORT_GUILD_ID }, primaryOnly), null);
+});
+
+test("rejects unconfigured Guilds even when a client-supplied body field names an allowed Guild", () => {
   assert.equal(resolveCommunityContext({
     guild_id: "223456789012345678",
     body: { guild_id: env.DISCORD_GUILD_ID },
@@ -32,7 +41,7 @@ test("rejects unconfigured guilds even when a client-supplied body field names a
   }, env), null);
 });
 
-test("rejects missing guild context and incomplete or ambiguous configuration", () => {
+test("rejects missing Guild context, absent configuration and ambiguous configuration", () => {
   assert.equal(resolveCommunityContext({}, env), null);
   assert.equal(resolveCommunityContext({ guild_id: env.DISCORD_GUILD_ID }, {}), null);
   assert.equal(resolveCommunityContext({ guild_id: env.DISCORD_GUILD_ID }, {
