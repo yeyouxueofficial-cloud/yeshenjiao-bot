@@ -121,7 +121,7 @@ export async function requestCommunityInstallation(interaction, env, {
 
 export function communityInstallMessage(result) {
   if (result?.ok) {
-    return "✅ 已為「" + String(result.guildName).slice(0, 100) + "」建立 YeShenStudio 工作空間。\\n" +
+    return "✅ 已為「" + String(result.guildName).slice(0, 100) + "」建立 YeShenStudio 工作空間。\n" +
       "請登入 Staff Hub，於平台管理中同步身分組並設定支援模組；支援功能目前預設關閉，完成設定及授權同步後才會啟用。";
   }
   const messages = {
