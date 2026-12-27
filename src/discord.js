@@ -151,7 +151,7 @@ export async function handleInteraction(interaction, env, ctx) {
   if (interaction.type === 1) return json({ type: 1 });
   if (![2, 5].includes(interaction.type)) return reply("暫時未支援這種互動。");
   const communityContext = resolveCommunityContext(interaction, env);
-  if (!communityContext) return reply("此指令只可在已核准的伺服器內使用。");
+  if (!communityContext) return reply("此指令只可在指定伺服器（夜神主社群或官方支援社群）內使用。");
   const isPrimaryGuild = communityContext.kind === "primary-legacy";
   const isSupportGuild = communityContext.kind === "official-support";
   const userId = getUserId(interaction);
