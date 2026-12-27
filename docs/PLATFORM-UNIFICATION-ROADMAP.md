@@ -31,7 +31,7 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 - Repository：`yeyouxueofficial-cloud/yeshenjiao-bot`，branch `main`。
 - README / package 記錄版本：`v0.2.0-alpha.6`。
 - 執行環境：Cloudflare Worker `bot`，獨立 D1 `yeshenjiao_bot`。
-- 目前只允許 `DISCORD_GUILD_ID` 及 `SUPPORT_GUILD_ID` 兩個已配置 Guild。
+- 目前只允許 `DISCORD_GUILD_ID` 及 `SUPPORT_GUILD_ID` 兩個已配置 Guild。 新 Guild 的受控 `/setup` 登記端點已在分支實作，但尚未註冊 Discord 全域指令，也沒有啟用新 Guild runtime。
 - 官方支援伺服器只開放狀態、幫助及帶有 `guild_id` 條件的支援案件流程；不應繼承主社群業務權限。
 - Slash Commands 目前透過兩個 Guild-scoped 註冊程序安裝於主社群及官方支援社群，尚非面向任意客戶 Guild 的安裝流程。
 - Staff Hub 與 Bot 使用不同 Worker、D1、Secrets 及部署工作流程；不可直接共用資料庫或憑證。
@@ -156,7 +156,9 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 
 ### Phase 3 — 可控多 Guild 安裝與模組啟用
 - [ ] 建立全域 Slash Command 設計及逐租戶授權檢查；global command 只有在 handler 已完成 tenant gating 後才註冊。
-- [ ] 建立安裝、待啟用、管理員認領、模組配置、停用、移除及重新安裝生命週期。
+- [x] 建立第一階段的管理員 Guild 首次登記流程：新社群執行 `/setup`，Bot 發出 nonce/HMAC 簽章請求，Staff Hub 重新向 Discord 核實 Guild、成員及管理權限後，原子建立 Organization / Community / owner membership / roles / audit。重複登記不會移轉或覆蓋既有資料。
+- [x] 新 Guild 登記後預設將 support entitlement 設為 disabled；必須由組織 owner 在 Staff Hub 完成身分組同步、分類頻道及模組設定後才可啟用。
+- [ ] 完整安裝、停用、移除、重新安裝、同一 Organization 加入額外 Guild 及所有權轉移生命週期仍待建立；目前每個首次登記 Guild 建立一個新 Organization。
 - [x] 建立新 Guild 的 deny-by-default command gate；目前程式只允許通過 entitlement 的 support 模組，其他舊主社群業務命令拒絕。
 - [x] 建立只包含 tenant-safe support 模組的 Discord 全域指令註冊器；尚未隔離的舊模組不會出現在新社群的全域指令清單。
 - [ ] 完成 support 模組的 Staff Hub entitlement 管理介面、共享密鑰 Preview 同步及端到端測試後，才可將 PLATFORM_REGISTRY_ENABLED 設為 true。
