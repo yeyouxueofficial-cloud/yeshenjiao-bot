@@ -83,6 +83,16 @@ Staff Hub 保持平台控制台及社群協作模組；Nightgod Bot 保持獨立
 
 新建 registry 表只建立組織、社群、安裝、成員、角色權限、模組 entitlement、平台營運員及平台稽核的資料結構。未有經審查的客戶／社群映射，不會自行把現有兩個 Guild 填入 registry。下一步先補齊資料存取層及管理員身份來源，再以 expand/backfill/validate/enforce 方式遷移各業務模組。
 
+
+### 3.4 控制平面與 Bot 執行時的資料權威
+
+- Staff Hub 是 YeShenStudio 組織、社群、成員、角色授權及模組 entitlement 的 canonical control plane。
+- Bot D1 的 platform registry tables 是執行時唯讀鏡像，不是第二個可獨立管理的權威資料庫。
+- Bot 只接受由控制平面同步的已驗證快照；快照有 revision、簽章 key ID、同步時間及有效期限。
+- Bot 的租戶解析、成員、模組及角色授權查詢都必須確認 snapshot lease 仍 active 且未過期；同步中斷或撤銷時自動拒絕 tenant-scoped 操作。
+- Bot 不得自行建立組織／社群、授予平台權限、修改 entitlement 或處理帳務。後續同步 API 必須使用獨立服務身份、簽章驗證、重放保護及最小權限。
+- 目前只完成鏡像 schema 與過期即拒絕的查詢介面，尚未建立同步 API、簽章驗證或任何 production snapshot。
+
 ## 4. 第一個安全改造：Community Context
 
 本分支先把既有 Guild allowlist 封裝為集中式、不可變的 community context：
