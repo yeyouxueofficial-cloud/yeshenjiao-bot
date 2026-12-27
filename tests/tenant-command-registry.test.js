@@ -6,7 +6,7 @@ import { TENANT_COMMANDS } from "../src/tenant-command-registry.js";
 test("tenant global command registry contains only the currently isolated support module", () => {
   const names = TENANT_COMMANDS.map(command => command.name);
   assert.deepEqual(names, [
-    "ping", "help", "support", "ticket-open", "ticket-close",
+    "ping", "help", "setup", "support", "ticket-open", "ticket-close",
     "ticket-claim", "ticket-priority", "ticket-metrics", "ticket-queue"
   ]);
   assert.equal(new Set(names).size, names.length);
