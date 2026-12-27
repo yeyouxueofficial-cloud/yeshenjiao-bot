@@ -25,3 +25,8 @@ ADMIN_ROLE_IDS = "1575127043040084058"
 MODERATOR_ROLE_IDS = ""
 IDENTITY_DISCLOSURE_ROLE_IDS = "1575127741542703274"
 DASHBOARD_REDIRECT_URI = "https://bot.yeshenstudio.workers.dev/auth/callback"
+PLATFORM_REGISTRY_SYNC_URL = "https://staffhub.yeshenstudio.workers.dev/api/internal/bot/registry-snapshot"
+PLATFORM_REGISTRY_SYNC_KEY_ID = "staffhub-bot-registry-v1"
+
+[triggers]
+crons = ["*/5 * * * *"]
