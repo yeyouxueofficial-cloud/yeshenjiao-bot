@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import {
   resolveRegisteredCommunityContext,
   hasActiveCommunityMembership,
-  hasCommunityPermission
+  hasCommunityPermission,
+  hasActiveOrganizationMembership,
+  hasPlatformOperatorPermission
 } from "../src/platform-context.js";
 
 function dbReturning(row, onQuery = () => {}) {
@@ -87,4 +89,29 @@ test("membership and permission database errors fail closed", async () => {
   const broken = { prepare() { throw new Error("database unavailable"); } };
   assert.equal(await hasActiveCommunityMembership(broken, "community_a", "12345678901234567"), false);
   assert.equal(await hasCommunityPermission(broken, "community_a", ["12345678901234567"], "cases.read"), false);
+});
+
+
+test("organization membership is independent from community membership", async () => {
+  let values;
+  const db = dbReturning({ allowed: 1 }, (_sql, args) => { values = args; });
+  assert.equal(await hasActiveOrganizationMembership(db, "org_a", "12345678901234567"), true);
+  assert.deepEqual(values, ["org_a", "12345678901234567"]);
+  assert.equal(await hasActiveOrganizationMembership(dbReturning(null), "org_b", "12345678901234567"), false);
+});
+
+test("platform operator grants require a separate active platform permission", async () => {
+  let query;
+  const db = dbReturning({ allowed: 1 }, (sql, values) => { query = { sql, values }; });
+  assert.equal(await hasPlatformOperatorPermission(db, "12345678901234567", "organizations.manage"), true);
+  assert.deepEqual(query.values, ["12345678901234567", "organizations.manage"]);
+  assert.match(query.sql, /status = 'active'/);
+  assert.equal(await hasPlatformOperatorPermission(dbReturning(null), "12345678901234567", "organizations.manage"), false);
+  assert.equal(await hasPlatformOperatorPermission(db, "invalid", "organizations.manage"), false);
+});
+
+test("organization membership and platform operator checks fail closed on database errors", async () => {
+  const broken = { prepare() { throw new Error("database unavailable"); } };
+  assert.equal(await hasActiveOrganizationMembership(broken, "org_a", "12345678901234567"), false);
+  assert.equal(await hasPlatformOperatorPermission(broken, "12345678901234567", "organizations.manage"), false);
 });
