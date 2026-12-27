@@ -49,8 +49,12 @@ export async function requestCommunityInstallation(interaction, env, {
   const guildId = interaction?.guild_id;
   const actorId = interaction?.member?.user?.id || interaction?.user?.id;
   const permissions = interaction?.member?.permissions;
+  const organizationId = (interaction?.data?.options || [])
+    .find(option => option?.name === "organization_id")?.value;
   if (!DISCORD_ID.test(guildId || "") || !DISCORD_ID.test(actorId || "") ||
-      typeof permissions !== "string" || !/^\d{1,24}$/.test(permissions)) {
+      typeof permissions !== "string" || !/^\d{1,24}$/.test(permissions) ||
+      (organizationId !== undefined &&
+        (typeof organizationId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(organizationId)))) {
     return { ok: false, reason: "invalid_interaction_context" };
   }
 
@@ -87,7 +91,7 @@ export async function requestCommunityInstallation(interaction, env, {
   const timestamp = String(Math.floor(nowMilliseconds / 1000));
   const nonceBytes = crypto.getRandomValues(new Uint8Array(24));
   const nonce = toHex(nonceBytes);
-  const body = JSON.stringify({ guildId, actorId });
+  const body = JSON.stringify({ guildId, actorId, ...(organizationId ? { organizationId } : {}) });
   let signature;
   try {
     signature = await hmac(secret, [
@@ -125,12 +129,16 @@ export async function requestCommunityInstallation(interaction, env, {
       ok: true,
       guildName: typeof data.guildName === "string" ? data.guildName : "此 Discord 社群",
       organizationId: data.organizationId,
-      communityId: data.communityId
+      communityId: data.communityId,
+      organizationAttached: data.organizationAttached === true
     };
   }
 
   if (response.status === 409 && data?.reason === "already_registered") {
     return { ok: false, reason: "already_registered" };
+  }
+  if (response.status === 403 && data?.reason === "organization_owner_required") {
+    return { ok: false, reason: "organization_owner_required" };
   }
   if (response.status === 403) return { ok: false, reason: "discord_permission_rejected" };
   if (response.status === 429) return { ok: false, reason: "discord_rate_limited" };
@@ -140,7 +148,11 @@ export async function requestCommunityInstallation(interaction, env, {
 
 export function communityInstallMessage(result) {
   if (result?.ok) {
-    return "✅ 已為「" + String(result.guildName).slice(0, 100) + "」建立 YeShenStudio 工作空間。\n\n" +
+    const action = result.organizationAttached ? "已將「" : "已為「";
+    const completion = result.organizationAttached
+      ? "」安全加入現有 YeShenStudio 組織。"
+      : "」建立 YeShenStudio 工作空間。";
+    return "✅ " + action + String(result.guildName).slice(0, 100) + completion + "\n\n" +
       "管理入口：https://staffhub.yeshenstudio.workers.dev/platform-onboarding.html\n" +
       "請使用同一個 Discord 帳戶登入，選擇此社群並同步身分組。支援分類頻道及角色授權完成設定後，才可由組織管理員啟用支援模組；新社群目前預設不開放案件服務。";
   }
@@ -154,6 +166,7 @@ export function communityInstallMessage(result) {
     platform_unavailable: "暫時無法連接 YeShenStudio 平台，請稍後再試。",
     already_registered: "此 Discord 伺服器已登記。請登入 Staff Hub 管理現有工作空間；不會自動轉移或覆蓋現有資料。",
     discord_permission_rejected: "Discord 無法核實你在此伺服器的管理權限，或夜神機器人尚未加入此伺服器。",
+    organization_owner_required: "只有目標 YeShenStudio 組織的有效擁有人，並同時具備此 Discord 伺服器管理權限，才可將伺服器加入該組織。",
     discord_rate_limited: "Discord 暫時限制了驗證請求，請稍後再試。",
     platform_not_ready: "平台登記資料庫或 Discord 驗證服務暫時未就緒，沒有建立任何工作空間。",
     installation_failed: "伺服器登記未能完成，沒有成功建立工作空間；請稍後重試。"
