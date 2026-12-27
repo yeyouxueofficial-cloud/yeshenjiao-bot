@@ -2,6 +2,23 @@
 -- No legacy records are backfilled and no existing command path is switched
 -- to this registry in this migration. Activation is a separate reviewed step.
 
+
+-- Local read-only mirror freshness lease. The canonical registry is owned by
+-- the YeShenStudio control plane; the Bot must deny tenant actions when its
+-- last verified registry snapshot has expired or has been paused.
+CREATE TABLE IF NOT EXISTS platform_registry_sync_state (
+  id TEXT PRIMARY KEY CHECK (id = 'primary'),
+  source_revision TEXT NOT NULL,
+  synced_at TEXT NOT NULL,
+  valid_until TEXT NOT NULL,
+  signature_key_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active','paused')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_platform_registry_sync_expiry
+  ON platform_registry_sync_state(status, valid_until);
+
 CREATE TABLE IF NOT EXISTS platform_organizations (
   id TEXT PRIMARY KEY,
   slug TEXT NOT NULL UNIQUE,
