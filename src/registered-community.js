@@ -50,6 +50,7 @@ export async function handleRegisteredCommunityInteraction(interaction, env, con
   if (interaction.type === 2) {
     const name = interaction.data?.name;
     if (name === "ping") return reply("🏓 夜神運作正常。");
+    if (name === "setup") return reply("此伺服器已登記於 YeShenStudio。請登入 Staff Hub 管理現有工作空間；如需更改組織或移轉伺服器，請聯絡平台管理員。");
     if (name === "help" || name === "support") {
       return reply("夜神｜社群服務中心\n目前此社群只開放已授權的支援案件模組。使用 /ticket-open 建立私人案件；工作人員可使用 /ticket-queue、/ticket-claim、/ticket-priority 及 /ticket-close。");
     }
