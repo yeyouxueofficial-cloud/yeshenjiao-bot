@@ -8,7 +8,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "commands:register": "node --env-file-if-exists=.env scripts/register-commands.mjs",
-    "preflight": "node --env-file-if-exists=.env scripts/preflight.mjs"
+    "preflight": "node --env-file-if-exists=.env scripts/preflight.mjs",
+    "commands:register:tenant": "node --env-file-if-exists=.env scripts/register-tenant-global-commands.mjs"
   },
   "devDependencies": {
     "wrangler": "4.168.0"
